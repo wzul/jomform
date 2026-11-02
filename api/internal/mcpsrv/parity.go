@@ -495,6 +495,24 @@ func (s *Server) upsertForm(
 		if err != nil {
 			return nil, nil, err
 		}
+		// Card t_7546eda5: an account with NO live workspace cannot mint a form.
+		//
+		// The tool used to store &dbstore.Form{AccountID: acc, …} with no
+		// workspace check, and `accounts.workspace_id` is nullable (a signup
+		// creates an account and no workspace, #718): the
+		// forms_sync_workspace_id trigger (000045) copied the NULL onto the row,
+		// the form could be PUBLISHED, and it was then 404 at every address
+		// forever — the same orphan POST /v1/rest/forms refuses since
+		// t_6c0badbe, reached through the other door into the same store.
+		//
+		// Only the CREATE half is gated: an update names an existing form, so it
+		// mints nothing. The refusal is the REST door's sentence and therefore
+		// its `workspace.required` machine code (httpapi's error-code table keys
+		// that message; TestWorkspaceRequiredIsOneSentenceOnBothDoors pins both
+		// halves), so the two write paths cannot disagree about this state.
+		if err := s.requireLiveWorkspace(ctx, acc); err != nil {
+			return nil, nil, err
+		}
 	} else {
 		acc, err = s.requireFormWrite(ctx, in.FormID)
 		if err != nil {

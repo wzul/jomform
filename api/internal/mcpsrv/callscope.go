@@ -529,6 +529,57 @@ func (s *Server) requireWriteRoleIn(ctx context.Context, accountID string) error
 	return nil
 }
 
+// WorkspaceRequiredMessage is the refusal for an MCP write that MINTS a form
+// from an account with no live workspace (card t_7546eda5).
+//
+// It is the SAME sentence POST /v1/rest/forms answers with its 409
+// (httpapi's workspaceRequiredMessage, which is also the key of that package's
+// message→code table entry for `workspace.required`). The literal lives in both
+// packages because httpapi imports mcpsrv, so this one cannot import that
+// constant back; httpapi's
+// TestWorkspaceRequiredIsOneSentenceOnBothDoors pins the two equal AND pins that
+// this text still resolves to the `workspace.required` code, so an agent gets
+// the machine-readable refusal the REST client gets, and a re-wording cannot
+// detach it silently.
+//
+// WHY THIS EXISTS AT ALL. `accounts.workspace_id` is nullable — a signup creates
+// an account and no workspace (#718, ask-first onboarding) — and the
+// forms_sync_workspace_id trigger (migration 000045) copies that NULL onto the
+// form row. Such a form can be PUBLISHED and is then 404 at every address
+// forever, because every public serving path resolves a form through its
+// workspace. The REST door refuses it since t_6c0badbe; the MCP door minted
+// exactly the same orphan with no error, and the consequence is identical.
+const WorkspaceRequiredMessage = "akaun ini belum ada workspace — buat workspace dahulu sebelum mencipta borang"
+
+// requireLiveWorkspace refuses a form-MINTING write (upsert_form create,
+// use_template clone) unless the account is linked to a workspace that has not
+// been deleted.
+//
+// Refuse rather than pick a workspace for the caller: that would put a
+// merchant's form somewhere they never named, and the dashboard's ask-first flow
+// creates the workspace first (WorkspaceStore.CreateForAccount).
+//
+// A nil store is only reachable from bare-mode test fixtures — the production
+// literal in main.go sets Deps.Workspaces, and
+// TestMCPDepsWorkspacesReachesMainGo pins that hop the same way
+// TestWorkspacesReachesRESTHandlersInMainGo pins the REST one, because a
+// silently-unwired optional field would reopen this hole with nothing failing.
+func (s *Server) requireLiveWorkspace(ctx context.Context, accountID string) error {
+	if s.deps == nil || s.deps.Workspaces == nil {
+		return nil
+	}
+	has, err := s.deps.Workspaces.HasLiveWorkspace(ctx, accountID)
+	if err != nil {
+		// A failing lookup is NOT "no workspace": say so instead of telling the
+		// merchant to create one they may already have.
+		return fmt.Errorf("gagal menyemak workspace: %w", err)
+	}
+	if !has {
+		return errors.New(WorkspaceRequiredMessage)
+	}
+	return nil
+}
+
 // requireAdminRoleIn enforces the admin-only gate for the workspace owning
 // accountID (CHIP credentials + member management), on BOTH axes: the API-key
 // write scope and the admin role.

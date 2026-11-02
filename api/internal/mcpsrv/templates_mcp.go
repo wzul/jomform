@@ -115,6 +115,17 @@ func (s *Server) useTemplateMCP(
 	if in.Slug == "" && in.TemplateID == "" {
 		return nil, nil, errors.New("slug atau template_id wajib")
 	}
+	// Card t_7546eda5: this clone MINTS a real form row (draft, and publishable —
+	// served at /f/<slug> like any other), so it is the second MCP door into the
+	// orphan-form defect: with no workspace linked, the forms_sync_workspace_id
+	// trigger (000045) copies NULL onto the row and the cloned form is then 404
+	// at every address, forever, with no error here. Refused with the REST
+	// form-create refusal (`workspace.required`) BEFORE the template is resolved:
+	// the account's state cannot carry the call, so the answer must not depend on
+	// which template was named.
+	if err := s.requireLiveWorkspace(ctx, acc); err != nil {
+		return nil, nil, err
+	}
 	var tpl *dbstore.Form
 	if in.TemplateID != "" {
 		tpl, err = s.deps.Forms.TemplateByIDForAccount(ctx, acc, in.TemplateID)

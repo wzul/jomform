@@ -173,7 +173,9 @@ export default function WorkspacePickerPage() {
   // lib/workspacePickerState.ts. `createError` is deliberately not an input:
   // a refused slug cannot take the merchant's fields away from them.
   const mode = pickerMode({ checking, loadError, workspaceCount: workspaces.length });
-  const copy = pickerCopyKeys(mode);
+  // The count goes into the copy too: with one workspace the "multiple
+  // workspaces, pick one" sentence is false (that is the whole bug).
+  const copy = pickerCopyKeys(mode, workspaces.length);
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[var(--jf-bg)] px-6">

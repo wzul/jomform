@@ -841,7 +841,7 @@ test("createWorkspace maps each real response to the right key, and normalises t
 
 // ── 9. i18n + docs parity ───────────────────────────────────────────────────
 
-test("the ask's strings exist in all five locales and are actually rendered", () => {
+test("the ask's and the picker's strings exist in all five locales and are actually rendered", () => {
   const keys = [
     "workspace.askPageTitle",
     "workspace.askPageSubtitle",
@@ -849,6 +849,12 @@ test("the ask's strings exist in all five locales and are actually rendered", ()
     "workspace.askBody",
     "workspace.askHost",
     "workspace.docs",
+    // The picker's list subtitle is selected by the ROW COUNT, so all three
+    // sentences must exist in every locale: a missing one renders the raw key
+    // above a list of real workspaces.
+    "workspace.pickerSubtitle",
+    "workspace.pickerSingleSubtitle",
+    "workspace.pickerNeutralSubtitle",
   ] as const;
   for (const key of keys) {
     const entry = DICT[key] as Record<string, unknown> | undefined;
@@ -869,12 +875,39 @@ test("the ask's strings exist in all five locales and are actually rendered", ()
   // pickerCopyKeys, so the copy is selected from the SAME mode as the body. What
   // must still hold is that the ask-first mode resolves to these two keys and the
   // page renders them.
-  assert.deepEqual(pickerCopyKeys("ask"), {
+  assert.deepEqual(pickerCopyKeys("ask", 0), {
     title: "workspace.askPageTitle",
     subtitle: "workspace.askPageSubtitle",
   });
   assert.ok(picker.includes("t(copy.title as Key)"), "the ask heading is not rendered from pickerCopyKeys(mode)");
   assert.ok(picker.includes("t(copy.subtitle as Key)"), "the ask subtitle is not rendered from pickerCopyKeys(mode)");
+  // The page must hand the ROW COUNT to the copy selector. Measured defect: a
+  // user with exactly one workspace read "You have multiple workspaces. Pick
+  // which one to enter." above the single row.
+  assert.ok(
+    picker.includes("pickerCopyKeys(mode, workspaces.length)"),
+    "the picker page selects its subtitle without the row count — one workspace would " +
+      "again be told it has multiple",
+  );
+  // The branch itself, executed: one row is its own sentence, two rows keeps
+  // the "multiple" wording the card requires, and an unread list claims neither.
+  assert.equal(
+    pickerCopyKeys("list", 1).subtitle,
+    "workspace.pickerSingleSubtitle",
+    "a one-workspace list still renders the multiple-workspaces sentence",
+  );
+  assert.equal(pickerCopyKeys("list", 2).subtitle, "workspace.pickerSubtitle");
+  assert.equal(pickerCopyKeys("loading", 0).subtitle, "workspace.pickerNeutralSubtitle");
+  assert.equal(pickerCopyKeys("loadError", 0).subtitle, "workspace.pickerNeutralSubtitle");
+  // And the English sentences say different things, so the swap above is real
+  // copy and not two keys pointing at one string.
+  const en = (k: "workspace.pickerSingleSubtitle" | "workspace.pickerSubtitle") =>
+    (DICT[k] as Record<string, string>).en;
+  assert.notEqual(en("workspace.pickerSingleSubtitle"), en("workspace.pickerSubtitle"));
+  assert.ok(
+    !/multiple/i.test(en("workspace.pickerSingleSubtitle")),
+    "the one-workspace subtitle still claims multiple workspaces",
+  );
   // The host hint carries the address placeholder in every locale, not just en.
   // Card t_48a93084: it is {host}, not {slug}, because the address a workspace
   // is published at depends on the DEPLOYMENT (lib/deployment.ts) — a

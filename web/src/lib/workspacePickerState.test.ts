@@ -91,7 +91,7 @@ test("a 409 on create leaves the picker in its create-form mode", async () => {
 
   // The refusal the page keeps on screen, and the mode it keeps it in.
   assert.equal(pickerMode(EMPTY_ACCOUNT), "ask", "a zero-workspace account is not asked to pick anything");
-  assert.equal(pickerCopyKeys("ask").title, "workspace.askPageTitle");
+  assert.equal(pickerCopyKeys("ask", 0).title, "workspace.askPageTitle");
 
   // BITE: the pre-fix shape. If the create failure is fed into the SAME flag
   // the mode decision reads (which is exactly what the page did), the very same
@@ -123,18 +123,67 @@ test("the create refusal is the translated slug-taken sentence, not the generic 
 
 test("the heading is selected from the same mode as the body it heads", () => {
   // A zero-workspace account gets the first-run heading…
-  assert.deepEqual(pickerCopyKeys(pickerMode(EMPTY_ACCOUNT)), {
+  assert.deepEqual(pickerCopyKeys(pickerMode(EMPTY_ACCOUNT), 0), {
     title: "workspace.askPageTitle",
     subtitle: "workspace.askPageSubtitle",
   });
-  // …and only a non-empty list gets the "pick one" heading, which is the
+  // …and only a multi-row list gets the "pick one" heading, which is the
   // sentence that was printed for an account with no workspaces at all.
-  assert.deepEqual(pickerCopyKeys(pickerMode({ ...EMPTY_ACCOUNT, workspaceCount: 2 })), {
+  assert.deepEqual(pickerCopyKeys(pickerMode({ ...EMPTY_ACCOUNT, workspaceCount: 2 }), 2), {
     title: "workspace.pickerTitle",
     subtitle: "workspace.pickerSubtitle",
   });
-  // A load failure keeps the picker heading (its body is the error panel).
-  assert.equal(pickerCopyKeys(pickerMode({ ...EMPTY_ACCOUNT, loadError: "boom" })).title, "workspace.pickerTitle");
+  // A load failure keeps the picker heading (its body is the error panel), but
+  // claims nothing about a count it has not read.
+  const failed = pickerCopyKeys(pickerMode({ ...EMPTY_ACCOUNT, loadError: "boom" }), 0);
+  assert.equal(failed.title, "workspace.pickerTitle");
+  assert.equal(failed.subtitle, "workspace.pickerNeutralSubtitle");
+});
+
+test("one workspace never renders the 'multiple workspaces' sentence", () => {
+  // THE DEFECT: a user with exactly one workspace and no default lands here,
+  // and the list state printed "You have multiple workspaces. Pick which one to
+  // enter." above a single row. The subtitle is now counted.
+  const single = pickerCopyKeys(pickerMode({ ...EMPTY_ACCOUNT, workspaceCount: 1 }), 1);
+  assert.equal(single.title, "workspace.pickerTitle");
+  assert.equal(single.subtitle, "workspace.pickerSingleSubtitle");
+
+  const tByLang = (lang: string) => tIn(lang);
+  for (const lang of ["en", "ms", "zh", "ta", "ar"]) {
+    const t = tByLang(lang);
+    const singleSentence = t("workspace.pickerSingleSubtitle");
+    const multipleSentence = t("workspace.pickerSubtitle");
+    assert.ok(singleSentence.trim() !== "", `workspace.pickerSingleSubtitle.${lang} is empty`);
+    assert.notEqual(
+      singleSentence,
+      multipleSentence,
+      `lang=${lang}: the one-workspace line is still the multiple-workspaces line`,
+    );
+    // And the sentence must not claim plurality in any locale — the whole point
+    // is that one row is below it. English is the only locale this can assert
+    // structurally; the inequality above covers the other four.
+    if (lang === "en") {
+      assert.ok(
+        !/multiple|which one/i.test(singleSentence),
+        `the one-workspace subtitle still claims a choice: ${singleSentence}`,
+      );
+    }
+  }
+
+  // Two rows and up keep the wording the card says must stay.
+  for (const n of [2, 3, 7]) {
+    assert.equal(
+      pickerCopyKeys(pickerMode({ ...EMPTY_ACCOUNT, workspaceCount: n }), n).subtitle,
+      "workspace.pickerSubtitle",
+      `${n} workspaces did not get the multiple-workspaces line`,
+    );
+  }
+  // The count is what selects the sentence, not the mode: the same list mode
+  // answers differently for 1 and 2.
+  assert.notEqual(
+    pickerCopyKeys(pickerMode({ ...EMPTY_ACCOUNT, workspaceCount: 1 }), 1).subtitle,
+    pickerCopyKeys(pickerMode({ ...EMPTY_ACCOUNT, workspaceCount: 2 }), 2).subtitle,
+  );
 });
 
 test("the page writes a create failure to createError and decides its mode with pickerMode", () => {
@@ -156,6 +205,9 @@ test("the page writes a create failure to createError and decides its mode with 
     "the page no longer decides its mode through lib/workspacePickerState.ts");
   assert.ok(!/checking\s*\?\s*\(/.test(src), "the page branched on the raw `checking` flag again");
   assert.ok(!/error\s*\?\s*\(/.test(src), "the page branched on a raw `error` flag again");
-  assert.ok(src.includes("const copy = pickerCopyKeys(mode)"),
-    "the heading is no longer derived from the rendered mode");
+  // The count must reach the copy: without it the single-workspace list falls
+  // back to "You have multiple workspaces…" (the reported bug). The build also
+  // rejects a missing argument — this is the cheaper, always-run half of that.
+  assert.ok(src.includes("const copy = pickerCopyKeys(mode, workspaces.length)"),
+    "the heading is no longer derived from the rendered mode AND the row count it heads");
 });

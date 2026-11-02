@@ -232,6 +232,14 @@ export const DICT = {
   // issue #164: multi-workspace login picker + default workspace
   "workspace.pickerTitle": { en: "Choose a workspace", ms: "Pilih workspace", zh: "选择工作区", ta: "பணியிடத்தைத் தேர்ந்தெடுக்கவும்", ar: "اختر مساحة عمل" },
   "workspace.pickerSubtitle": { en: "You have multiple workspaces. Pick which one to enter.", ms: "Anda ada beberapa workspace. Pilih yang mana untuk masuk.", zh: "您有多个工作区。请选择要进入的工作区。", ta: "உங்களுக்கு பல பணியிடங்கள் உள்ளன. எதை உள்ளிட வேண்டும் எனத் தேர்ந்தெடுக்கவும்.", ar: "لديك عدة مساحات عمل. اختر أيها تريد الدخول." },
+  // The list state is reachable with exactly ONE workspace (a user who has not
+  // set a default), and the sentence above is then a false claim: there is
+  // nothing to pick. pickerCopyKeys selects this key from the ROW COUNT, so the
+  // heading can never contradict the list under it.
+  "workspace.pickerSingleSubtitle": { en: "You have one workspace. Enter it to continue.", ms: "Anda ada satu workspace. Masuk untuk meneruskan.", zh: "您只有一个工作区。请进入以继续。", ta: "உங்களுக்கு ஒரு பணியிடம் உள்ளது. தொடர அதில் நுழையுங்கள்.", ar: "لديك مساحة عمل واحدة. ادخلها للمتابعة." },
+  // While the list is loading or unreadable the count is UNKNOWN, so neither
+  // the single nor the multiple sentence is true; this one claims neither.
+  "workspace.pickerNeutralSubtitle": { en: "Pick the workspace you want to enter.", ms: "Pilih workspace yang anda mahu masuk.", zh: "请选择要进入的工作区。", ta: "நீங்கள் நுழைய விரும்பும் பணியிடத்தைத் தேர்ந்தெடுக்கவும்.", ar: "اختر مساحة العمل التي تريد الدخول إليها." },
   "workspace.enter": { en: "Enter", ms: "Masuk", zh: "进入", ta: "உள்ளிடு", ar: "دخول" },
   "workspace.setDefault": { en: "Make this the default workspace", ms: "Jadikan workspace ini default", zh: "将此工作区设为默认", ta: "இதை இயல்புநிலை பணியிடமாக்கு", ar: "اجعل مساحة العمل هذه الافتراضية" },
   "workspace.defaultSet": { en: "Default workspace set ✓", ms: "Default workspace ditetapkan ✓", zh: "默认工作区已设置 ✓", ta: "இயல்புநிலை பணியிடம் அமைக்கப்பட்டது ✓", ar: "تم تعيين مساحة العمل الافتراضية ✓" },

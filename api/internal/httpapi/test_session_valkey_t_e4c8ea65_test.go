@@ -49,14 +49,23 @@ var testSessionKeyNamespace = strings.TrimSuffix(testdb.Prefix(), ":")
 // killed run must not be able to leave a 14-day key behind.
 const testSessionTTL = 15 * time.Minute
 
+// testTrustTTL is the same rule for the trusted-device store (card t_ca742515):
+// the production TTL is 30 days, which is longer still than a session's, and the
+// trust fixtures mint 11-16 such keys per run. Minutes mean a killed run leaves
+// nothing that outlives the next gate.
+const testTrustTTL = 15 * time.Minute
+
 // testSessionOptions returns opts plus the per-process session namespace and the
-// short test TTL. Every auth.NewSessions call in this package's tests that can
+// short test TTLs. Every auth.NewSessions call in this package's tests that can
 // MINT a session goes through it — a store built without the namespace writes the
 // production `jf:session:<hash>` key onto the shared test Valkey, where the exit
-// sweep cannot see it. The exceptions are named rather than implied, because the
-// first version of this comment claimed there were none and auth_totp_test.go's
-// `auth.NewSessions("valkey://localhost:6379/0")` sat behind it unswept (db 0,
-// the production default index, +11 keys per `-run Test2FA`):
+// sweep cannot see it. The trust TTL rides along because TrustedDevices inherits
+// both settings from the session store, so the same fixtures mint trusted-device
+// keys under the same namespace (t_ca742515). The exceptions are named rather
+// than implied, because the first version of this comment claimed there were
+// none and auth_totp_test.go's `auth.NewSessions("valkey://localhost:6379/0")`
+// sat behind it unswept (db 0, the production default index, +11 keys per
+// `-run Test2FA`):
 //
 //   - this file's own sweep (sweepTestSessionKeys) and the peer-namespace probe in
 //     TestTestSessionsLiveInTheProcessNamespaceAndTheSweepIsScoped build their
@@ -73,20 +82,31 @@ func testSessionOptions(opts ...auth.SessionOption) []auth.SessionOption {
 	return append(opts,
 		auth.WithKeyNamespace(testSessionKeyNamespace),
 		auth.WithDefaultTTL(testSessionTTL),
+		auth.WithTrustTTL(testTrustTTL),
 	)
 }
 
-// TestMain sweeps this process's session keys after the tests have run.
+// TestMain sweeps this process's session AND trusted-device keys after the tests
+// have run.
 //
 // A failure to sweep is a test failure, not a warning: silently leaving the keys
-// behind is precisely the defect (t_e4c8ea65), and a sweep that does not run is
-// indistinguishable from one that deletes nothing.
+// behind is precisely the defect (t_e4c8ea65 for sessions, t_ca742515 for
+// trusted devices), and a sweep that does not run is indistinguishable from one
+// that deletes nothing.
 func TestMain(m *testing.M) {
 	code := m.Run()
-	if err := sweepTestSessionKeys(context.Background()); err != nil {
-		fmt.Fprintf(os.Stderr, "httpapi: FAIL session-key sweep for namespace %q: %v\n", testSessionKeyNamespace, err)
-		if code == 0 {
-			code = 1
+	for _, sweep := range []struct {
+		name string
+		fn   func(context.Context) error
+	}{
+		{"session", sweepTestSessionKeys},
+		{"trust", sweepTestTrustKeys},
+	} {
+		if err := sweep.fn(context.Background()); err != nil {
+			fmt.Fprintf(os.Stderr, "httpapi: FAIL %s-key sweep for namespace %q: %v\n", sweep.name, testSessionKeyNamespace, err)
+			if code == 0 {
+				code = 1
+			}
 		}
 	}
 	os.Exit(code)

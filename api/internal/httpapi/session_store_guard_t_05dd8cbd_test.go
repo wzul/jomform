@@ -58,6 +58,8 @@ var sessionStoreAllowlist = map[string]string{
 	"auth_hardening_isolation_test.go:TestReclaimLeavesPeersLoginCountersAlone":                           "opens an unscoped store only to reach .Client() for seeding and deleting its own peer counter/sentinel — it mints no session",
 	"test_session_valkey_t_e4c8ea65_test.go:sweepTestSessionKeys":                                         "is the exit sweep itself, built with auth.WithKeyNamespace(testSessionKeyNamespace) — the namespace it deletes, not the shared options",
 	"test_session_valkey_t_e4c8ea65_test.go:TestTestSessionsLiveInTheProcessNamespaceAndTheSweepIsScoped": "has to build a store on a PEER namespace to prove the sweep is scoped, which testSessionOptions cannot express",
+	"test_trust_valkey_t_ca742515_test.go:sweepTestTrustKeys":                                             "is the trusted-device exit sweep itself, built with auth.WithKeyNamespace(testSessionKeyNamespace) — the namespace it deletes, not the shared options; it mints no session",
+	"test_trust_valkey_t_ca742515_test.go:TestTestTrustKeysLiveInTheProcessNamespaceAndTheSweepIsScoped":  "has to build a PEER-namespace trust store to prove the trust sweep is scoped, which testSessionOptions cannot express; it mints no session",
 }
 
 // sessionStoreCall is one auth.NewSessions call in a test file.

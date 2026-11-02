@@ -85,7 +85,7 @@ func disable2faTrustNew(t *testing.T, tag string) disable2faTrustFixture {
 	ctx := context.Background()
 	pool := testdb.Open(t)
 
-	sessions, err := auth.NewSessions(valkeyURL)
+	sessions, err := auth.NewSessions(valkeyURL, testValkeyOptions()...)
 	if err != nil {
 		t.Fatalf("valkey sessions: %v", err)
 	}

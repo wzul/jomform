@@ -5124,16 +5124,26 @@ rm -rf "$r48_dir"
       n3=$(wc -l < "$c")
       PREFLIGHT_HARNESS_CACHE=0 hcached probe "scripts/*.sh" -- _bump > "$d/o4" 2>&1
       n4=$(wc -l < "$c")
+      # THE CONTROL FOR THE BUG THIS CACHE SHIPPED WITH: the same bytes in a
+      # DIFFERENT absolute path must hit. The first version fed `sha256sum "$path"`
+      # into the key, so every worktree looked different and nine real runs after
+      # the merge paid 574-814s each for a suite that could not have changed.
+      cp -a "$d/repo" "$d/other-root"
+      REPO_ROOT="$d/other-root"
+      hcached probe "scripts/*.sh" -- _bump > "$d/o5" 2>&1
+      n5=$(wc -l < "$c")
+      hit5=no; grep -q "harness cache HIT" "$d/o5" && hit5=yes
       hit2=no; grep -q "harness cache HIT" "$d/o2" && hit2=yes
       hit3=no; grep -q "harness cache HIT" "$d/o3" && hit3=yes
       markok=no; case "$mark" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*Z) markok=yes;; esac
-      printf "%s:%s:%s:%s|%s|%s|%s\n" "$n1" "$n2" "$n3" "$n4" "$hit2" "$hit3" "$markok" | tail -1
+      printf "%s:%s:%s:%s:%s|%s|%s|%s|%s\n" "$n1" "$n2" "$n3" "$n4" "$n5" "$hit2" "$hit3" "$markok" "$hit5" | tail -1
     ' _ "$r49_dir")"
     r49_n="${r49%%|*}"; r49_rest="${r49#*|}"
     r49_hit2="${r49_rest%%|*}"; r49_rest="${r49_rest#*|}"
-    r49_hit3="${r49_rest%%|*}"; r49_mark="${r49_rest#*|}"
+    r49_hit3="${r49_rest%%|*}"; r49_rest="${r49_rest#*|}"
+    r49_mark="${r49_rest%%|*}"; r49_hit5="${r49_rest#*|}"
     r49_c1="${r49_n%%:*}"; r49_t="${r49_n#*:}"; r49_c2="${r49_t%%:*}"; r49_t="${r49_t#*:}"
-    r49_c3="${r49_t%%:*}"; r49_c4="${r49_t#*:}"
+    r49_c3="${r49_t%%:*}"; r49_t="${r49_t#*:}"; r49_c4="${r49_t%%:*}"; r49_c5="${r49_t#*:}"
     if [ "$r49_c1" != "1" ] || [ "$r49_c2" != "1" ]; then
       bad "check 49 (a) — an unchanged harness must run ONCE and then hit the cache: it ran $r49_c1 then $r49_c2 times (a hit must not re-run the suite, and a miss must not be silently skipped)"
     elif [ "$r49_hit2" != "yes" ]; then
@@ -5144,8 +5154,10 @@ rm -rf "$r48_dir"
       bad "check 49 (d) — one changed byte in a file under test must invalidate the cache and re-run (it ran $r49_c3 times, hit=$r49_hit3); an invalidation that does not fire serves a stale pass for changed bytes"
     elif [ "$r49_c4" != "3" ]; then
       bad "check 49 (e) — PREFLIGHT_HARNESS_CACHE=0 must run the gate as before, got $r49_c4 runs (expected 3)"
+    elif [ "$r49_hit5" != "yes" ] || [ "$r49_c5" != "3" ]; then
+      bad "check 49 (f) — the same bytes under a DIFFERENT absolute path must hit (hit=$r49_hit5, runs=$r49_c5, expected run count to stay 3): a key that carries the worktree path makes every card a miss, which is the defect nine real runs measured after the first merge"
     else
-      ok "check 49 — harness cache: runs once ($r49_c1) then hits without re-running ($r49_c2), says HIT and leaves the observation time, re-runs when a byte under test changes (run $r49_c3), and obeys the kill switch (run $r49_c4)"
+      ok "check 49 — harness cache: runs once ($r49_c1) then hits without re-running ($r49_c2), says HIT, leaves the observation time, re-runs when a byte under test changes (run $r49_c3), obeys the kill switch (run $r49_c4), and hits for the same bytes in another absolute path (run $r49_c5)"
     fi
   fi
   rm -rf "$r49_dir"

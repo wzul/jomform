@@ -2408,7 +2408,16 @@ hcached() {   # hcached <gate> <glob>... -- <cmd...>
     {
       for _g in "${globs[@]}"; do
         for _p in "$REPO_ROOT"/$_g; do
-          if [ -f "$_p" ]; then sha256sum "$_p"; _f=$((_f+1)); fi
+          if [ -f "$_p" ]; then
+            # The path RELATIVE to the root, then the content hash alone. Feeding
+            # `sha256sum "$_p"` would put the ABSOLUTE path into the key material, so
+            # two worktrees holding the same bytes would produce different keys and the
+            # cache would never hit — which is exactly what the first version did, and
+            # what nine real runs after the merge measured (0 hits, 574-814s each).
+            printf '%s ' "${_p#"$REPO_ROOT"/}"
+            sha256sum < "$_p" | cut -d' ' -f1
+            _f=$((_f+1))
+          fi
         done
       done
       # A glob that matched nothing must never look like a match that found nothing

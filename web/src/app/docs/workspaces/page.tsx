@@ -71,6 +71,17 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    id: "footer-legal-links",
+    title: "The storefront footer and its legal links",
+    body: [
+      "Every public form can carry a footer with your business name, registration number, contact details and up to three legal links (Privacy, Terms, Refund). It is one footer per WORKSPACE, set in Settings → Storefront and saved with \"Save footer\"; every form that workspace publishes shows it, on {slug}.jomform.com and on a custom domain alike.",
+      "The three URL fields take any https:// address, and a link to your own website always appears exactly as you typed it — JomForm does not fetch it and cannot know whether it works, so it is published unchanged.",
+      "A link on your workspace's OWN JomForm host is different, because JomForm serves those pages itself. Two things must both be true for it to appear: the address must be exactly https://{slug}.jomform.com/privacy, /terms or /refund (no trailing slash, no capitalised segment, no extra path), and that hosted page must have saved content in Settings → Legal. A link to your own host that fails either test is NOT published — the footer is dropped rather than carrying a link that answers 404.",
+      "When that happens you are told at the field you typed into: saving a legal URL the footer will not publish still succeeds and still stores exactly what you entered, and the field then shows the reason underneath it together with the address the route actually serves. The two reasons are a path JomForm does not serve (for example a trailing slash) and a hosted page with no saved text yet — in the second case write the page in Settings → Legal and save the footer again. An empty field is never reported: no link is not a problem.",
+      "The REST settings endpoints answer with the same verdict: GET /v1/workspaces/{id}/settings and the PUT that saves it both carry legal_link_status — one entry per field, giving shown plus the reason and the address the route actually serves when the link will not be published — so a client saving over REST sees exactly the reason the dashboard shows. An AI agent writing through the MCP tool set_workspace_settings sets the same three fields (privacy_url, terms_url, refund_url) and the footer applies the same rule, so it should point a hosted link at the canonical address with the page written, or use an address on the merchant's own website.",
+    ],
+  },
+  {
     id: "currency",
     title: "Workspace currency & exchange rates",
     body: [

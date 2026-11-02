@@ -689,6 +689,11 @@ func (h *RESTHandlers) isLastWorkspace(r *http.Request, workspaceID, userID stri
 }
 
 // getWorkspaceSettings GET/PUT for the storefront builder.
+//
+// The GET also carries `legal_link_status`: the footer's own verdict on each
+// stored legal URL (see legalLinkStatuses below). A merchant who saved a link the
+// public route cannot serve BEFORE this existed would otherwise never learn it
+// is missing, because nothing on this page mentions it until the next save.
 func (h *RESTHandlers) getWorkspaceSettings(w http.ResponseWriter, r *http.Request, actx *AccountCtx) {
 	s, _, ok := h.workspaceAccessByID(w, r)
 	if !ok {
@@ -699,7 +704,46 @@ func (h *RESTHandlers) getWorkspaceSettings(w http.ResponseWriter, r *http.Reque
 		respondErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, set)
+	// The embedded struct keeps every existing top-level field byte-for-byte
+	// (the dashboard reads them flat) and adds the one new key.
+	writeJSON(w, http.StatusOK, struct {
+		*dbstore.WorkspaceSettings
+		LegalLinkStatus map[string]legalLinkState `json:"legal_link_status"`
+	}{set, h.legalLinkStatuses(r.Context(), set, s.Slug)})
+}
+
+// legalLinkStatuses returns, for each legal-URL field, whether the public footer
+// will publish that link and — when it will not — why (card t_e8b4f7da).
+//
+// The verdict comes from the footer's OWN functions (legalLinkStateFor →
+// rewriteHostedLegalURL + servableHostedLegalLink), never from a second copy of
+// the host/path rule: the two must not be able to disagree.
+func (h *RESTHandlers) legalLinkStatuses(ctx context.Context, st *dbstore.WorkspaceSettings, workspaceSlug string) map[string]legalLinkState {
+	if legalLinkJudgedCount(st, workspaceSlug) == 0 {
+		// No link is judged by the footer's page-content rule, so the content
+		// lookup would not change a single verdict (and is the common case: an
+		// external footer).
+		return legalLinkStatesForSettings(st, workspaceSlug, nil)
+	}
+	pages, err := h.Workspaces.LegalPages(ctx, st.WorkspaceID)
+	if err != nil {
+		// The SAME database answers the public legal route, so a failed lookup is
+		// an outage to fix, not evidence that the page is missing: workspaceFooter
+		// keeps every link in that case, and the dashboard must not accuse the
+		// merchant of a link that is in fact published.
+		out := make(map[string]legalLinkState, 3)
+		for field, raw := range map[string]string{
+			"privacy_url": st.PrivacyURL,
+			"terms_url":   st.TermsURL,
+			"refund_url":  st.RefundURL,
+		} {
+			if strings.TrimSpace(raw) != "" {
+				out[field] = legalLinkState{Shown: true}
+			}
+		}
+		return out
+	}
+	return legalLinkStatesForSettings(st, workspaceSlug, pages)
 }
 
 // saveWorkspaceSettings: PUT /v1/workspaces/{id}/settings
@@ -851,7 +895,14 @@ func (h *RESTHandlers) saveWorkspaceSettings(w http.ResponseWriter, r *http.Requ
 		respondErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "saved"})
+	// Card t_e8b4f7da: the save SUCCEEDED, but a legal URL the public footer will
+	// not publish must not be confirmed without saying so — that is exactly the
+	// "Footer saved ✓" + empty footer + no reason the card was filed for. The
+	// verdicts are computed from the row just written, by the footer's own rule.
+	writeJSON(w, http.StatusOK, struct {
+		Status          string                    `json:"status"`
+		LegalLinkStatus map[string]legalLinkState `json:"legal_link_status"`
+	}{"saved", h.legalLinkStatuses(r.Context(), st, s.Slug)})
 }
 
 // ── Per-workspace email settings (issue #107) ────────────────────────────────────

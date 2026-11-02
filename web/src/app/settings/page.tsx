@@ -20,6 +20,10 @@ import { apiErr, translateApiErr } from "../../lib/apiErr";
 import { Toast } from "../../components/Toast";
 import { SaveButton } from "../../components/SaveButton";
 import { panelDomId, tabDomId, tabStop, tablistKeyDown } from "../../lib/tablist";
+// Card t_e8b4f7da: the API's per-field verdict on a saved legal URL, and the
+// dictionary keys that say why the public footer will not show it. The RULE
+// (host / path / content) stays server-side; this only renders its verdict.
+import { legalLinkWarningLines, type LegalLinkField, type LegalLinkStatusMap } from "../../lib/legalLinkWarning";
 import { cnameTarget, workspaceAddressLabel } from "../../lib/deployment";
 import { useDeployment } from "../../components/useDeployment";
 
@@ -299,6 +303,13 @@ export default function Settings() {
   const [sfRefundUrl, setSfRefundUrl] = useState("");
   const [sfFooterText, setSfFooterText] = useState("");
   const [sfWorkspaceId, setSfWorkspaceId] = useState("");
+  // Card t_e8b4f7da: the API's own verdict on each saved legal URL — whether the
+  // PUBLIC FOOTER will publish it, and when it will not, why. The rule itself
+  // lives in the API (it is the footer's rule: rewriteHostedLegalURL +
+  // servableHostedLegalLink); this page only renders the sentence, so the two
+  // cannot drift into two different answers. Before this the merchant got
+  // "Footer saved ✓" for a URL the footer silently dropped.
+  const [sfLegalStatus, setSfLegalStatus] = useState<LegalLinkStatusMap>({});
   // Issue #276: per-workspace SEO indexing toggle (Storefront tab).
   const [sfIndexing, setSfIndexing] = useState(true);
   // The Save-footer PUT's in-flight state (card t_b73eee21). Presentation only:
@@ -565,6 +576,10 @@ export default function Settings() {
         setSfSpamJudgeEnabled(d.spam_judge_enabled !== false);
         // Language placement: workspace default language for PUBLIC forms.
         setSfDefaultLang(d.default_lang || "en");
+        // Card t_e8b4f7da: the footer's verdict on the STORED legal URLs. Loaded
+        // with the settings so a merchant who saved a dropped URL before this
+        // shipped still gets told — without having to press Save again.
+        setSfLegalStatus((d.legal_link_status || {}) as LegalLinkStatusMap);
         if (d.currency) setCurrency(d.currency);
         // Issue #360: per-space customizable landing page.
         const lp = d.landing_page || {};
@@ -1136,6 +1151,13 @@ export default function Settings() {
         }),
       });
       if (r.ok) {
+        // Card t_e8b4f7da: the save succeeded, but a legal URL the footer will
+        // DROP must not be confirmed silently — that was the reported bug
+        // ("Footer saved ✓" + an empty footer + no reason). The API answers with
+        // its own verdict per field; keep it so the fields can say why. A body
+        // that cannot be read must NOT cost the confirmation: the save DID land.
+        const d = await r.json().catch(() => ({}));
+        setSfLegalStatus(((d as { legal_link_status?: LegalLinkStatusMap })?.legal_link_status || {}) as LegalLinkStatusMap);
         showMsgOk(t("set.sfSaved"));
         return true;
       } else {
@@ -1147,6 +1169,32 @@ export default function Settings() {
     }
     // A failure must NOT confirm on the button.
     return false;
+  }
+
+  // Card t_e8b4f7da: what a legal-URL field says when the PUBLIC FOOTER will not
+  // publish that link. The verdict is the API's (the footer's own rule) and the
+  // wording comes from lib/legalLinkWarning — this only draws it, so no host or
+  // path test is re-implemented here.
+  //
+  // The two `t()` calls are a literal ternary rather than `t(l.key, …)`: a
+  // computed key lands in i18nKeys.ts's unresolved remainder, and the dictionary
+  // entry for these two strings is what makes the warning readable at all — a raw
+  // `set.sfLegalLinkNotServed` rendered to the merchant is the same class of bug
+  // as showing no warning.
+  function legalUrlWarning(field: LegalLinkField) {
+    const lines = legalLinkWarningLines(sfLegalStatus[field]);
+    if (!lines.length) return null;
+    return (
+      <>
+        {lines.map((l) => (
+          <p key={l.key} className="text-xs font-medium text-amber-800">
+            {l.key === "set.sfLegalLinkNotServed"
+              ? t("set.sfLegalLinkNotServed", l.vars)
+              : t("set.sfLegalLinkNoContent", l.vars)}
+          </p>
+        ))}
+      </>
+    );
   }
 
   // Issue #360: save the per-space customizable landing page (Storefront tab).
@@ -2364,35 +2412,61 @@ export default function Settings() {
                 />
               </div>
               <div>
-                <label className="text-xs text-slate-500">{t("set.sfPrivacyUrl")}</label>
+                <label className="text-xs text-slate-500" htmlFor="sf-privacy-url">{t("set.sfPrivacyUrl")}</label>
                 <input
+                  id="sf-privacy-url"
+                  aria-describedby="sf-privacy-url-status"
                   value={sfPrivacyUrl}
                   onChange={(e) => setSfPrivacyUrl(e.target.value)}
                   type="url"
                   className="jf-input mt-1 max-w-xl"
                   placeholder="https://…/privacy"
                 />
+                {/* Card t_e8b4f7da: after Save, say why this link will not appear. */}
+                <div id="sf-privacy-url-status">{legalUrlWarning("privacy_url")}</div>
               </div>
               <div>
-                <label className="text-xs text-slate-500">{t("set.sfTermsUrl")}</label>
+                <label className="text-xs text-slate-500" htmlFor="sf-terms-url">{t("set.sfTermsUrl")}</label>
                 <input
+                  id="sf-terms-url"
+                  aria-describedby="sf-terms-url-status"
                   value={sfTermsUrl}
                   onChange={(e) => setSfTermsUrl(e.target.value)}
                   type="url"
                   className="jf-input mt-1 max-w-xl"
                   placeholder="https://…/terms"
                 />
+                <div id="sf-terms-url-status">{legalUrlWarning("terms_url")}</div>
               </div>
               <div>
-                <label className="text-xs text-slate-500">{t("set.sfRefundUrl")}</label>
+                <label className="text-xs text-slate-500" htmlFor="sf-refund-url">{t("set.sfRefundUrl")}</label>
                 <input
+                  id="sf-refund-url"
+                  aria-describedby="sf-refund-url-status"
                   value={sfRefundUrl}
                   onChange={(e) => setSfRefundUrl(e.target.value)}
                   type="url"
                   className="jf-input mt-1 max-w-xl"
                   placeholder="https://…/refund"
                 />
+                <div id="sf-refund-url-status">{legalUrlWarning("refund_url")}</div>
               </div>
+              {/* AGENTS.md documentation-parity step 4: an inline "?" beside the
+                  fields that decide the footer's links, pointing at the page that
+                  states the rule (card t_e8b4f7da). */}
+              <p className="flex max-w-xl items-center gap-1.5 text-xs text-slate-500">
+                {t("set.sfLegalLinkDocs")}
+                <a
+                  href="/docs/workspaces#footer-legal-links"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={t("set.sfLegalLinkDocs")}
+                  aria-label={t("set.sfLegalLinkDocs")}
+                  className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-slate-200 text-jf-3xs font-bold text-slate-600 hover:bg-[var(--jf-primary)] hover:text-white"
+                >
+                  ?
+                </a>
+              </p>
               <div>
                 <label className="text-xs text-slate-500">{t("set.sfFooterText")}</label>
                 <textarea

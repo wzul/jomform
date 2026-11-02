@@ -139,6 +139,13 @@ export function LegalTab({ workspaceId, workspaceSlug }: { workspaceId: string; 
             workspace: workspaceSlug || "your-workspace",
           })}
       </p>
+      {/* Card t_e8b4f7da: names the LINK half of this feature. Saving page text
+          here does nothing on its own — the footer link comes from the legal URL
+          in Storefront, and a saved URL the public route cannot serve is refused
+          a link (with a reason, under the field). */}
+      <p className="mt-1 max-w-xl text-xs text-slate-500">
+        {t("set.legalFooterPointer", { slug: workspaceSlug || "your-workspace" })}
+      </p>
 
       {msg && <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{msg}</p>}
       {err && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}

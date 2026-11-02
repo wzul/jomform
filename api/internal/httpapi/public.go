@@ -1917,15 +1917,30 @@ func (fi footerInfo) anySet() bool {
 func judgedLegalLinkCount(fi footerInfo, workspaceSlug string) int {
 	n := 0
 	for _, u := range []string{fi.PrivacyURL, fi.TermsURL, fi.RefundURL} {
-		if _, ours := classifyHostedLegalURL(u, workspaceSlug); ours {
-			n++
-			continue
-		}
-		if unservableStorefrontLegalLink(u, workspaceSlug) {
+		if legalLinkNeedsPageLookup(u, workspaceSlug) {
 			n++
 		}
 	}
 	return n
+}
+
+// legalLinkNeedsPageLookup reports whether ONE stored legal slot is judged by the
+// footer's page-content rule — i.e. whether its verdict can depend on
+// workspace_legal_pages at all.
+//
+// It is the single predicate behind BOTH lookup gates: the footer's
+// (judgedLegalLinkCount) and the dashboard's (legalLinkJudgedCount). The
+// dashboard's gate was own-host-only, which is the same shape of drift card
+// t_8366310f removed from the footer's: after card t_022ea9cf a stale slug at an
+// unservable path (https://old-slug.jomform.com/privacy/) is dropped by the
+// footer while `ours` is false, so an own-host-only gate skipped the lookup and
+// reported has_content=false from nil pages — telling the merchant to write a
+// page that may already have text.
+func legalLinkNeedsPageLookup(raw, workspaceSlug string) bool {
+	if _, ours := classifyHostedLegalURL(raw, workspaceSlug); ours {
+		return true
+	}
+	return unservableStorefrontLegalLink(raw, workspaceSlug)
 }
 
 // classifyHostedLegalURL answers, in one classification, the TWO questions the
@@ -2007,10 +2022,20 @@ func servableHostedLegalLink(raw, workspaceSlug string, pages map[string]*dbstor
 		}
 		return raw
 	}
-	if p := pages[pageType]; p != nil && strings.TrimSpace(p.Content) != "" {
+	if hostedLegalPageHasContent(pages, pageType) {
 		return raw
 	}
 	return ""
+}
+
+// hostedLegalPageHasContent reports whether the hosted legal page has stored
+// content — the ONE "is this page a page" rule. It is shared by the footer's
+// drop rule (servableHostedLegalLink) and by the dashboard's warning
+// (legalLinkStateFor), so "the footer will not show it because there is no
+// content" cannot become a second, drifting copy of that judgement.
+func hostedLegalPageHasContent(pages map[string]*dbstore.LegalPage, pageType string) bool {
+	p := pages[pageType]
+	return p != nil && strings.TrimSpace(p.Content) != ""
 }
 
 // hostedLegalPathNearMiss reports whether path names one of the hosted legal
@@ -2083,6 +2108,132 @@ func unservableStorefrontLegalLink(raw, workspaceSlug string) bool {
 		return false
 	}
 	return hostedLegalPathNearMiss(u.Path)
+}
+
+// ── The dashboard's view of the SAME link rule (card t_e8b4f7da) ───────────────
+
+// legalLinkState is how the PUBLIC FOOTER will treat one stored legal-URL field,
+// in the shape the dashboard can render.
+//
+// Why it exists: the footer silently drops a link the public route would 404
+// (non-canonical path on our own host, or a hosted page with no content), and
+// before this the merchant was still told "Footer saved ✓" with an empty footer
+// and no reason. The settings handler returns one of these per field, on save
+// AND on load, so the reason can be shown next to the field the merchant typed
+// into.
+//
+// Shown=false with Reason="" means nothing was saved in that field (an absent
+// link, not a warning).
+type legalLinkState struct {
+	// Shown is whether the footer will publish this link.
+	Shown bool `json:"shown"`
+	// Reason is "" when shown, else one of the legalLink* constants below.
+	Reason string `json:"reason,omitempty"`
+	// PageType is the hosted legal page the link addresses (after the footer's
+	// stale-slug rewrite), or "" for a link on the merchant's own host.
+	PageType string `json:"page_type,omitempty"`
+	// ServedURL is the exact own-host URL the public route serves for that page.
+	// For a dropped link this is the value to type instead of the stored one.
+	ServedURL string `json:"served_url,omitempty"`
+	// HasContent reports whether the hosted page has stored content, so the
+	// dashboard can say "write the page" rather than "change the URL".
+	HasContent bool `json:"has_content"`
+}
+
+const (
+	// legalLinkPathNotServed: own host, but the public route does not serve that
+	// path (/privacy/, /Privacy, /privacy/1, /policies/privacy, …).
+	legalLinkPathNotServed = "hosted_path_not_served"
+	// legalLinkNoContent: canonical own-host path, but workspace_legal_pages has
+	// no content for it, so handlePublicLegalPage answers 404.
+	legalLinkNoContent = "hosted_page_has_no_content"
+)
+
+// legalLinkStatesForSettings returns one legalLinkState per legal-URL field of
+// st, keyed by the REST field name the dashboard sends.
+func legalLinkStatesForSettings(st *dbstore.WorkspaceSettings, workspaceSlug string, pages map[string]*dbstore.LegalPage) map[string]legalLinkState {
+	fields := []struct{ field, pageType, raw string }{
+		{"privacy_url", dbstore.LegalPagePrivacy, st.PrivacyURL},
+		{"terms_url", dbstore.LegalPageTerms, st.TermsURL},
+		{"refund_url", dbstore.LegalPageRefund, st.RefundURL},
+	}
+	out := make(map[string]legalLinkState, len(fields))
+	for _, f := range fields {
+		out[f.field] = legalLinkStateFor(f.pageType, f.raw, workspaceSlug, pages)
+	}
+	return out
+}
+
+// legalLinkStateFor mirrors, step for step, what workspaceFooter does with one
+// stored legal URL: rewriteHostedLegalURL onto the current slug, then
+// servableHostedLegalLink against the same page content. It NEVER re-derives the
+// host or path rule by hand — the verdict is the footer's own function's verdict,
+// and the reason only explains why that function returned nothing.
+func legalLinkStateFor(fieldPageType, raw, workspaceSlug string, pages map[string]*dbstore.LegalPage) legalLinkState {
+	if strings.TrimSpace(raw) == "" {
+		return legalLinkState{}
+	}
+	// The footer judges the REWRITTEN url (workspaceFooter), so judge that too:
+	// a stale-slug link is reported as what the merchant will actually get.
+	rewritten := rewriteHostedLegalURL(raw, workspaceSlug)
+	if servableHostedLegalLink(rewritten, workspaceSlug, pages) != "" {
+		pageType, ours := classifyHostedLegalURL(rewritten, workspaceSlug)
+		st := legalLinkState{Shown: true}
+		if ours {
+			st.PageType = pageType
+			st.ServedURL = rewritten
+			st.HasContent = true
+		}
+		// A link on another host is the merchant's own site: we do not serve it,
+		// so it is published unchanged and there is nothing to say about it.
+		return st
+	}
+	pageType, ours := classifyHostedLegalURL(rewritten, workspaceSlug)
+	if !ours && !unservableStorefrontLegalLink(rewritten, workspaceSlug) {
+		// A link on another host is the merchant's own site: we do not serve it,
+		// so the footer publishes it unchanged and there is nothing to say. This
+		// is fail-open BY CONSTRUCTION — it returns "shown" only for the hosts
+		// servableHostedLegalLink keeps.
+		return legalLinkState{Shown: true}
+	}
+	// Two states reach here: our own host (any path), and another tenant's
+	// storefront host at a path the public route serves nowhere — the stale slug
+	// rewriteHostedLegalURL cannot correct (it only rewrites the three canonical
+	// paths), so `ours` stays false while the footer drops the link anyway
+	// (card t_022ea9cf). Both need the same warning, and in both the page the
+	// merchant MEANT is this field's own page (privacy_url → /privacy), which is
+	// also what `pageType == ""` resolves to below.
+	st := legalLinkState{Reason: legalLinkNoContent}
+	if pageType == "" {
+		// The path the merchant typed is not one the public route serves. The
+		// page they MEANT is the one this field is for (privacy_url → /privacy).
+		st.Reason = legalLinkPathNotServed
+		pageType = fieldPageType
+	}
+	st.PageType = pageType
+	st.ServedURL = "https://" + workspaceSlug + ".jomform.com/" + pageType
+	st.HasContent = hostedLegalPageHasContent(pages, pageType)
+	return st
+}
+
+// legalLinkJudgedCount counts the stored legal URLs that the footer JUDGES and
+// whose verdict therefore depends on the content lookup — after the footer's
+// stale-slug rewrite, through the same predicate the footer's own gate uses
+// (legalLinkNeedsPageLookup). Used to skip that lookup for the common
+// all-external footer.
+//
+// It is NOT own-host-only: after card t_022ea9cf the footer also drops another
+// tenant's storefront host at an unservable path, so such a link is judged too —
+// and skipping the lookup for it would report has_content=false from nil pages
+// (card t_16d159f5).
+func legalLinkJudgedCount(st *dbstore.WorkspaceSettings, workspaceSlug string) int {
+	n := 0
+	for _, raw := range []string{st.PrivacyURL, st.TermsURL, st.RefundURL} {
+		if legalLinkNeedsPageLookup(rewriteHostedLegalURL(raw, workspaceSlug), workspaceSlug) {
+			n++
+		}
+	}
+	return n
 }
 
 // rewriteHostedLegalURL rewrites a stored legal-page URL that points at one of

@@ -875,10 +875,17 @@ test("the ask's strings exist in all five locales and are actually rendered", ()
   });
   assert.ok(picker.includes("t(copy.title as Key)"), "the ask heading is not rendered from pickerCopyKeys(mode)");
   assert.ok(picker.includes("t(copy.subtitle as Key)"), "the ask subtitle is not rendered from pickerCopyKeys(mode)");
-  // The host hint carries the slug placeholder in every locale, not just en.
+  // The host hint carries the address placeholder in every locale, not just en.
+  // Card t_48a93084: it is {host}, not {slug}, because the address a workspace
+  // is published at depends on the DEPLOYMENT (lib/deployment.ts) — a
+  // self-hosted install has no per-workspace host to substitute a slug into.
   const host = DICT["workspace.askHost"] as Record<string, string>;
   for (const lang of LANGS) {
-    assert.ok(host[lang].includes("{slug}"), `workspace.askHost.${lang} dropped the {slug} placeholder`);
+    assert.ok(host[lang].includes("{host}"), `workspace.askHost.${lang} dropped the {host} placeholder`);
+    assert.ok(
+      !host[lang].includes("jomform.com"),
+      `workspace.askHost.${lang} still hardcodes a hosted address — a self-hosted install would print a host it does not have`,
+    );
   }
 });
 

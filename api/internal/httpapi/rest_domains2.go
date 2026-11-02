@@ -65,7 +65,10 @@ func (h *RESTHandlers) addCustomDomain(w http.ResponseWriter, r *http.Request, a
 	h.recordEvent(r, actx, h.sessionOwnerID(r), "settings.domain_added", map[string]any{"domain": domain})
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id": d.ID, "domain": domain, "status": "pending_dns",
-		"hint":       "CNAME " + domain + " → custom.jomform.com (atau A ke origin), kemudian Verify",
+		// Card t_48a93084: this hint is the server twin of the settings copy —
+		// on a self-hosted install the domain has to point at THIS install, not
+		// at the hosted product's target.
+		"hint":       "CNAME " + domain + " → " + h.cnameHost() + " (atau A ke origin), kemudian Verify",
 		"cloudflare": cfNote(autoCNAME),
 		"auto_cname": autoCNAME,
 	})
@@ -167,7 +170,7 @@ func (h *RESTHandlers) verifyCustomDomainByID(w http.ResponseWriter, r *http.Req
 		// dumping the domain's resolved IPs. Those are Cloudflare edge IPs
 		// (104.21.x, 172.67.x, 2606:4700:...) and dumping them misleadingly
 		// implies the merchant should set an A Record to them — which is wrong.
-		// The correct setup is a CNAME to custom.jomform.com (or Cloudflare
+		// The correct setup is a CNAME to this deployment's target (or Cloudflare
 		// proxy), so the message says exactly that.
 		writeJSON(w, http.StatusOK, map[string]any{"verified": false,
 			"detail": verifyFailDetail})

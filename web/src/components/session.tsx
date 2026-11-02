@@ -58,7 +58,18 @@ export type SessionUser = {
   is_super_admin?: boolean; // issue #387 (site super-admin, #385)
 };
 
-export type WorkspaceRow = { id: string; name: string; slug: string; role?: string };
+export type WorkspaceRow = {
+  id: string;
+  name: string;
+  slug: string;
+  role?: string;
+  // The address this deployment publishes for the workspace (card
+  // t_48a93084): `<slug>.jomform.com` on the hosted product, the install's own
+  // origin on a self-hosted one. Built by the API, so no component has to
+  // compose it — and no component can compose the wrong shape for the
+  // deployment it is running on.
+  url?: string;
+};
 
 // Landing-data sections of the bundle, consumed by the dashboard page.
 export type BundleLanding = {

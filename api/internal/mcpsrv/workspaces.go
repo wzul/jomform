@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/wzul/jomform/api/internal/dbstore"
+	"github.com/wzul/jomform/api/internal/installurl"
 	"github.com/wzul/jomform/api/internal/urlguard"
 )
 
@@ -93,6 +94,30 @@ func (s *Server) requireWorkspaceWriteRole(ctx context.Context, workspaceID stri
 
 // ── list_workspaces ──────────────────────────────────────────────────────────────
 
+// workspaceURL is the MCP side of the ONE rule (card t_48a93084): the address a
+// workspace is published at, decided by the deployment flag. Same package
+// (internal/installurl) the REST payloads call, so the two transports cannot
+// print different addresses for the same workspace.
+// cnameHost is the MCP side of installurl.CNAMEHost (card t_48a93084): an
+// agent that relays "CNAME → custom.jomform.com" on a self-hosted install is
+// telling the merchant to point their domain at a server they do not use.
+func (s *Server) cnameHost() string {
+	if s.deps == nil {
+		return installurl.CNAMEHost("", false)
+	}
+	if host := installurl.CNAMEHost(s.deps.AppBaseURL, s.deps.SelfHosted); host != "" {
+		return host
+	}
+	return "asal pemasangan anda"
+}
+
+func (s *Server) workspaceURL(slug string) string {
+	if s.deps == nil {
+		return installurl.Workspace("", false, slug)
+	}
+	return installurl.Workspace(s.deps.AppBaseURL, s.deps.SelfHosted, slug)
+}
+
 type workspaceOut struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -120,7 +145,7 @@ func (s *Server) listWorkspaces(
 	for _, x := range workspaces {
 		out = append(out, workspaceOut{
 			ID: x.WorkspaceID, Name: x.Name, Slug: x.Slug,
-			URL:  "https://" + x.Slug + ".jomform.com",
+			URL:  s.workspaceURL(x.Slug),
 			Role: x.Role,
 		})
 	}
@@ -226,7 +251,7 @@ func (s *Server) createWorkspace(
 	}
 	return nil, map[string]string{
 		"status": "created", "id": workspace.ID, "name": workspace.Name, "slug": workspace.Slug,
-		"url": "https://" + workspace.Slug + ".jomform.com",
+		"url": s.workspaceURL(workspace.Slug),
 	}, nil
 }
 
@@ -716,17 +741,23 @@ func (s *Server) updateWorkspace(
 		return nil, nil, fmt.Errorf("db: %w", err)
 	}
 
+	url := s.workspaceURL(res.Workspace.Slug)
 	out := map[string]any{
 		"status": "updated", "workspace_id": res.Workspace.ID,
 		"name": res.Workspace.Name, "slug": res.Workspace.Slug,
-		"url":          "https://" + res.Workspace.Slug + ".jomform.com",
+		"url":          url,
 		"name_changed": res.NameChanged, "slug_changed": res.SlugChanged,
 		"previous_slug": res.OldSlug,
 	}
-	if res.SlugChanged {
-		// The promise the merchant needs to hear: the addresses already handed
-		// out still work. Stated explicitly so an agent relays it.
-		out["previous_url"] = "https://" + res.OldSlug + ".jomform.com"
+	// The promise the merchant needs to hear: the addresses already handed out
+	// still work. Stated explicitly so an agent relays it.
+	//
+	// Only when the address actually MOVED. One self-hosted origin serves every
+	// workspace (card t_48a93084), so a slug rename leaves the address alone —
+	// telling an agent that a previous_url redirects, and printing the same
+	// string twice, would be false.
+	if prev := s.workspaceURL(res.OldSlug); res.SlugChanged && prev != "" && prev != url {
+		out["previous_url"] = prev
 		out["previous_url_redirects"] = true
 	}
 	return nil, out, nil

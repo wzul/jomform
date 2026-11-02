@@ -173,7 +173,10 @@ func (h *RESTHandlers) dashboardBundle(w http.ResponseWriter, r *http.Request, a
 		if workspaces, err := h.Workspaces.ByMember(ctx, userID); err == nil {
 			out := make([]map[string]any, 0, len(workspaces))
 			for _, s := range workspaces {
-				out = append(out, map[string]any{"id": s.WorkspaceID, "name": s.Name, "slug": s.Slug, "role": s.Role})
+				out = append(out, map[string]any{"id": s.WorkspaceID, "name": s.Name, "slug": s.Slug,
+					// Same address the REST workspace endpoints publish (card
+					// t_48a93084): the install's own origin when self-hosted.
+					"url": h.workspaceURL(s.Slug), "role": s.Role})
 			}
 			bundle.Workspaces = out
 		}

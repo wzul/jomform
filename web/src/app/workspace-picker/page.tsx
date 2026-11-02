@@ -26,12 +26,19 @@ import { fetchJson, runLoad } from "../../lib/wsfetch";
 import { createWorkspace, enterWorkspace } from "../../lib/workspace";
 import { translateApiErr } from "../../lib/apiErr";
 import { pickerCopyKeys, pickerMode } from "../../lib/workspacePickerState";
+import { addressLabel, workspaceAddressLabel } from "../../lib/deployment";
+import { useDeployment } from "../../components/useDeployment";
 
 // The subset of /api/auth/me this page needs.
 type Me = { default_workspace_id?: string };
 
 export default function WorkspacePickerPage() {
   const { t } = useI18n();
+  // Card t_48a93084: the hint under the slug field used to promise
+  // "<slug>.jomform.com" on EVERY install. On a self-hosted deployment that
+  // host does not exist; the workspace is the install's own origin. null until
+  // /api/meta answers, so the hint is absent rather than wrong.
+  const deployment = useDeployment();
   const router = useRouter();
   const [workspaces, setWorkspaces] = useState<WorkspaceRow[]>([]);
   const [defaultId, setDefaultId] = useState("");
@@ -253,9 +260,9 @@ export default function WorkspacePickerPage() {
                   disabled={busy}
                   className="min-h-11 w-full rounded-md border border-[var(--jf-border)] bg-white px-3 text-sm text-[var(--jf-text)] outline-none focus:border-[var(--jf-accent)]/60 focus:bg-indigo-50 disabled:opacity-50"
                 />
-                {newSlug && (
+                {newSlug && workspaceAddressLabel(newSlug, deployment) && (
                   <p className="mt-1 text-jf-2xs text-[var(--jf-muted)]">
-                    {t("workspace.askHost", { slug: newSlug })}
+                    {t("workspace.askHost", { host: workspaceAddressLabel(newSlug, deployment) })}
                   </p>
                 )}
               </div>
@@ -295,7 +302,11 @@ export default function WorkspacePickerPage() {
                           </span>
                         )}
                       </p>
-                      <p className="truncate text-jf-2xs text-[var(--jf-muted)]">{s.slug}.jomform.com</p>
+                      {/* The address the API publishes for this deployment
+                          (card t_48a93084) — never composed here. */}
+                      {s.url && (
+                        <p className="truncate text-jf-2xs text-[var(--jf-muted)]">{addressLabel(s.url)}</p>
+                      )}
                       {!isDefault && (
                         <button
                           type="button"

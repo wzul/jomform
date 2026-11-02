@@ -115,7 +115,7 @@ func (s *Server) addDomain(ctx context.Context, _ *mcp.CallToolRequest, in addDo
 	}
 	return nil, map[string]any{
 		"id": d.ID, "domain": domain, "status": "pending_dns",
-		"hint": "CNAME " + domain + " → custom.jomform.com, kemudian panggil verify_domain",
+		"hint": "CNAME " + domain + " → " + s.cnameHost() + ", kemudian panggil verify_domain",
 	}, nil
 }
 
@@ -139,7 +139,7 @@ func (s *Server) verifyDomain(ctx context.Context, _ *mcp.CallToolRequest, in do
 	// JomForm page. SSRF-pinned probe (issue #366).
 	if !probeServesJomFormMCP(d.Domain) {
 		return nil, map[string]any{"verified": false, "detail": "verify_failed",
-			"hint": "Pastikan CNAME " + d.Domain + " → custom.jomform.com (atau Cloudflare proxy), kemudian cuba lagi"}, nil
+			"hint": "Pastikan CNAME " + d.Domain + " → " + s.cnameHost() + " (atau Cloudflare proxy), kemudian cuba lagi"}, nil
 	}
 	if err := s.deps.Domains.MarkVerified(ctx, acc, d.Domain); err != nil {
 		return nil, nil, fmt.Errorf("db: %w", err)

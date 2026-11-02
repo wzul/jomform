@@ -5,6 +5,7 @@ import { useI18n, type Key } from "./i18n";
 import { WORKSPACE_NAME_MAX_CHARS } from "../lib/workspaceIdentity";
 import type { WorkspaceRow } from "./session";
 import { createWorkspace } from "../lib/workspace";
+import { addressLabel } from "../lib/deployment";
 
 // Compact workspace selector for the TOPBAR (issue #380). The old full-width
 // switcher lived in the sidebar user card and pushed the nav menu down so not
@@ -147,7 +148,9 @@ export function WorkspaceSwitcher({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t("common.workspace")}
-        title={active ? `${active.name} (${active.slug}.jomform.com)` : t("common.workspace")}
+        // Card t_48a93084: the address is what the API publishes for THIS
+        // deployment, never a composed `<slug>.jomform.com`.
+        title={active ? (addressLabel(active.url) ? `${active.name} (${addressLabel(active.url)})` : active.name) : t("common.workspace")}
         className={
           fullWidth
             ? "flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-[var(--jf-border)] bg-white px-2.5 py-2 text-left text-sm font-medium text-[var(--jf-text)] hover:bg-slate-50"
@@ -233,7 +236,7 @@ export function WorkspaceSwitcher({
                         (5.98:1, the inactive items' surface), so the token is
                         safe for both states of this row. */}
                     <span className="block break-all text-xs text-[var(--jf-muted-on-tint)]">
-                      {s.slug}.jomform.com{s.role ? ` · ${roleLabel(s.role)}` : ""}
+                      {[addressLabel(s.url), s.role ? roleLabel(s.role) : ""].filter(Boolean).join(" · ")}
                     </span>
                   </span>
                   {s.slug === value && <span className="shrink-0 text-[var(--jf-primary-on-tint)]">✓</span>}
@@ -245,7 +248,7 @@ export function WorkspaceSwitcher({
             <div className="px-2.5 py-2 text-sm text-[var(--jf-text)]">
               <span className="block break-words font-medium">{active.name}</span>
               <span className="block break-all text-xs text-[var(--jf-muted)]">
-                {active.slug}.jomform.com{active.role ? ` · ${roleLabel(active.role)}` : ""}
+                {[addressLabel(active.url), active.role ? roleLabel(active.role) : ""].filter(Boolean).join(" · ")}
               </span>
             </div>
           ) : null}

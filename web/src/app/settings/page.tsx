@@ -20,9 +20,8 @@ import { apiErr, translateApiErr } from "../../lib/apiErr";
 import { Toast } from "../../components/Toast";
 import { SaveButton } from "../../components/SaveButton";
 import { panelDomId, tabDomId, tabStop, tablistKeyDown } from "../../lib/tablist";
-
-// Issue #323: the CNAME target is consistent across all custom-domain copy.
-const CNAME_TARGET = "custom.jomform.com";
+import { cnameTarget, workspaceAddressLabel } from "../../lib/deployment";
+import { useDeployment } from "../../components/useDeployment";
 
 type ChipStatus = { configured: boolean; verified?: boolean; mode?: string; secret_key_masked?: string };
 
@@ -163,6 +162,13 @@ const DEFAULT_LP_BACKGROUND = "#ffffff"; // design-tokens-exempt: a persisted co
 
 export default function Settings() {
   const { t } = useI18n();
+  // Card t_48a93084: the custom-domain target and the workspace address the
+  // copy names are DEPLOYMENT facts — `custom.jomform.com` and
+  // `<slug>.jomform.com` exist on the hosted product only. null until
+  // /api/meta answers, and the copy below prints nothing until then rather
+  // than a host this install does not have.
+  const deployment = useDeployment();
+  const cnameTargetHost = cnameTarget(deployment);
   const router = useRouter();
   // The tab the URL names wins over the stored one, and it is resolved in the
   // INITIALIZER (not only in the mount effect below) so the client's first paint
@@ -953,7 +959,7 @@ export default function Settings() {
       } else if (d.auto_cname === "failed") {
         setDomainMsg(t("set.autoCnameFailed", { error: d.cloudflare || "" }));
       } else {
-        setDomainMsg(t("set.domainAdded", { domain: d.domain }));
+        setDomainMsg(t("set.domainAdded", { domain: d.domain, target: cnameTargetHost }));
       }
       await refreshDomains();
       // Issue #324: auto-poll the freshly added domain so the merchant doesn't
@@ -1602,7 +1608,7 @@ export default function Settings() {
                             {polling[d.id] && (
                               <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-amber-500 border-t-transparent" />
                             )}
-                            {polling[d.id] ? t("set.checkingDns") : t("set.pendingDns")}
+                            {polling[d.id] ? t("set.checkingDns") : t("set.pendingDns", { target: cnameTargetHost })}
                           </p>
                         )}
                         {/* Issue #322: per-domain auto-CNAME status. */}
@@ -1670,11 +1676,11 @@ export default function Settings() {
                           <span className="rounded bg-white px-1.5 py-0.5 ring-1 ring-slate-200">CNAME</span>
                           <span className="rounded bg-white px-1.5 py-0.5 ring-1 ring-slate-200">{d.domain}</span>
                           <span className="text-[var(--jf-muted-on-tint)]">→</span>
-                          <span className="rounded bg-white px-1.5 py-0.5 ring-1 ring-slate-200">{CNAME_TARGET}</span>
+                          <span className="rounded bg-white px-1.5 py-0.5 ring-1 ring-slate-200">{cnameTargetHost}</span>
                           <button
                             type="button"
                             onClick={() => {
-                              navigator.clipboard?.writeText(`CNAME ${d.domain} → ${CNAME_TARGET}`);
+                              navigator.clipboard?.writeText(`CNAME ${d.domain} → ${cnameTargetHost}`);
                               setDomainMsg(t("set.copy"));
                             }}
                             className="ml-1 text-jf-2xs text-[var(--jf-primary)] hover:underline"
@@ -2425,7 +2431,9 @@ export default function Settings() {
               <div className="flex items-start justify-between gap-4 rounded-lg border border-[var(--jf-border)] p-3">
                 <div>
                   <p className="text-sm font-medium">{t("set.sfIndexingTitle")}</p>
-                  <p className="mt-0.5 max-w-md text-xs text-slate-500">{t("set.sfIndexingHelp")}</p>
+                  <p className="mt-0.5 max-w-md text-xs text-slate-500">
+                    {deployment && t(deployment.selfHosted ? "set.sfIndexingHelpSelf" : "set.sfIndexingHelp")}
+                  </p>
                 </div>
                 {/* Shared switch (web/src/components/Switch.tsx, card t_b73eee21):
                     this markup used to be a hand-rolled pill here, in
@@ -2496,7 +2504,8 @@ export default function Settings() {
           <section className="jf-card mt-6 p-6">
             <h2 className="text-lg font-semibold">{t("set.lpTitle")}</h2>
             <p className="mt-1 max-w-xl text-sm text-[var(--jf-muted)]">
-              {t("set.lpHelp")}
+              {workspaceAddressLabel(activeWorkspaceSlug, deployment) &&
+                t("set.lpHelp", { host: workspaceAddressLabel(activeWorkspaceSlug, deployment) })}
             </p>
             <div className="mt-4 space-y-3">
               {/* Landing page enable toggle. */}

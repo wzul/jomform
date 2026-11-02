@@ -13,8 +13,67 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/wzul/jomform/api/internal/dbstore"
+	"github.com/wzul/jomform/api/internal/installurl"
 	"github.com/wzul/jomform/api/internal/urlguard"
 )
+
+// workspaceURL is the ONE place a REST workspace payload asks what address this
+// deployment publishes for a workspace (card t_48a93084). Every payload —
+// list, create, rename — calls it, so the three cannot answer differently, and
+// the self-hosted branch is decided by the deployment flag (installurl).
+func (h *RESTHandlers) workspaceURL(slug string) string {
+	return installurl.Workspace(h.BaseURL, h.SelfHosted, slug)
+}
+
+// cnameHost is where a merchant points a custom domain on THIS deployment
+// (card t_48a93084): the install's own host when self-hosted, the product's
+// target when hosted. Empty only when a self-hosted install has no usable
+// APP_BASE_URL; the copy then says "asal pemasangan anda" rather than
+// printing a bare arrow.
+func (h *RESTHandlers) cnameHost() string {
+	if host := installurl.CNAMEHost(h.BaseURL, h.SelfHosted); host != "" {
+		return host
+	}
+	return "asal pemasangan anda"
+}
+
+// workspaceCreatedBody is the POST /v1/workspaces answer. BOTH create branches
+// (the ask-first onboarding reuse and the normal create) write through it, so a
+// new signup's first workspace and a second workspace cannot answer with
+// different addresses — the same "one writer" rule the slug validation follows.
+func (h *RESTHandlers) workspaceCreatedBody(sp *dbstore.Workspace) map[string]string {
+	return map[string]string{
+		"id": sp.ID, "name": sp.Name, "slug": sp.Slug,
+		"url": h.workspaceURL(sp.Slug),
+	}
+}
+
+// workspaceRenamedBody is the PATCH /v1/workspaces/{id} answer.
+//
+// previous_url/previous_url_redirects are emitted only when the address really
+// MOVED. On a self-hosted install the workspace address is the install's own
+// origin and carries no slug (card t_48a93084), so a slug rename leaves it in
+// place — answering "the previous url redirects" and printing the same string
+// twice would be a false statement, and the dashboard would show an
+// "address moved" note for a merchant whose address never changed.
+func (h *RESTHandlers) workspaceRenamedBody(res *dbstore.WorkspaceRenameResult) map[string]any {
+	url := h.workspaceURL(res.Workspace.Slug)
+	out := map[string]any{
+		"status": "saved", "id": res.Workspace.ID,
+		"name": res.Workspace.Name, "slug": res.Workspace.Slug,
+		"url":           url,
+		"name_changed":  res.NameChanged,
+		"slug_changed":  res.SlugChanged,
+		"previous_slug": res.OldSlug,
+	}
+	if prev := h.workspaceURL(res.OldSlug); res.SlugChanged && prev != "" && prev != url {
+		// The former address stays alive; say so, because that is the promise
+		// the merchant needs to hear (their printed QR stand still works).
+		out["previous_url"] = prev
+		out["previous_url_redirects"] = true
+	}
+	return out
+}
 
 // listWorkspaces: GET /v1/workspaces — workspaces owned by OR a member of the current
 // user (issue #162). Each row carries the caller's role so the frontend can
@@ -34,11 +93,17 @@ func (h *RESTHandlers) listWorkspaces(w http.ResponseWriter, r *http.Request, ac
 		ID   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
+		// URL is the address this deployment publishes for the workspace
+		// (card t_48a93084): `<slug>.jomform.com` on the hosted product, the
+		// install's own origin on a self-hosted one. It is built HERE rather
+		// than by the client, so the dashboard never has to know which
+		// deployment it is talking to. Omitted when it cannot be built.
+		URL  string `json:"url,omitempty"`
 		Role string `json:"role"`
 	}
 	out := make([]row, 0, len(workspaces))
 	for _, s := range workspaces {
-		out = append(out, row{ID: s.WorkspaceID, Name: s.Name, Slug: s.Slug, Role: s.Role})
+		out = append(out, row{ID: s.WorkspaceID, Name: s.Name, Slug: s.Slug, URL: h.workspaceURL(s.Slug), Role: s.Role})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -177,10 +242,7 @@ func (h *RESTHandlers) createWorkspace(w http.ResponseWriter, r *http.Request, a
 				respondErr(w, r, err)
 				return
 			}
-			writeJSON(w, http.StatusCreated, map[string]string{
-				"id": sp.ID, "name": sp.Name, "slug": sp.Slug,
-				"url": "https://" + sp.Slug + ".jomform.com",
-			})
+			writeJSON(w, http.StatusCreated, h.workspaceCreatedBody(sp))
 			return
 		}
 	}
@@ -199,10 +261,7 @@ func (h *RESTHandlers) createWorkspace(w http.ResponseWriter, r *http.Request, a
 		respondErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]string{
-		"id": sp.ID, "name": sp.Name, "slug": sp.Slug,
-		"url": "https://" + sp.Slug + ".jomform.com",
-	})
+	writeJSON(w, http.StatusCreated, h.workspaceCreatedBody(sp))
 }
 
 // renameWorkspace: PATCH /v1/workspaces/{id} {"name": ..., "slug": ...}
@@ -215,11 +274,14 @@ func (h *RESTHandlers) createWorkspace(w http.ResponseWriter, r *http.Request, a
 //
 //	NAME  — any member with manage-or-admin role. It is a label the merchant's
 //	        own colleagues read; there is no external consequence.
-//	SLUG  — the OWNER only. The slug is the tenant's public host
-//	        ({slug}.jomform.com), printed on QR stands, embedded in iframe
-//	        snippets and handed to affiliates (?aff=CODE). Changing it moves
-//	        every one of those addresses, so the person who owns the workspace —
-//	        and carries the consequences — makes that call.
+//	SLUG  — the OWNER only. The slug is the tenant's public host on the HOSTED
+//	        product ({slug}.jomform.com), printed on QR stands, embedded in
+//	        iframe snippets and handed to affiliates (?aff=CODE). Changing it
+//	        moves every one of those addresses, so the person who owns the
+//	        workspace — and carries the consequences — makes that call. On a
+//	        self-hosted install one origin serves every workspace (card
+//	        t_48a93084), so the slug is still the tenant's identity but not an
+//	        address: renaming it moves nothing.
 //
 // A slug change is ADDITIVE: the old slug is remembered as an alias and keeps
 // resolving to this workspace (a permanent redirect to the new host), so the
@@ -322,21 +384,7 @@ func (h *RESTHandlers) renameWorkspace(w http.ResponseWriter, r *http.Request, a
 		"old_slug": res.OldSlug, "slug": res.Workspace.Slug,
 		"slug_changed": res.SlugChanged, "name_changed": res.NameChanged,
 	})
-	out := map[string]any{
-		"status": "saved", "id": res.Workspace.ID,
-		"name": res.Workspace.Name, "slug": res.Workspace.Slug,
-		"url":           "https://" + res.Workspace.Slug + ".jomform.com",
-		"name_changed":  res.NameChanged,
-		"slug_changed":  res.SlugChanged,
-		"previous_slug": res.OldSlug,
-	}
-	if res.SlugChanged {
-		// The former address stays alive; say so, because that is the promise
-		// the merchant needs to hear (their printed QR stand still works).
-		out["previous_url"] = "https://" + res.OldSlug + ".jomform.com"
-		out["previous_url_redirects"] = true
-	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, h.workspaceRenamedBody(res))
 }
 
 // workspaceAccessByID resolves a workspace by id and verifies the caller is the owner

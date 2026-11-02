@@ -329,7 +329,7 @@ const TOOL_GROUPS: { group: string; note?: string; tools: { name: string; desc: 
     group: "Custom domains",
     tools: [
       { name: "list_domains", desc: "Senarai domain tersuai akaun: id, domain, provider, verified, auto_cname. Read-only." },
-      { name: "add_domain", desc: "Tuntut domain tersuai baharu (cth: kedai.com). Kemudian set CNAME \u2192 custom.jomform.com dan panggil verify_domain." },
+      { name: "add_domain", desc: "Tuntut domain tersuai baharu (cth: kedai.com). Kemudian set CNAME ke sasaran yang dipulangkan oleh add_domain dan panggil verify_domain." },
       { name: "verify_domain", desc: "Sahkan domain tersuai (id dari list_domains). Hanya disahkan bila domain benar-benar memaparkan halaman JomForm." },
       { name: "remove_domain", desc: "Buang tuntutan domain tersuai (id dari list_domains)." },
       { name: "auto_cname_domain", desc: "Cipta rekod CNAME Cloudflare secara automatik untuk domain (perlu Cloudflare dipautkan). Pulangkan auto_cname=created|failed." },

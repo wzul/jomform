@@ -426,7 +426,10 @@ func main() {
 			// reports is {APP_BASE_URL}/f/{slug}, not the hosted tenant
 			// subdomain shape (card t_6c0badbe). The SAME flag decides serving
 			// in the PublicHandlers literal below, so the printed URL and the
-			// host that answers cannot disagree.
+			// host that answers cannot disagree — and it decides the WORKSPACE
+			// address every REST payload prints (card t_48a93084). Wired here,
+			// from the flag and never inferred from BaseURL: the hosted product's
+			// APP_BASE_URL is its own apex (issue #77).
 			SelfHosted: cfg.SelfHosted,
 			Users:      usersStore,
 			// Nil interface when S3 is unconfigured — see makeStore. Never a
@@ -498,6 +501,10 @@ func main() {
 			Accounts: accounts, Products: products, Sales: sales,
 			ProductVariations: dbstore.NewProductVariationStore(pool),
 			Subs:              subs, Keys: keys, Forms: formsStore,
+			// Card t_48a93084: the address list_workspaces/create_workspace/
+			// update_workspace print. Flag-decided, never inferred from the URL
+			// (the hosted apex would satisfy a host test — issue #77).
+			SelfHosted: cfg.SelfHosted, AppBaseURL: cfg.AppBaseURL,
 			Webhooks:         dbstore.NewWebhookStore(pool),
 			Workspaces:       workspacesStore,
 			WorkspaceMembers: workspaceMembersStore,

@@ -806,8 +806,11 @@ func (s *Server) registerTools() {
 		Description: "Senarai domain tersuai akaun: id, domain, provider, verified, auto_cname. Read-only.",
 	}, s.listDomains)
 	addTool(s, &mcp.Tool{
-		Name:        "add_domain",
-		Description: "Tuntut domain tersuai baharu (cth: kedai.com). Kemudian set CNAME → custom.jomform.com dan panggil verify_domain.",
+		Name: "add_domain",
+		// Card t_48a93084: the CNAME target is deployment-specific, so the
+		// description points at the target the tool RETURNS instead of naming the
+		// hosted product's (which is the wrong host on a self-hosted install).
+		Description: "Tuntut domain tersuai baharu (cth: kedai.com). Kemudian set CNAME ke sasaran yang dipulangkan oleh add_domain dan panggil verify_domain.",
 	}, s.addDomain)
 	addTool(s, &mcp.Tool{
 		Name:        "verify_domain",

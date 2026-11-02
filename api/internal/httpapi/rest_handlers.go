@@ -906,44 +906,70 @@ func (h *RESTHandlers) getForm(w http.ResponseWriter, r *http.Request, actx *Acc
 // writes — a re-wording cannot silently detach the code.
 const workspaceRequiredMessage = "akaun ini belum ada workspace — buat workspace dahulu sebelum mencipta borang"
 
-func (h *RESTHandlers) createForm(w http.ResponseWriter, r *http.Request, actx *AccountCtx) {
+// requireFormMint is the ONE gate every REST door that MINTS a form row calls:
+// the write role, then a live workspace for the account. It reports whether the
+// handler may continue, and it writes the refusal itself.
+//
+// Card t_6c0badbe put the workspace half inside createForm; card t_d07c8fbb
+// found the same hole on the two REST template-CLONE doors
+// (POST /v1/templates/use and POST /v1/rest/templates/{id}/use), which also call
+// h.Forms.Create. Rather than copy a 20-line guard a third time, both halves now
+// live here and the three handlers name ONE gate — which is also the shape this
+// package's contract parity expects (openapi_parity_test.go classifies a route
+// by the single gate its handler calls; requireFormMint is registered there as
+// `write`). The two MCP twins (upsert_form's create half, use_template) answer
+// the identical sentence via mcpsrv.requireLiveWorkspace, so one account state
+// gets one answer on every door.
+//
+// ORDER: the write gate runs FIRST, so a readonly key still gets the 403 the
+// published contract promises for a write route; the account's workspace state
+// is only consulted for a caller who may write at all.
+//
+// `accounts.workspace_id` is nullable — a signup creates an account and no
+// workspace (#718, ask-first onboarding) — and the forms_sync_workspace_id
+// trigger (migration 000045) copies that NULL onto the form row. A door that
+// accepted the write anyway produced a form that could be PUBLISHED and was then
+// unreachable forever, because every public serving path resolves a form through
+// its workspace (host, or the workspace behind the slug on a self-hosted
+// install). Measured on a clean self-host run: two forms (`clean-test`,
+// `clean-test-2`) left `published` with `workspace_id IS NULL`, both 404 at
+// /f/<slug>.
+//
+// REFUSE rather than silently pick a workspace: choosing one for the caller
+// would put a merchant's form in a workspace they never named, and the
+// dashboard's own flow always creates the workspace first. 409 (not 400) — the
+// request is well formed; the ACCOUNT's state is what cannot carry it out, and
+// the client can retry unchanged once a workspace exists.
+//
+// A nil store (only the package's bare-mode handlers omit it) is not resolvable
+// here; the production literal always sets it, and
+// TestWorkspacesReachesRESTHandlersInMainGo pins that hop, the same way
+// selfhost_flag_wiring_test.go pins PublicHandlers.SelfHosted.
+func (h *RESTHandlers) requireFormMint(w http.ResponseWriter, r *http.Request, actx *AccountCtx) bool {
 	if _, ok := h.requireWriteRole(w, r, actx); !ok {
-		return
+		return false
 	}
+	if h.Workspaces == nil {
+		return true
+	}
+	has, werr := h.Workspaces.HasLiveWorkspace(r.Context(), actx.Account.ID)
+	if werr != nil {
+		// A failing lookup is not "no workspace": refuse loudly instead of
+		// telling the merchant to create one they may already have.
+		writeErr(w, http.StatusInternalServerError, "gagal menyemak workspace")
+		return false
+	}
+	if !has {
+		writeErr(w, http.StatusConflict, workspaceRequiredMessage)
+		return false
+	}
+	return true
+}
+
+func (h *RESTHandlers) createForm(w http.ResponseWriter, r *http.Request, actx *AccountCtx) {
 	// Card t_6c0badbe: an account with NO live workspace cannot mint a form.
-	//
-	// `accounts.workspace_id` is nullable — a signup creates an account and no
-	// workspace (#718, ask-first onboarding) — and the forms_sync_workspace_id
-	// trigger (migration 000045) copies that NULL onto the row. The handler used
-	// to accept the POST anyway: the form was created, it could be PUBLISHED,
-	// and it was then unreachable forever, because every public serving path
-	// resolves a form through its workspace (host, or the workspace behind the
-	// slug on a self-hosted install). Measured on a clean self-host run: two
-	// forms (`clean-test`, `clean-test-2`) left `published` with
-	// `workspace_id IS NULL`, both 404 at /f/<slug>.
-	//
-	// REFUSE rather than silently pick a workspace: choosing one for the caller
-	// would put a merchant's form in a workspace they never named, and the
-	// dashboard's own flow always creates the workspace first. 409 (not 400) —
-	// the request is well formed; the ACCOUNT's state is what cannot carry it
-	// out, and the client can retry unchanged once a workspace exists.
-	//
-	// A nil store (only the package's bare-mode handlers omit it) is not
-	// resolvable here; the production literal always sets it, and
-	// TestWorkspacesReachesRESTHandlersInMainGo pins that hop, the same way
-	// selfhost_flag_wiring_test.go pins PublicHandlers.SelfHosted.
-	if h.Workspaces != nil {
-		has, werr := h.Workspaces.HasLiveWorkspace(r.Context(), actx.Account.ID)
-		if werr != nil {
-			// A failing lookup is not "no workspace": refuse loudly instead of
-			// telling the merchant to create one they may already have.
-			writeErr(w, http.StatusInternalServerError, "gagal menyemak workspace")
-			return
-		}
-		if !has {
-			writeErr(w, http.StatusConflict, workspaceRequiredMessage)
-			return
-		}
+	if !h.requireFormMint(w, r, actx) {
+		return
 	}
 	var in struct {
 		Slug   string         `json:"slug"`

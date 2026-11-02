@@ -56,7 +56,18 @@ func (h *RESTHandlers) listTemplates(w http.ResponseWriter, r *http.Request) {
 // Accepts either a gallery `slug` (published system template) or a
 // `template_id` naming one of the caller's own templates (issue #457).
 func (h *RESTHandlers) useTemplate(w http.ResponseWriter, r *http.Request, actx *AccountCtx) {
-	if _, ok := h.requireWriteRole(w, r, actx); !ok {
+	// Card t_d07c8fbb: this door MINTS a form row (a real draft, not a template)
+	// by copying a template into it, so it answers the SAME refusal
+	// POST /v1/rest/forms answers: an account with no live workspace gets
+	// 409 workspace.required, because the stored row would carry
+	// `workspace_id IS NULL` and be 404 at every address once published.
+	//
+	// It runs BEFORE the template is resolved and before the clone's slug is
+	// uniquified: the account's state cannot carry the call at all, so the
+	// answer must not depend on WHICH template was named (a gallery slug, a
+	// template_id, or one that does not exist), and nothing must be computed
+	// for a request that can never be stored.
+	if !h.requireFormMint(w, r, actx) {
 		return
 	}
 	var in struct {
@@ -411,7 +422,12 @@ func (h *RESTHandlers) deleteOwnTemplate(w http.ResponseWriter, r *http.Request,
 // useOwnTemplate: POST /v1/rest/templates/{id}/use
 // Clones one of the caller's own templates into a new draft form.
 func (h *RESTHandlers) useOwnTemplate(w http.ResponseWriter, r *http.Request, actx *AccountCtx) {
-	if _, ok := h.requireWriteRole(w, r, actx); !ok {
+	// Card t_d07c8fbb: this door MINTS a form row too (the clone is a real
+	// draft), so it answers the same 409 workspace.required as
+	// POST /v1/rest/forms — before the template is even looked up, so an
+	// account with no workspace cannot be told "template not found" for a call
+	// it could never complete, and no clone is stored.
+	if !h.requireFormMint(w, r, actx) {
 		return
 	}
 	var in struct {

@@ -3381,8 +3381,9 @@ run backup "nightly backup failure-path suite (exit 0 is not an upload, empty du
 host_run() {
   bash "$REPO_ROOT/deploy/host/bootstrap-host_test.sh"
   bash "$REPO_ROOT/deploy/vps/drift-check_test.sh"
+  bash "$REPO_ROOT/deploy/vps/migrate-media_test.sh"
 }
-run host "fresh-host bootstrap + repo/host drift self-tests (dry-run changes nothing; the env contract is derived from the compose; a missing live file is never a pass)" host_run
+run host "fresh-host bootstrap + repo/host drift + media-migration self-tests (dry-run changes nothing; the env contract is derived from the compose; a missing live file is never a pass; a copy that lost objects is never a success)" host_run
 
 # selfhost — the ONE-COMMAND self-host path a stranger runs from a fresh clone.
 # Same shape of gate as `host`/`backup`: what is testable in the repo is the

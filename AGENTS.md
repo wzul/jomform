@@ -9,13 +9,23 @@ about the code, so it was noise, not a gate. It will be rebuilt if/when the repo
 goes public. Until then, **the local preflight is the only gate**, and there is
 nothing upstream to catch what it misses: if it does not run, nothing ran.
 
-Before merging ANY PR (or any agent change), run the full preflight and confirm
+Before merging ANY PR (or any agent change), run the **full** preflight and confirm
 it is green:
 
 ```bash
 source ${JOMFORM_ENV:-$HOME/.config/jomform/test-env.sh}   # JOMFORM_TEST_DATABASE_URL + JOMFORM_TEST_VALKEY_URL
 ./scripts/preflight.sh
 ```
+
+**Iteration runs may be scoped; a merge run may not.** While a branch is still being
+worked on, `./scripts/preflight.sh --for-diff <base-ref>` is allowed: it selects the
+gates the diff can actually break (measured savings 40–72% — ~17 min for a `docs/`
+diff, ~30 min for one `api/` file, ~43 min for one `web/src/` page; the times are
+sums of per-gate medians, not timed runs). The base-ref is required and is never
+guessed. A scoped run prints the gates it SKIPPED, and **a skipped gate is not a
+passing gate**, so a scoped green can never stand in for the merge run. The last run
+before a merge is always the full `./scripts/preflight.sh`; a lane that merges on a
+scoped run has not gated the change.
 
 `scripts/preflight.sh` is the single entry point — the ported CI gates, in the
 same order as the three CI jobs they replace.

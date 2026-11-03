@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Bite proof for deploy/merge-train.sh.
+#
+# Proves all four behaviours on throwaway refs in a local clone (never the real repo,
+# never the shared gate record store):
+#   A. a clean batch            -> exit 0, candidate tree printed, tree != base
+#   B. a batch with one bad ref -> exit 1 and BISECT names THAT ref (attribution works)
+#   C. a batch whose refs clash -> exit 3 (conflict = eject, never a silent merge)
+#   D. a batch that adds nothing-> exit 0, "identical to $BASE"
+#
+# The gate is narrowed to `gofmt` (2 s) because this proves the TRAIN's decision
+# logic, not gate coverage. A batch may only LAND on a full green — the script
+# refuses `--land --only`.
+set -o pipefail
+PROG=${0##*/}
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(git -C "$HERE" rev-parse --show-toplevel)
+S=${SELF_TEST_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/merge-train-selftest.XXXXXX")}
+CLONE=$S/repo
+pass=0; fail=0
+ok()   { printf '  ok   %s\n' "$*"; pass=$((pass+1)); }
+bad()  { printf '  FAIL %s\n' "$*"; fail=$((fail+1)); }
+
+git clone -q --no-hardlinks "$ROOT" "$CLONE" || { echo "$PROG: clone failed" >&2; exit 1; }
+cd "$CLONE" || exit 1
+git config user.email user62@example.com
+git config user.name  "Wan Zulkarnain"
+# The gate must not touch the shared record store or the host lock.
+export PREFLIGHT_RESULT_DIR=$S/gate PREFLIGHT_LOCK_FILE=$S/gate.lock PREFLIGHT_LOCK_WAIT=60
+mkdir -p "$PREFLIGHT_RESULT_DIR"
+BASE=$(git rev-parse HEAD)
+
+# --- fixtures -----------------------------------------------------------------
+# good: a doc-only change. bad: a .go file gofmt will red. clash: same line as good.
+mk() { git checkout -q -B "$1" "$BASE"; }
+
+mk train-good1
+printf 'train selftest one %s\n' "$RANDOM" > selftest_good1.txt
+git add -A && git commit -q -m "selftest: harmless change one"
+
+mk train-bad
+printf 'package version\n\nfunc  Unformatted( )  {   }\n' > api/internal/version/zz_train_selftest.go
+git add -A && git commit -q -m "selftest: breaks gofmt"
+
+mk train-good2
+printf 'train selftest two %s\n' "$RANDOM" > selftest_good2.txt
+git add -A && git commit -q -m "selftest: harmless change two"
+
+mk train-clash
+printf 'CONFLICT MARKER A\n' > selftest_clash.txt
+git add -A && git commit -q -m "selftest: clash A"
+
+mk train-clash2
+git checkout -q -B train-clash2 "$BASE"
+printf 'CONFLICT MARKER B\n' > selftest_clash.txt
+git add -A && git commit -q -m "selftest: clash B"
+
+run() { local t rc; t=$(mktemp); "$HERE/merge-train.sh" "$@" >"$t" 2>&1; rc=$?; cat "$t"; return $rc; }
+
+echo "== A. clean batch (one ref)"
+OUT=$(run --base "$BASE" --only gofmt train-good1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 0 ] && ok "exit 0 on a clean batch" || bad "expected exit 0, got $RC"
+grep -q '^merge-train\.sh: GREEN candidate tree ' <<<"$OUT" && ok "prints GREEN candidate tree" || bad "no GREEN line"
+CTREE=$(sed -n 's/^merge-train\.sh: GREEN candidate tree \([0-9a-f]*\).*/\1/p' <<<"$OUT")
+[ -n "$CTREE" ] && [ "$CTREE" != "$(git rev-parse "$BASE^{tree}")" ] && ok "candidate tree differs from base" || bad "candidate tree == base"
+
+echo "== B. one bad ref in a batch of three (attribution)"
+OUT=$(run --base "$BASE" --only gofmt train-good1 train-bad train-good2); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 1 ] && ok "exit 1 when the batch is red" || bad "expected exit 1, got $RC"
+grep -q '^merge-train\.sh: BISECT=train-bad$' <<<"$OUT" && ok "BISECT names train-bad (not the whole batch)" || bad "BISECT did not name train-bad"
+
+echo "== C. conflicting refs"
+OUT=$(run --base "$BASE" --only gofmt train-clash train-clash2); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 3 ] && ok "exit 3 on conflict (eject, never silent)" || bad "expected exit 3, got $RC"
+grep -q '^merge-train\.sh: CONFLICT train-clash2' <<<"$OUT" && ok "names the conflicting ref" || bad "conflict ref not named"
+
+echo "== D. an empty batch (ref already in base)"
+OUT=$(run --base "$BASE" --only gofmt "$BASE"); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 0 ] && ok "exit 0 when the candidate equals base" || bad "expected exit 0, got $RC"
+grep -q 'identical to' <<<"$OUT" && ok "says nothing to test" || bad "no 'identical to' line"
+
+echo "== E. --land refuses a narrowed selection"
+OUT=$(run --base "$BASE" --only gofmt --land 1:train-good1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 2 ] && ok "a batch can only land on a FULL green" || bad "expected exit 2, got $RC"
+grep -q 'refuses a narrowed selection' <<<"$OUT" && ok "says why" || bad "no refusal message"
+
+printf '\nmerge-train selftest: %d passed, %d failed\n' "$pass" "$fail"
+[ "$fail" -eq 0 ] || exit 1

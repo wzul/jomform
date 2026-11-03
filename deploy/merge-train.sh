@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# merge-train — gate a BATCH once, on the exact tree that will land on main.
+#
+# Why this exists: a gate run costs ~27 host-minutes (median 1638 s across 1,305
+# recorded runs in 30 days = 634 host-hours/month). Today every card pays that for
+# its own branch, and no run ever sees the COMBINATION of branches that main ships.
+# The train pays it once per group, on the merged candidate, so coverage is the
+# FULL inventory on the tree that actually lands — cheaper AND stronger.
+#
+# Usage:
+#   deploy/merge-train.sh --base origin/main <ref>...            # gate the batch
+#   deploy/merge-train.sh --base origin/main --only gofmt web <ref>...   # fast, selftest only
+#   deploy/merge-train.sh --base origin/main --land <pr>:<ref>...        # land, then prove the tree
+#
+#   --base <ref>     base to merge onto (default: origin/main)
+#   --only <gates>   forward a narrowed selection to preflight (SELFTEST ONLY — never a merge)
+#   --land           after green, merge each PR with `gh pr merge --squash` in order and
+#                    assert origin/main's tree equals the tested candidate tree
+#   --keep           leave the candidate worktree behind for inspection
+#   --bisect-mode    linear (default) | none
+#
+# Exit: 0 green, 1 red (a culprit ref is named), 2 usage, 3 conflict,
+#       4 main moved under us / landed tree != tested tree.
+set -o pipefail
+
+PROG=${0##*/}
+die() { printf '%s: %s\n' "$PROG" "$*" >&2; exit 2; }
+say() { printf '%s\n' "$PROG: $*"; }
+
+BASE=origin/main
+ONLY=""
+LAND=0
+KEEP=0
+BISECT_MODE=linear
+REFS=()
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --base)        BASE=${2:?--base needs a ref}; shift 2 ;;
+    --only)        ONLY=$2; shift 2 ;;
+    --land)        LAND=1; shift ;;
+    --keep)        KEEP=1; shift ;;
+    --bisect-mode) BISECT_MODE=${2:?}; shift 2 ;;
+    -h|--help)     sed -n '2,30p' "$0"; exit 0 ;;
+    --)            shift; REFS+=("$@"); break ;;
+    -*)            die "unknown flag: $1" ;;
+    *)             REFS+=("$1"); shift ;;
+  esac
+done
+
+[ ${#REFS[@]} -gt 0 ] || die "no refs given (nothing to test)"
+[ "$LAND" = 1 ] && [ -n "$ONLY" ] && \
+  die "--land refuses a narrowed selection: a batch may only land on a FULL green"
+
+# The repo root is the one that owns this script's tree.
+ROOT=$(git rev-parse --show-toplevel) || die "not in a git repo"
+cd "$ROOT" || die "cannot cd $ROOT"
+
+git rev-parse --verify --quiet "$BASE" >/dev/null || die "base ref not found: $BASE"
+BASE_SHA=$(git rev-parse "$BASE")
+BASE_TREE=$(git rev-parse "$BASE^{tree}")
+
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/merge-train.XXXXXX") || die "mktemp failed"
+CAND="$WORK/candidate"
+cleanup() {
+  if [ "$KEEP" = 1 ]; then
+    say "candidate kept at $CAND (last gated tree ${CAND_TREE:-none}; bisect may have rebuilt it)"
+  else
+    git worktree remove --force "$CAND" >/dev/null 2>&1
+    rm -rf "$WORK"
+  fi
+}
+trap cleanup EXIT
+
+# ---------------------------------------------------------------- gate runner
+# The `web` gate refuses to pretend it built anything without node_modules (it reds
+# with "next is missing" rather than exiting 0 having built nothing). A fresh candidate
+# worktree has none, so seed it before gating. `npm ci` per candidate is deliberate:
+# hardlinking from another worktree would share `node_modules/.cache` between two
+# concurrent builds, which is exactly the kind of shared mutable state that produces
+# FALSE gate results.
+seed_web_modules() {
+  [ -x "$CAND/web/node_modules/.bin/next" ] && return 0
+  # Bisect rebuilds the candidate per prefix; keep ONE copy for the whole train run so
+  # each rebuild costs a local copy (~20 s) instead of another `npm ci` (~81 s).
+  if [ -x "$WORK/web_modules/.bin/next" ]; then
+    say "seeding web/node_modules from the train cache"
+    cp -a "$WORK/web_modules" "$CAND/web/node_modules" && return 0
+  fi
+  local tpl=${TRAIN_NODE_MODULES:-}
+  if [ -n "$tpl" ] && [ -x "$tpl/.bin/next" ]; then
+    say "seeding web/node_modules from $tpl (copy)"
+    cp -a "$tpl" "$CAND/web/node_modules" && return 0
+  fi
+  say "seeding web/node_modules (npm ci, ~81s)"
+  ( cd "$CAND/web" && npm ci --no-audit --no-fund ) >"$WORK/npm.log" 2>&1 \
+    || { tail -3 "$WORK/npm.log" | sed 's/^/    | /'; return 1; }
+  [ -x "$CAND/web/node_modules/.bin/next" ] || return 1
+  cp -a "$CAND/web/node_modules" "$WORK/web_modules" 2>/dev/null || true
+  return 0
+}
+
+# One gate invocation, on the candidate worktree, exactly as a release would run it.
+gate_candidate() {   # -> 0 green, 1 red
+  seed_web_modules || { say "cannot seed web/node_modules — refusing to gate"; return 1; }
+  local args=()
+  [ -n "$ONLY" ] && args=(--only "$ONLY")
+  if [ -f "${TEST_ENV_FILE:-/root/.config/jomform/test-env.sh}" ]; then
+    # shellcheck disable=SC1090
+    set -a; . "${TEST_ENV_FILE:-/root/.config/jomform/test-env.sh}"; set +a
+  fi
+  ( cd "$CAND" && ./scripts/preflight.sh "${args[@]}" ) >"$WORK/gate.log" 2>&1
+  local rc=$?
+  tail -3 "$WORK/gate.log" | sed 's/^/    | /'
+  return $(( rc == 0 ? 0 : 1 ))
+}
+
+# ------------------------------------------------------------------- build it
+# Rebuild a candidate holding the first $1 refs. Squash-per-ref mirrors what
+# `gh pr merge --squash` produces, so the tested tree is the tree that lands.
+build_candidate() {   # $1 = count, rest ignored -> 0 ok, 3 conflict
+  local n=$1 i
+  git worktree remove --force "$CAND" >/dev/null 2>&1
+  git worktree add -q --detach "$CAND" "$BASE_SHA" || die "cannot create candidate worktree"
+  for (( i = 0; i < n; i++ )); do
+    local ref=${REFS[$i]}
+    local sha
+    sha=$(git rev-parse --verify --quiet "$ref") || die "ref not found: $ref"
+    if ! git -C "$CAND" merge --squash "$sha" >"$WORK/merge.log" 2>&1; then
+      say "CONFLICT $ref"
+      grep -E '^CONFLICT|^error:|both modified' "$WORK/merge.log" | head -5 | sed 's/^/    | /'
+      return 3
+    fi
+    if git -C "$CAND" diff --cached --quiet; then
+      say "empty $ref (already in $BASE) — skipped"
+      continue
+    fi
+    git -C "$CAND" commit -q -m "train: $ref" -m "batched by deploy/merge-train.sh on $BASE_SHA"
+  done
+  return 0
+}
+
+say "base $BASE ($BASE_SHA), ${#REFS[@]} ref(s): ${REFS[*]}"
+build_candidate ${#REFS[@]} || exit 3
+
+CAND_TREE=$(git -C "$CAND" rev-parse HEAD^{tree})
+say "candidate tree $CAND_TREE"
+if [ "$CAND_TREE" = "$BASE_TREE" ]; then
+  say "candidate is identical to $BASE — nothing to test"
+  exit 0
+fi
+
+say "gate: $( [ -n "$ONLY" ] && echo "narrowed to [$ONLY] (selftest)" || echo 'FULL inventory')"
+if gate_candidate; then
+  say "GREEN candidate tree $CAND_TREE ($( [ -n "$ONLY" ] && echo narrowed || echo full ))"
+else
+  say "RED on the batch"
+  if [ "$BISECT_MODE" = none ]; then exit 1; fi
+  # Prefix bisect: smallest prefix that reds names the culprit (refs are in queue order).
+  local_bad=""
+  for (( k = 1; k < ${#REFS[@]}; k++ )); do
+    say "bisect: testing first $k ref(s)"
+    build_candidate $k || { say "bisect: prefix $k conflicted — cannot attribute"; exit 1; }
+    if ! gate_candidate; then
+      local_bad=${REFS[$((k-1))]}
+      break
+    fi
+  done
+  if [ -z "$local_bad" ]; then
+    local_bad=${REFS[$(( ${#REFS[@]} - 1 ))]}
+    say "every prefix is green on its own — the breakage needs the COMBINATION"
+    say "BISECT=combination (eject any one of: ${REFS[*]})"
+  else
+    say "BISECT=$local_bad"
+  fi
+  exit 1
+fi
+
+# --------------------------------------------------------------------- landing
+if [ "$LAND" = 1 ]; then
+  [ -n "$ONLY" ] && die "--land refuses a narrowed selection: a batch may only land on a FULL green"
+  cur=$(git ls-remote origin main | awk '{print $1}')
+  [ "$cur" = "$BASE_SHA" ] || die "main moved under us ($cur != $BASE_SHA) — re-run the train"
+  for ref in "${REFS[@]}"; do
+    case "$ref" in
+      [0-9]*:*) pr=${ref%%:*}; head=${ref#*:} ;;
+      *) die "--land needs <pr>:<ref> entries, got: $ref" ;;
+    esac
+    say "landing #$pr ($head)"
+    gh pr merge "$pr" -R wzul/jomform --squash --match-head-commit "$(git rev-parse "$head")" \
+      || die "gh pr merge $pr failed — candidate tree is NOT on main; re-run the train"
+  done
+  git fetch -q origin main
+  LANDED_TREE=$(git rev-parse "origin/main^{tree}")
+  if [ "$LANDED_TREE" != "$CAND_TREE" ]; then
+    say "MISMATCH: landed tree $LANDED_TREE != tested tree $CAND_TREE"
+    say "the gate did not vouch for what is on main — re-run the train on the landed tree"
+    exit 4
+  fi
+  say "LANDED tree $LANDED_TREE == tested candidate tree"
+fi
+exit 0

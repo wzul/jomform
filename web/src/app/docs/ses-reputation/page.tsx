@@ -71,7 +71,7 @@ const SECTIONS: Section[] = [
     id: "related",
     title: "Related protections",
     body: [
-      "Two further layers guard the sending identity. A verification circuit breaker pauses verification email when the bounce ratio over the last hour crosses a threshold, so an attack that registers many fake addresses cannot burn the identity before anyone notices; it resets by itself after a quiet hour. An MX pre-check rejects a registration outright when the address's domain does not accept mail at all, before anything is sent.",
+      "Two further layers guard the sending identity. A verification circuit breaker pauses verification email when the bounce ratio over the last hour crosses a threshold, so an attack that registers many fake addresses cannot burn the identity before anyone notices; it resets by itself after a quiet hour. An MX pre-check rejects a registration outright when the address's domain does not accept mail at all — including a domain whose DNS answer says exactly that, a \"null\" MX record — before anything is sent.",
       "Buyer receipts are not gated by the breaker — a paying customer's receipt must not be delayed by an unrelated bounce storm — but they ARE checked against the suppression list, for the same reason everything else is.",
     ],
   },

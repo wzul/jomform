@@ -127,9 +127,11 @@ func TestDefaultTTLIsOnlyAShortcutForTestStores(t *testing.T) {
 	}
 }
 
-// TestCreateHonoursTheShortTestTTL is the Valkey-backed half of the above: the
-// key really does carry minutes, so a run KILLED before its namespace sweep
-// leaves keys that expire instead of week-long ones.
+// TestCreateHonoursTheShortTestTTL is the Valkey-backed half of the above: a key
+// minted through Create really does carry minutes. That is the whole of the
+// guarantee — a login handler passes its own TTL and ignores this default, so a
+// killed run's handler-minted keys drain by expiry (24h, or 14d for a remember
+// login) rather than in minutes (card t_39e2b840).
 func TestCreateHonoursTheShortTestTTL(t *testing.T) {
 	s := probeStore(t, "ttl", WithDefaultTTL(time.Minute))
 	ctx := context.Background()

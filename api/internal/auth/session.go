@@ -37,9 +37,13 @@ type Sessions struct {
 	namespace string
 
 	// defaultTTL is what Create (the no-argument-TTL constructor) uses. Zero
-	// means SessionTTL — production never sets it; a test harness sets minutes
-	// so that even a run KILLED before its namespace sweep leaves keys that
-	// expire, not week-long ones. See WithDefaultTTL.
+	// means SessionTTL — production never sets it; a test harness sets minutes so
+	// that the keys it mints through Create expire, not week-long ones. It does
+	// NOT reach a session a login handler minted: those pass an explicit TTL to
+	// CreateSession (24h for an unticked remember box, 14d for a ticked one), so a
+	// killed test run can still leave those behind to drain by expiry — the
+	// namespace, not the TTL, is what keeps them from colliding with anyone
+	// (card t_39e2b840). See WithDefaultTTL.
 	defaultTTL time.Duration
 
 	// trustTTL is what a NEW trusted-device entry lives for. Zero means
@@ -83,9 +87,11 @@ func WithKeyNamespace(ns string) SessionOption {
 	return func(s *Sessions) { s.namespace = ns }
 }
 
-// WithDefaultTTL overrides the TTL Create (and CreateWithTTL's callers that pass
-// SessionTTL explicitly do not) applies to a new session. Zero — the production
-// setting — keeps SessionTTL.
+// WithDefaultTTL sets the TTL Create applies to a new session. It is NOT a cap:
+// a session minted with an explicit TTL (CreateWithTTL, CreateRememberedWithTTL,
+// CreateMagicWithTTL, CreateSession) keeps that TTL — and those are the login
+// handlers' paths, which is where production's 24h/14d come from. Zero — the
+// production setting — keeps SessionTTL.
 func WithDefaultTTL(ttl time.Duration) SessionOption {
 	return func(s *Sessions) { s.defaultTTL = ttl }
 }

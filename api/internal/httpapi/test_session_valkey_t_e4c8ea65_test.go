@@ -17,9 +17,28 @@
 //   - `testSessionKeyNamespace` is derived from the pid through testdb.Prefix(),
 //     so two concurrent checkouts — and two packages of one `go test ./...` —
 //     never share a namespace.
-//   - `testSessionTTL` (minutes, not the production 14 days) is belt to the sweep's
-//     braces: a run KILLED before TestMain (gate timeout, SIGKILL) leaves keys
-//     that expire on their own instead of week-long ones.
+//
+//   - `testSessionTTL` bounds the TTL of sessions minted through `Create` — the
+//     only constructor that consults the store's default — and that is ALL it
+//     bounds. The sessions these fixtures actually drive do not go through
+//     `Create`: every login handler passes an explicit TTL. startSession mints
+//     `rememberShortTTL` (24h) for an unticked remember box and
+//     `rememberLongTTL` (14d) for a ticked one; the passkey path
+//     (RESTHandlers.startSessionFor) always mints 14d. So a run KILLED before
+//     TestMain — gate timeout, SIGKILL — leaves keys in its own namespace that
+//     live up to 24h (up to 14d for a remember/passkey login) and then expire.
+//     No later sweep reclaims them: the namespace carries the pid, and the next
+//     process has a different one. They drain by expiry, not by the sweep, and
+//     they cannot collide with anyone because they are namespaced.
+//
+//     Measured, not asserted in prose: TestAuthRememberMeUncheckedShortSession
+//     (auth_ux_test.go) pins the 24h bound and
+//     TestAuthRememberMeCheckedLongSession the 14d one, both against a store
+//     built by testSessionOptions. The earlier version of this bullet called the
+//     fixture TTL "minutes, not the production 14 days" — true of `Create`,
+//     never true of the login-minted sessions the fixtures check (card
+//     t_39e2b840).
+//
 //   - TestMain sweeps the namespace after m.Run(). It deletes nothing else: the
 //     auth store's DeleteNamespaceKeys refuses an unscoped store, so a bug here
 //     cannot degrade into the whole-keyspace sweep / FlushDB this suite removed
@@ -44,9 +63,11 @@ import (
 // expression of "how a test process names its Valkey keys".
 var testSessionKeyNamespace = strings.TrimSuffix(testdb.Prefix(), ":")
 
-// testSessionTTL is what a fixture-minted session lives for. Minutes, because
-// nothing in this package needs a session to outlive its own test, and because a
-// killed run must not be able to leave a 14-day key behind.
+// testSessionTTL is the TTL a session minted through Create gets from a fixture
+// store. It is NOT a cap on what the fixtures leave behind: login handlers pass
+// an explicit TTL and never consult this default (see the package comment
+// above), so a killed run's handler-minted keys drain by expiry — up to 24h
+// later, or up to 14d for a remember/passkey login — rather than minutes.
 const testSessionTTL = 15 * time.Minute
 
 // testTrustTTL is the same rule for the trusted-device store (card t_ca742515):
@@ -56,12 +77,14 @@ const testSessionTTL = 15 * time.Minute
 const testTrustTTL = 15 * time.Minute
 
 // testSessionOptions returns opts plus the per-process session namespace and the
-// short test TTLs. Every auth.NewSessions call in this package's tests that can
-// MINT a session goes through it — a store built without the namespace writes the
-// production `jf:session:<hash>` key onto the shared test Valkey, where the exit
-// sweep cannot see it. The trust TTL rides along because TrustedDevices inherits
-// both settings from the session store, so the same fixtures mint trusted-device
-// keys under the same namespace (t_ca742515). The exceptions are named rather
+// short TTL Create applies. Every auth.NewSessions call in this package's tests
+// that can MINT a session goes through it — a store built without the namespace
+// writes the production `jf:session:<hash>` key onto the shared test Valkey,
+// where the exit sweep cannot see it. The trust TTL rides along because
+// TrustedDevices inherits both settings from the session store, so the same
+// fixtures mint trusted-device keys under the same namespace (t_ca742515); it is
+// a real bound there, unlike the session default — IssueDevice takes no TTL of
+// its own and always mints with trustTTL(). The exceptions are named rather
 // than implied, because the first version of this comment claimed there were
 // none and auth_totp_test.go's `auth.NewSessions("valkey://localhost:6379/0")`
 // sat behind it unswept (db 0, the production default index, +11 keys per

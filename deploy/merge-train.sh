@@ -4,15 +4,24 @@
 # Why this exists: a gate run costs ~27 host-minutes (median 1638 s across 1,305
 # recorded runs in 30 days = 634 host-hours/month). Today every card pays that for
 # its own branch, and no run ever sees the COMBINATION of branches that main ships.
-# The train pays it once per group, on the merged candidate, so coverage is the
-# FULL inventory on the tree that actually lands — cheaper AND stronger.
+# The train pays it once per group, on the merged candidate — so the run sees the
+# combination, not just the parts.
+#
+# SCOPE: the batch is gated DIFF-MAPPED by default (`--for-diff <base>`), because the
+# full inventory measures ~72 min for a one-PR batch while a diff-mapped run of the
+# same batch measures ~5–25 min — and the FULL inventory is owed once per RELEASE
+# (AGENTS.md), where build-and-ship.sh runs it on the shipping bytes. A batch that
+# touches a path where a scoped run would be blind is escalated to FULL automatically:
+# api/, payments, migrations, auth/session, deploy/ and the image build inputs.
 #
 # Usage:
-#   deploy/merge-train.sh --base origin/main <ref>...            # gate the batch
+#   deploy/merge-train.sh --base origin/main <ref>...            # gate the batch (diff-mapped)
+#   deploy/merge-train.sh --base origin/main --full <ref>...     # force the FULL inventory
 #   deploy/merge-train.sh --base origin/main --only gofmt web <ref>...   # fast, selftest only
 #   deploy/merge-train.sh --base origin/main --land <pr>:<ref>...        # land, then prove the tree
 #
 #   --base <ref>     base to merge onto (default: origin/main)
+#   --full           run the whole inventory even when the diff would allow a mapped run
 #   --only <gates>   forward a narrowed selection to preflight (SELFTEST ONLY — never a merge)
 #   --land           after green, merge each PR with `gh pr merge --squash` in order and
 #                    assert origin/main's tree equals the tested candidate tree
@@ -29,6 +38,7 @@ say() { printf '%s\n' "$PROG: $*"; }
 
 BASE=origin/main
 ONLY=""
+FULL=0
 LAND=0
 KEEP=0
 BISECT_MODE=linear
@@ -38,6 +48,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --base)        BASE=${2:?--base needs a ref}; shift 2 ;;
     --only)        ONLY=$2; shift 2 ;;
+    --full)        FULL=1; shift ;;
     --land)        LAND=1; shift ;;
     --keep)        KEEP=1; shift ;;
     --bisect-mode) BISECT_MODE=${2:?}; shift 2 ;;
@@ -64,7 +75,7 @@ REFS=("${_split[@]}")
 
 [ ${#REFS[@]} -gt 0 ] || die "no refs given (nothing to test)"
 [ "$LAND" = 1 ] && [ -n "$ONLY" ] && \
-  die "--land refuses a narrowed selection: a batch may only land on a FULL green"
+  die "--land refuses a narrowed selection: --only exists for self-tests, never for a landing"
 
 # The repo root is the one that owns this script's tree.
 ROOT=$(git rev-parse --show-toplevel) || die "not in a git repo"
@@ -140,6 +151,8 @@ if [ -n "$ONLY" ]; then
     esac
   done
 fi
+# A stub gate (self-test hook) reads no node_modules, so seeding would be pure cost.
+[ -n "${TRAIN_GATE_CMD:-}" ] && needs_seed=0
 
 # One gate invocation, on the candidate worktree, exactly as a release would run it.
 gate_candidate() {   # -> 0 green, 1 red
@@ -147,7 +160,13 @@ gate_candidate() {   # -> 0 green, 1 red
     seed_web_modules || { say "cannot seed web/node_modules — refusing to gate"; return 1; }
   fi
   local args=()
-  [ -n "$ONLY" ] && args=(--only "$ONLY")
+  if [ -n "$ONLY" ]; then
+    args=(--only "$ONLY")
+  elif [ "$MODE" = scoped ]; then
+    # The batch is gated against the base it will land on: preflight maps the changed
+    # paths to the gates that can see them, and names the ones it did not run.
+    args=(--for-diff "$BASE_SHA")
+  fi
   # The same overridable durable default every other site names (preflight.sh emits this
   # exact advice, and its self-test reds on a durable site that quotes a different path).
   local env_file="${TEST_ENV_FILE:-${JOMFORM_ENV:-$HOME/.config/jomform/test-env.sh}}"
@@ -155,7 +174,10 @@ gate_candidate() {   # -> 0 green, 1 red
     # shellcheck disable=SC1090
     set -a; . "$env_file"; set +a
   fi
-  ( cd "$CAND" && "${LAUNCH[@]}" ./scripts/preflight.sh "${args[@]}" ) >"$WORK/gate.log" 2>&1
+  local cmd=(./scripts/preflight.sh)
+  # Self-test hook: prove WHICH argv the train would run without paying for a real gate.
+  [ -n "${TRAIN_GATE_CMD:-}" ] && read -r -a cmd <<<"$TRAIN_GATE_CMD"
+  ( cd "$CAND" && "${LAUNCH[@]}" "${cmd[@]}" "${args[@]}" ) >"$WORK/gate.log" 2>&1
   local rc=$?
   tail -3 "$WORK/gate.log" | sed 's/^/    | /'
   return $(( rc == 0 ? 0 : 1 ))
@@ -196,9 +218,34 @@ if [ "$CAND_TREE" = "$BASE_TREE" ]; then
   exit 0
 fi
 
-say "gate: $( [ -n "$ONLY" ] && echo "narrowed to [$ONLY] (selftest)" || echo 'FULL inventory') $([ ${#LAUNCH[@]} -gt 0 ] && echo "under CPUQuota=$TRAIN_CPU_QUOTA" || echo 'UNCAPPED')"
+# ------------------------------------------------------------------- decide scope
+# The FULL inventory is owed once per RELEASE (AGENTS.md), not once per merge: a
+# diff-mapped run of a batch measures ~5–25 min against ~72 min for the full one, and
+# the release gate still runs the full inventory on the bytes that ship. But a mapped
+# run is only honest where a mapping exists, so a batch that moves a path whose blast
+# radius reaches past its own files escalates to FULL. Fail safe, not fail fast.
+ESCALATE_RE='^(api/|deploy/|Dockerfile)|migrat|payment|chip|billing|settle|refund|auth|session|oauth|passkey|totp|2fa|credential'
+ESCALATED=""
+MODE=full
+WHY="--full (forced)"
+if [ -n "$ONLY" ]; then
+  MODE=narrowed; WHY="[$ONLY] (selftest)"
+elif [ "$FULL" = 0 ]; then
+  ESCALATED=$(git -C "$CAND" diff --name-only "$BASE_SHA" HEAD | grep -Ei "$ESCALATE_RE" | head -5)
+  if [ -n "$ESCALATED" ]; then
+    MODE=full; WHY="escalated (${ESCALATED//$'\n'/ })"
+  else
+    MODE=scoped; WHY="diff-mapped vs $BASE_SHA"
+  fi
+fi
+
+say "gate: $WHY $([ ${#LAUNCH[@]} -gt 0 ] && echo "under CPUQuota=$TRAIN_CPU_QUOTA" || echo 'UNCAPPED')"
 if gate_candidate; then
-  say "GREEN candidate tree $CAND_TREE ($( [ -n "$ONLY" ] && echo narrowed || echo full ))"
+  if [ "$MODE" = full ]; then
+    say "GREEN candidate tree $CAND_TREE (full inventory)"
+  else
+    say "GREEN candidate tree $CAND_TREE ($MODE — NOT full coverage; the RELEASE owes the full inventory)"
+  fi
 else
   say "RED on the batch"
   if [ "$BISECT_MODE" = none ]; then exit 1; fi
@@ -224,7 +271,7 @@ fi
 
 # --------------------------------------------------------------------- landing
 if [ "$LAND" = 1 ]; then
-  [ -n "$ONLY" ] && die "--land refuses a narrowed selection: a batch may only land on a FULL green"
+  [ -n "$ONLY" ] && die "--land refuses a narrowed selection: --only exists for self-tests, never for a landing"
   cur=$(git ls-remote origin main | awk '{print $1}')
   [ "$cur" = "$BASE_SHA" ] || die "main moved under us ($cur != $BASE_SHA) — re-run the train"
   for i in "${!REFS[@]}"; do

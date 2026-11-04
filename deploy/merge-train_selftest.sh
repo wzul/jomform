@@ -95,5 +95,40 @@ printf '%s\n' "$OUT" | sed 's/^/    /'
 [ $RC -eq 2 ] && ok "exit 2 for an unresolvable ref" || bad "expected exit 2, got $RC"
 grep -q 'ref not found: no-such-ref-anywhere$' <<<"$OUT" && ok "the PR prefix was stripped before rev-parse (it would read '1:no-such-...' otherwise)" || bad "pr: prefix not split — the build saw the whole entry"
 
+echo "== G. the batch is gated DIFF-MAPPED by default (not the full inventory)"
+# A stub gate records the argv the train would have used, so this asserts the SCOPE
+# decision without paying ~72 min for a real full inventory.
+STUB="$S/gate-stub.sh"
+# heredoc, not printf: a printf FORMAT containing %s silently ate the stub's own %s and
+# made every argv assertion below vacuously true (the stub printed an empty line).
+cat > "$STUB" <<'STUBEOF'
+#!/usr/bin/env bash
+printf 'STUB-ARGV: %s\n' "$*"
+STUBEOF
+chmod +x "$STUB"
+OUT=$(TRAIN_GATE_CMD="bash $STUB" run --base "$BASE" train-good1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 0 ] && ok "exit 0 with a green stub gate" || bad "expected exit 0, got $RC"
+grep -q "diff-mapped vs $(git rev-parse "$BASE")" <<<"$OUT" && ok "says it is diff-mapped against the base it lands on" || bad "no diff-mapped line"
+grep -q -- "--for-diff $(git rev-parse "$BASE")" <<<"$OUT" && ok "preflight was handed --for-diff <base>" || bad "preflight did not get --for-diff"
+grep -q 'NOT full coverage' <<<"$OUT" && ok "the verdict refuses to read as full coverage" || bad "verdict did not disclaim full coverage"
+
+echo "== H. a batch that moves api/ escalates to the FULL inventory"
+mk train-api
+printf 'package selftest\n' > api/internal/version/zz_train_api_touch.go
+git add -A && git commit -q -m "selftest: touches api/"
+OUT=$(TRAIN_GATE_CMD="bash $STUB" run --base "$BASE" train-api); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 0 ] && ok "exit 0 when the escalated run is green" || bad "expected exit 0, got $RC"
+grep -q 'escalated' <<<"$OUT" && ok "names the escalation and its path" || bad "no escalation line"
+grep -q -- '--for-diff' <<<"$OUT" && bad "escalated run still passed --for-diff (blind run)" || ok "escalated run passes no --for-diff (full inventory)"
+grep -q 'full inventory' <<<"$OUT" && ok "verdict says full inventory" || bad "verdict did not say full inventory"
+
+echo "== I. --full forces the inventory even when the diff would allow a mapped run"
+OUT=$(TRAIN_GATE_CMD="bash $STUB" run --base "$BASE" --full train-good1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 0 ] && ok "exit 0" || bad "expected exit 0, got $RC"
+grep -q -- '--for-diff' <<<"$OUT" && bad "--full still passed --for-diff" || ok "--full passes no --for-diff"
+
 printf '\nmerge-train selftest: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1

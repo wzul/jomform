@@ -233,8 +233,16 @@ func TestTestSessionsLiveInTheProcessNamespaceAndTheSweepIsScoped(t *testing.T) 
 	// this card is about, one layer down.
 	t.Cleanup(func() { _ = probe.Close() })
 
-	peerKey := "jf:session:jftest:p1:peer-session-probe"
-	prodKey := "jf:session:" + strings.Repeat("ab", 32) // the production layout: bare 64-hex hash
+	// Both names carry this process's pid: JOMFORM_TEST_VALKEY_URL is ONE
+	// database for the whole host and the gate runs two lanes at a time, so a
+	// fixed name lets one run's t.Cleanup delete the other's planted probe and
+	// red the gate on an innocent ref (measured 9 of 16 concurrent runs; card
+	// t_4331ef33). The prod key stays OUTSIDE every `jftest:` namespace — a
+	// suffix, not a prefix — so a sweep widened to a bare `jf:session*` scan
+	// still deletes it and this arm still bites.
+	pid := os.Getpid()
+	peerKey := fmt.Sprintf("jf:session:jftest:p%d:peer-session-probe", pid)
+	prodKey := "jf:session:" + strings.Repeat("ab", 32) + fmt.Sprintf("-%d", pid) // the production layout: bare hash, now pid-tagged
 	for _, k := range []string{peerKey, prodKey} {
 		if err := probe.Client().Set(ctx, k, "probe", time.Hour).Err(); err != nil {
 			t.Fatalf("plant %s: %v", k, err)

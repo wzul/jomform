@@ -133,13 +133,24 @@ func TestTestTrustKeysLiveInTheProcessNamespaceAndTheSweepIsScoped(t *testing.T)
 	// A peer namespace's key and a production-layout key, one of each family:
 	// the production names are what a live API serves, and deleting one would
 	// silently drop a real user's trusted device.
+	//
+	// Every name carries this process's pid. JOMFORM_TEST_VALKEY_URL is ONE
+	// database for the whole host and scripts/preflight.sh gates two lanes at a
+	// time, so a fixed name makes two concurrent runs plant and then DELETE each
+	// other's probes: the loser's Exists loop reads exists=0 for keys nobody in
+	// its own process touched and the gate reds on the innocent ref (card
+	// t_4331ef33, measured 11 of 16 concurrent runs red). The "peer"/"prod" split
+	// is preserved: the prod entries stay OUTSIDE every `jftest:` namespace, so a
+	// sweep widened to a bare `jf:trust*` scan still deletes them and this arm
+	// still bites.
+	pid := os.Getpid()
 	planted := map[string]string{
-		"peer":  "jf:trust:jftest:p1:peer-trust-probe",
-		"prod":  "jf:trust:" + strings.Repeat("cd", 32),
-		"peerS": "jf:trustset:jftest:p1:peer-set-probe",
-		"prodS": "jf:trustset:prod-set-probe",
-		"peerM": "jf:trustmeta:jftest:p1:peer-meta-probe",
-		"prodM": "jf:trustmeta:prod-meta-probe",
+		"peer":  fmt.Sprintf("jf:trust:jftest:p%d:peer-trust-probe", pid),
+		"prod":  "jf:trust:" + strings.Repeat("cd", 32) + fmt.Sprintf("-%d", pid),
+		"peerS": fmt.Sprintf("jf:trustset:jftest:p%d:peer-set-probe", pid),
+		"prodS": fmt.Sprintf("jf:trustset:prod-set-probe-%d", pid),
+		"peerM": fmt.Sprintf("jf:trustmeta:jftest:p%d:peer-meta-probe", pid),
+		"prodM": fmt.Sprintf("jf:trustmeta:prod-meta-probe-%d", pid),
 	}
 	for label, k := range planted {
 		if err := probe.Client().Set(ctx, k, "probe", time.Hour).Err(); err != nil {

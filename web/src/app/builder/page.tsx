@@ -30,6 +30,7 @@ import {
 } from "../../lib/publishResult";
 import TemplatePicker from "../../components/TemplatePicker";
 import { apiErr, translateApiErr } from "../../lib/apiErr";
+import { rateLimitErr } from "../../lib/rateLimitErr";
 import { formDescription } from "../../lib/formDescription";
 import { blockTypeLabel, isWithdrawnBlockType } from "../../lib/withdrawnBlock";
 import { hydrateBlockIds } from "../../lib/blockHydrate";
@@ -1179,10 +1180,16 @@ export default function Builder() {
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) {
+        // A 429 here is NOT "a moment": this route's bucket is 5 an hour with a
+        // burst of 3 (api/internal/httpapi/rest.go, aiGenerateRatePerHour), so a
+        // drained client is refused with `Retry-After: 720` — twelve minutes.
+        // The shared mapper states the window the SERVER chose (and falls back
+        // to `apiErr.rateLimited` for a window it cannot phrase, e.g. the 1 s one
+        // the per-2/s upload bucket would produce). Returning "" for anything
+        // that is not a throttle keeps this surface's own failure sentence.
         setAiMsg(
-          r.status === 429
-            ? t("bld.aiRateLimited")
-            : t("bld.aiError", { error: apiErr(d, String(r.status), t) }),
+          rateLimitErr(r.status, r.headers.get("retry-after"), d, t) ||
+            t("bld.aiError", { error: apiErr(d, String(r.status), t) }),
         );
         return;
       }

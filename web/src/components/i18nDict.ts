@@ -1307,7 +1307,6 @@ export const DICT = {
   "bld.aiGenerating": { en: "Generating…", ms: "Menjana…", zh: "生成中…", ta: "உருவாக்குகிறது…", ar: "جارٍ التوليد…" },
   "bld.aiError": { en: "AI generation failed: {error}", ms: "Penjanaan AI gagal: {error}", zh: "AI 生成失败：{error}", ta: "AI உருவாக்கம் தோல்வி: {error}", ar: "فشل توليد الذكاء الاصطناعي: {error}" },
   "bld.aiApplied": { en: "AI draft applied — review and edit before saving.", ms: "Draf AI digunakan — semak dan edit sebelum simpan.", zh: "AI 草稿已应用 — 保存前请审阅和编辑。", ta: "AI வரைவு பயன்படுத்தப்பட்டது — சேமிப்பதற்கு முன் மதிப்பாய்வு செய்து திருத்தவும்.", ar: "تم تطبيق مسودة الذكاء الاصطناعي — راجع وحرر قبل الحفظ." },
-  "bld.aiRateLimited": { en: "Too many requests. Please wait a moment and try again.", ms: "Terlalu banyak permintaan. Sila tunggu sebentar dan cuba lagi.", zh: "请求过多。请稍候再试。", ta: "அதிக கோரிக்கைகள். சிறிது காத்திருந்து மீண்டும் முயற்சிக்கவும்.", ar: "طلبات كثيرة جداً. يرجى الانتظار قليلاً والمحاولة مرة أخرى." },
   // issue #176: form status (draft | private | published) + access password
   "bld.status": { en: "Status", ms: "Status", zh: "状态", ta: "நிலை", ar: "الحالة" },
   "bld.statusDraft": { en: "Draft", ms: "Draft", zh: "草稿", ta: "வரைவு", ar: "مسودة" },

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { OG_IMAGE, OG_IMAGE_URL } from "../../lib/ogImage";
 
 // Issue #395: shared layout for the JomForm knowledge base (/docs).
 // A left sidebar lists the doc sections; content renders on the right.
@@ -113,15 +114,17 @@ export const metadata: Metadata = {
     url: "https://jomform.com/docs",
     siteName: "JomForm",
     type: "website",
-    // Issue #411: brand og:image so sharing shows a preview.
-    images: [{ url: "https://jomform.com/og-default.png", width: 1200, height: 630, alt: "JomForm" }],
+    // Issue #411: brand og:image so sharing shows a preview. Content-versioned
+    // URL (og-default-<hash>.png) so a client that cached an older card is
+    // forced to the new file.
+    images: [OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title: "JomForm Docs — knowledge base",
     description:
       "Documentation for JomForm: every feature, every MCP tool, and all dynamic placeholders.",
-    images: ["https://jomform.com/og-default.png"],
+    images: [OG_IMAGE_URL],
   },
 };
 

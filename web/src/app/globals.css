@@ -617,8 +617,24 @@ body {
 
 /* The outgoing half of the submit crossfade. Applied by JS immediately before
    the form's content is replaced; the JS reads `--jf-dur-fast` from the
-   document so the delay and the transition are the same number. */
+   document so the delay and the transition are the same number.
+
+   `animation: none !important` is NOT redundant with the `opacity: 0` below:
+   an element that also carries `.jf-enter` is still held at the entrance
+   animation's origin value (that animation fills `both`), and an
+   animation-origin value outranks every normal declaration whatever its
+   specificity — so `opacity: 0` alone computed to 1 and the fade never painted
+   (measured on prod). `!important` because `.card.jf-enter` is (0,2,0) against
+   this rule's (0,1,0): a priority fight, not a specificity one.
+
+   It is a fallback, not the whole fix: a transition does not start from an
+   animation-held value, so this declaration alone cuts 1 -> 0 in one frame
+   (measured in Chromium). The fade comes from jfSwapSuccess dropping `jf-enter`
+   and flushing style before it applies this class. The public form's copy of
+   this layer in api/internal/httpapi/render_blocks.go carries the same
+   declaration. */
 .jf-swap-out {
+  animation: none !important;
   opacity: 0;
   transition: opacity var(--jf-dur-fast) var(--jf-ease-out);
 }

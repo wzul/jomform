@@ -986,8 +986,26 @@ const publicMotionCSS = `
      selector keeps this animation the page's, not the theme's. */
   .card.jf-enter { animation: jf-rise-in var(--jf-dur-base) var(--jf-ease-out) both; }
   /* Submit -> success: the current content fades out, the ok block fades in and
-     its check scales 0.9 -> 1. All three read --jf-dur-fast: 240ms total. */
-  .jf-swap-out { opacity:0; transition: opacity var(--jf-dur-fast) var(--jf-ease-out); }
+     its check scales 0.9 -> 1. All three read --jf-dur-fast: 240ms total.
+
+     .card.jf-enter's entrance fills FORWARD (both), so after it has finished it
+     is still pinning the element at the animation's origin value — and an
+     animation-origin value outranks EVERY normal author declaration, whatever
+     its specificity. A plain opacity:0 here therefore computed to 1: the class
+     was applied and the outgoing half never painted (card t_5b61dbaa, measured
+     on prod — opacity 1 at every sample of the 120ms window).
+     animation:none !important takes the entrance out of the cascade, so the
+     computed opacity actually moves; !important rather than a heavier selector
+     because the competing rule is .card.jf-enter (0,2,0) against this one's
+     (0,1,0) — a priority fight, not a specificity one.
+
+     This declaration alone is a CUT, not a fade: measured in Chromium, an
+     element whose before-change opacity comes from the animation gets no
+     transition at all and goes 1 -> 0 in one frame. The fade needs
+     jfSwapSuccess to drop jf-enter AND flush style before adding this class.
+     This rule is the fallback that keeps another caller from leaving the card
+     frozen at opacity 1. */
+  .jf-swap-out { animation: none !important; opacity:0; transition: opacity var(--jf-dur-fast) var(--jf-ease-out); }
   .jf-ok-in { animation: jf-rise-in var(--jf-dur-fast) var(--jf-ease-out) both; }
   .jf-check { display:inline-block; animation: jf-check-in var(--jf-dur-fast) var(--jf-ease-out) both; }
   @media (prefers-reduced-motion: reduce) {
@@ -1039,6 +1057,20 @@ const publicMotionJS = `
     var d=0;
     if(typeof getComputedStyle==='function'){d=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--jf-dur-fast'))||0;}
     if(!d){el.innerHTML=html;return;}
+    // The entrance animation is already at rest, but with fill:both it is still
+    // holding opacity at the animation's origin value — which outranks
+    // .jf-swap-out's normal opacity:0, so the class alone paints nothing (card
+    // t_5b61dbaa, measured on prod).
+    //
+    // Dropping jf-enter and adding jf-swap-out in ONE task is not enough
+    // either: measured in Chromium, the transition is then never created and
+    // the card cuts 1 -> 0 in a single frame, because the before-change value
+    // it would start from is still the animation's. Forcing the style/layout
+    // flush in between makes the element's OWN opacity (1) the before-change
+    // value, and the 120ms transition runs: measured 1 -> 0.477 -> 0.195 ->
+    // 0.073 -> 0.024 -> 0.006 -> 0 with transitionrun/transitionend firing.
+    el.classList.remove('jf-enter');
+    void el.offsetWidth;
     el.classList.add('jf-swap-out');
     setTimeout(function(){el.classList.remove('jf-swap-out');el.innerHTML=html;},d);
   }

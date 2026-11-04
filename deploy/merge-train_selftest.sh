@@ -89,5 +89,11 @@ printf '%s\n' "$OUT" | sed 's/^/    /'
 [ $RC -eq 2 ] && ok "a batch can only land on a FULL green" || bad "expected exit 2, got $RC"
 grep -q 'refuses a narrowed selection' <<<"$OUT" && ok "says why" || bad "no refusal message"
 
+echo "== F. --land splits <pr>:<ref> before the build"
+OUT=$(run --base "$BASE" --land 1:no-such-ref-anywhere); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 2 ] && ok "exit 2 for an unresolvable ref" || bad "expected exit 2, got $RC"
+grep -q 'ref not found: no-such-ref-anywhere$' <<<"$OUT" && ok "the PR prefix was stripped before rev-parse (it would read '1:no-such-...' otherwise)" || bad "pr: prefix not split — the build saw the whole entry"
+
 printf '\nmerge-train selftest: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1

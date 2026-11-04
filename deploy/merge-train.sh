@@ -48,6 +48,20 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# `--land` takes `<pr>:<ref>` per entry, and the SAME argv must also build the candidate.
+# Split them once here: the build uses the ref, the landing uses the PR number. (Without
+# this, `--land 1545:pr1545` could gate nothing — `git rev-parse 1545:pr1545` does not
+# resolve a refname, so the only working spelling was a ref-only batch that never landed.)
+PRS=()
+_split=()
+for _e in "${REFS[@]}"; do
+  case "$_e" in
+    [0-9]*:*) PRS+=("${_e%%:*}"); _split+=("${_e#*:}") ;;
+    *)        PRS+=("");           _split+=("$_e") ;;
+  esac
+done
+REFS=("${_split[@]}")
+
 [ ${#REFS[@]} -gt 0 ] || die "no refs given (nothing to test)"
 [ "$LAND" = 1 ] && [ -n "$ONLY" ] && \
   die "--land refuses a narrowed selection: a batch may only land on a FULL green"
@@ -114,9 +128,24 @@ seed_web_modules() {
   return 0
 }
 
+# Only the web-side gates read `web/node_modules` (the shell suites, next build, the specs).
+# A narrowed run that selects none of them must not pay ~81 s of `npm ci` for nothing — that
+# is the difference between a 40 s self-test and a 5 min one.
+needs_seed=1
+if [ -n "$ONLY" ]; then
+  needs_seed=0
+  for _g in $ONLY; do
+    case "$_g" in
+      web|webimage|selftest|e2e|a11y|lint|speccounts|design) needs_seed=1 ;;
+    esac
+  done
+fi
+
 # One gate invocation, on the candidate worktree, exactly as a release would run it.
 gate_candidate() {   # -> 0 green, 1 red
-  seed_web_modules || { say "cannot seed web/node_modules — refusing to gate"; return 1; }
+  if [ "$needs_seed" = 1 ]; then
+    seed_web_modules || { say "cannot seed web/node_modules — refusing to gate"; return 1; }
+  fi
   local args=()
   [ -n "$ONLY" ] && args=(--only "$ONLY")
   # The same overridable durable default every other site names (preflight.sh emits this
@@ -198,11 +227,10 @@ if [ "$LAND" = 1 ]; then
   [ -n "$ONLY" ] && die "--land refuses a narrowed selection: a batch may only land on a FULL green"
   cur=$(git ls-remote origin main | awk '{print $1}')
   [ "$cur" = "$BASE_SHA" ] || die "main moved under us ($cur != $BASE_SHA) — re-run the train"
-  for ref in "${REFS[@]}"; do
-    case "$ref" in
-      [0-9]*:*) pr=${ref%%:*}; head=${ref#*:} ;;
-      *) die "--land needs <pr>:<ref> entries, got: $ref" ;;
-    esac
+  for i in "${!REFS[@]}"; do
+    pr=${PRS[$i]}
+    head=${REFS[$i]}
+    [ -n "$pr" ] || die "--land needs <pr>:<ref> entries, got a bare ref: $head"
     say "landing #$pr ($head)"
     gh pr merge "$pr" -R wzul/jomform --squash --match-head-commit "$(git rev-parse "$head")" \
       || die "gh pr merge $pr failed — candidate tree is NOT on main; re-run the train"

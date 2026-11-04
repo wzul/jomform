@@ -15,6 +15,7 @@ import QRCode from "qrcode";
 import { Shell } from "../../components/Shell";
 import { useI18n } from "../../components/i18n";
 import { useSession } from "../../components/session";
+import { currencyLabel, formatPrice } from "../../lib/money";
 import { Switch } from "../../components/Switch";
 import MediaPicker from "../../components/MediaPicker";
 import ProductPicker, { type PickerProduct } from "../../components/ProductPicker";
@@ -649,7 +650,10 @@ export default function FormSettingsPage() {
 
 function FormSettingsInner() {
   const { t } = useI18n();
-  const { anon, role } = useSession();
+  const { anon, role, currency } = useSession();
+  // Card t_d5f359c7: every amount on this page is a workspace-currency PRICE
+  // (#185), so it is labelled from the workspace setting, not a literal RM.
+  const priceLabel = currencyLabel(currency);
   const router = useRouter();
   const search = useSearchParams();
   const formId = search.get("form") || "";
@@ -2068,7 +2072,7 @@ function FormSettingsInner() {
                               <div className={fsImgLayout === "image-top" ? "flex w-full items-center gap-3" : "flex flex-1 items-center gap-3"}>
                                 <span className="inline-block h-5 w-5 shrink-0 rounded border-2 border-slate-300 bg-white" />
                                 <span className="flex-1 text-sm font-medium text-slate-700">{t("fs.prodImgSample")}</span>
-                                <span className="ml-auto text-sm font-semibold text-[var(--jf-primary)]">RM 12.00</span>
+                                <span className="ml-auto text-sm font-semibold text-[var(--jf-primary)]">{formatPrice(1200, currency)}</span>
                               </div>
                             </div>
                           </div>
@@ -2563,7 +2567,7 @@ function FormSettingsInner() {
                                                   {p.name}
                                                 </span>
                                                 <span className="block text-jf-3xs text-[var(--jf-muted)]">
-                                                  {`RM${(p.price_sen / 100).toLocaleString("en-MY", { minimumFractionDigits: 2 })}`}
+                                                  {formatPrice(p.price_sen, currency)}
                                                 </span>
                                               </span>
                                             </span>
@@ -3474,7 +3478,7 @@ function FormSettingsInner() {
                                       </div>
                                       <div className="w-24">
                                         <label htmlFor={`ship-rate-price-${si}-${zi}-${ri}`} className="text-xs text-[var(--jf-muted)]">
-                                          {t("fs.shipRatePrice")}
+                                          {t("fs.shipRatePrice", { cur: priceLabel })}
                                         </label>
                                         <input
                                           id={`ship-rate-price-${si}-${zi}-${ri}`}
@@ -3514,7 +3518,7 @@ function FormSettingsInner() {
                                       </div>
                                       <div className="w-28">
                                         <label htmlFor={`ship-rate-free-${si}-${zi}-${ri}`} className="text-xs text-[var(--jf-muted)]">
-                                          {t("fs.shipFreeOver")}
+                                          {t("fs.shipFreeOver", { cur: priceLabel })}
                                         </label>
                                         <input
                                           id={`ship-rate-free-${si}-${zi}-${ri}`}

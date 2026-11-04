@@ -325,7 +325,7 @@ var restRouteDocs = []restRouteDoc{
 		Summary: "Workspace totals (sales, revenue, counts)", Access: AccessRead, Resp: "Summary"},
 	{Method: "GET", Path: "/v1/rest/dashboard-bundle", Handler: "dashboardBundle", Tag: "Account",
 		Summary: "One call for the whole dashboard payload", Access: AccessRead,
-		RespDesc: "An object with me, workspaces, chip_status, keys, domains, webhooks, social, einvoice, products, summary, sales, form_analytics and product_analytics."},
+		RespDesc: "An object with currency, me, workspaces, chip_status, keys, domains, webhooks, social, einvoice, products, summary, sales, form_analytics and product_analytics. currency is the active workspace's currency — the money every price on the dashboard is labelled in."},
 
 	// ── Settings ─────────────────────────────────────────────────────────────
 	{Method: "PUT", Path: "/v1/rest/settings/custom-domain", Handler: "setCustomDomain", Tag: "Settings",

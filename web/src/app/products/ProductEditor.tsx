@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { Shell } from "../../components/Shell";
 import { useI18n } from "../../components/i18n";
 import { useSession } from "../../components/session";
+import { currencyLabel } from "../../lib/money";
 import { workspaceQuery, workspaceUrl } from "../../lib/workspace";
 import { fetchJson, runLoad } from "../../lib/wsfetch";
 import { apiErr, translateApiErr } from "../../lib/apiErr";
@@ -82,12 +83,9 @@ const emptyForm = (): ProductForm => ({
   subscription_charges: null,
 });
 
-const money = (sen: number) =>
-  `RM${(sen / 100).toLocaleString("en-MY", { minimumFractionDigits: 2 })}`;
-
 export default function ProductEditor({ productId }: { productId?: string }) {
   const { t } = useI18n();
-  const { anon } = useSession();
+  const { anon, currency } = useSession();
   const router = useRouter();
   const isNew = !productId;
 
@@ -667,7 +665,7 @@ export default function ProductEditor({ productId }: { productId?: string }) {
             <>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-medium">
-                  {t("prod.simplePrice")}
+                  {t("prod.simplePrice", { cur: currencyLabel(currency) })}
                   {priceInput(form.price_sen, (n) => setForm((f) => ({ ...f, price_sen: n })))}
                 </label>
                 <label className="block text-sm font-medium">
@@ -761,7 +759,7 @@ export default function ProductEditor({ productId }: { productId?: string }) {
                         />
                       </label>
                       <label className="block text-sm font-medium">
-                        {t("prod.variationPrice")}
+                        {t("prod.variationPrice", { cur: currencyLabel(currency) })}
                         {priceInput(v.price_sen, (n) => updateVariation(idx, { price_sen: n }))}
                       </label>
                       <label className="block text-sm font-medium">

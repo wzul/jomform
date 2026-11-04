@@ -622,6 +622,12 @@ export default function Settings() {
     });
     if (r.ok) {
       showMsgOk(t("set.currencySaved"));
+      // Card t_d5f359c7: every PRICE surface (products, subscriptions, builder,
+      // shipping rates, the menu picker) labels its amount in the workspace's
+      // currency, which rides in the session bundle. Dropping the bundle makes
+      // the rest of the app read the NEW symbol instead of the one it cached
+      // when this page was opened.
+      reload();
     } else {
       const d = await r.json().catch(() => ({}));
       setErr(apiErr(d, t("set.failedSave"), t));

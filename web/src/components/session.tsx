@@ -101,6 +101,12 @@ export type ChipStatusShape = {
 
 export type BundleData = {
   me?: SessionUser | null;
+  // Card t_d5f359c7: the ACTIVE workspace's currency (issue #185). Every PRICE
+  // surface labels its amount with this — a product/subscription/builder price
+  // has no currency of its own, it is charged in whatever the workspace is set
+  // to. Omitted when the API could not read the setting; the client then shows
+  // "—" instead of guessing RM (see lib/money.ts formatPrice).
+  currency?: string;
   // Issue #452: the dashboard-bundle field was renamed spaces → workspaces in
   // the #431 Space→Workspace refactor; the frontend was still reading `spaces`,
   // so the workspace list came back empty and the switcher showed only one
@@ -121,6 +127,14 @@ type SessionCtx = {
   // The active workspace slug (from localStorage "jf_workspace"), used to scope
   // every dashboard fetch (issue #158).
   workspace: string;
+  // The active workspace's currency, from the dashboard bundle (card
+  // t_d5f359c7). This is the label for PRICES (product/subscription/builder/
+  // shipping amounts), which are denominated in the workspace setting. It is
+  // "" until the bundle settles — an unresolved currency must never be guessed
+  // as MYR on a page whose own fetch can land first (lib/money.ts formatPrice).
+  // NEVER use it to label a recorded amount: a sale row carries the currency it
+  // was charged in (lib/money.ts formatMoney with the row's own `currency`).
+  currency: string;
   // The caller's role in the active workspace (issue #163): "admin" | "manage" |
   // "read_only" | "" (unknown / not a member). Carried per-workspace in the
   // bundle so the UI can gate actions by role.
@@ -149,6 +163,7 @@ const SessionContext = createContext<SessionCtx>({
   user: null,
   workspaces: [],
   workspace: "",
+  currency: "",
   role: "",
   bundle: undefined,
   anon: false,
@@ -455,10 +470,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   // per-workspace in the bundle. Used to gate write/member/CHIP actions in the UI.
   const activeWorkspace = workspaces.find((s) => s.slug === workspace);
   const role = activeWorkspace?.role || "";
+  // The workspace's currency for PRICE labels (card t_d5f359c7). "" while the
+  // bundle is unresolved — formatPrice renders "—" rather than assume MYR.
+  // `summary.currency` is the fallback for a payload from an older API that
+  // predates the bundle-level field; both are the same workspace setting, and
+  // neither is ever a sale's currency.
+  const currency = bundle?.currency ?? bundle?.summary?.currency ?? "";
 
   return (
     <SessionContext.Provider
-      value={{ user, workspaces, workspace, role, bundle, anon: mounted && bundle === null, sessionError, reload, retry }}
+      value={{ user, workspaces, workspace, currency, role, bundle, anon: mounted && bundle === null, sessionError, reload, retry }}
     >
       {children}
     </SessionContext.Provider>

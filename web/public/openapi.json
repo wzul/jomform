@@ -1122,7 +1122,7 @@
     },
     "/v1/rest/dashboard-bundle": {
       "get": {
-        "description": "Response: An object with me, workspaces, chip_status, keys, domains, webhooks, social, einvoice, products, summary, sales, form_analytics and product_analytics.",
+        "description": "Response: An object with currency, me, workspaces, chip_status, keys, domains, webhooks, social, einvoice, products, summary, sales, form_analytics and product_analytics. currency is the active workspace's currency — the money every price on the dashboard is labelled in.",
         "operationId": "dashboardBundle",
         "responses": {
           "200": {

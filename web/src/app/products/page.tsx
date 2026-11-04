@@ -7,6 +7,7 @@ import { Shell } from "../../components/Shell";
 import { useI18n } from "../../components/i18n";
 import { useSession } from "../../components/session";
 import { formatDate } from "../../lib/formatDate";
+import { currencyLabel, formatPrice } from "../../lib/money";
 import { workspaceQuery, workspaceUrl } from "../../lib/workspace";
 import { fetchJson, runLoad } from "../../lib/wsfetch";
 import { apiErr, translateApiErr } from "../../lib/apiErr";
@@ -112,15 +113,19 @@ type TrashedProduct = {
   can_purge: boolean;
 };
 
-const money = (sen: number) =>
-  `RM${(sen / 100).toLocaleString("en-MY", { minimumFractionDigits: 2 })}`;
-
 const PER_PAGE = 10;
 
 export default function Products() {
   const { t } = useI18n();
-  const { anon, bundle, role, workspace, user } = useSession();
+  const { anon, bundle, role, workspace, user, currency } = useSession();
   const router = useRouter();
+
+  // Card t_d5f359c7: a product's price_sen has no currency of its own — it is
+  // charged in the WORKSPACE's currency (#185), so that is the label. "—" until
+  // the session bundle resolves; never the old hardcoded RM.
+  const money = (sen: number) => formatPrice(sen, currency);
+  // The price FIELD's own label names the same money ("Price (RM)" → "Price (US$)").
+  const priceLabel = t("prod.price", { cur: currencyLabel(currency) });
 
   // Issue #163: read_only members see no write actions (add/edit/archive).
   // manage + admin keep full write access.
@@ -352,7 +357,7 @@ export default function Products() {
     // which the server decodes as 0 (a silent RM 0.00 product). Reject it visibly.
     const rm = parseFloat(price);
     if (!Number.isFinite(rm) || rm < 0) {
-      setError(t("prod.priceInvalid", { name: name || t("prod.price") }));
+      setError(t("prod.priceInvalid", { name: name || priceLabel }));
       return;
     }
     const priceSen = Math.round(rm * 100);
@@ -667,7 +672,7 @@ export default function Products() {
     // becomes sen exactly once, and a non-finite price is refused visibly.
     const rm = parseFloat(editForm.price);
     if (!Number.isFinite(rm) || rm < 0) {
-      setDrawerError(t("prod.priceInvalid", { name: editForm.name || t("prod.price") }));
+      setDrawerError(t("prod.priceInvalid", { name: editForm.name || priceLabel }));
       setDrawerBusy(false);
       return;
     }
@@ -754,7 +759,7 @@ export default function Products() {
               The name is announced only from `aria-label`, and it survives the
               user typing (the placeholder does not). */}
           <input value={name} onChange={(e) => setName(e.target.value)} required placeholder={t("prod.name")} aria-label={t("prod.name")} className="jf-input min-w-48 flex-1" />
-          <input value={price} onChange={(e) => setPrice(e.target.value)} required type="number" step="0.01" min="0" placeholder={t("prod.price")} aria-label={t("prod.price")} className="jf-input w-32" />
+          <input value={price} onChange={(e) => setPrice(e.target.value)} required type="number" step="0.01" min="0" placeholder={priceLabel} aria-label={priceLabel} className="jf-input w-32" />
           <input value={stock} onChange={(e) => setStock(e.target.value)} type="number" min="0" placeholder={t("prod.stock")} aria-label={t("prod.stock")} className="jf-input w-40" />
           {/* The row's three `<select>`s carry the same `aria-label` treatment
               for the `select-name` reason above (card t_3fbc6953). */}
@@ -1020,7 +1025,7 @@ export default function Products() {
                 <th className="hidden px-2 py-3 text-xs font-semibold uppercase tracking-wide text-[var(--jf-muted)] sm:table-cell">
                   {t("prod.stockShort")}
                 </th>
-                <SortHeader label={t("prod.price")} k="price_sen" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} className="px-2 py-3" />
+                <SortHeader label={priceLabel} k="price_sen" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} className="px-2 py-3" />
                 <th className="px-2 py-3 text-xs font-semibold uppercase tracking-wide text-[var(--jf-muted)]">
                   {t("dash.status")}
                 </th>
@@ -1228,7 +1233,7 @@ export default function Products() {
                       />
                     </label>
                     <label className="block text-sm font-medium">
-                      {t("prod.price")}
+                      {priceLabel}
                       <input
                         value={editForm.price}
                         onChange={(e) => setEditForm((f) => ({ ...f, price: e.target.value }))}

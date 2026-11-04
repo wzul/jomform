@@ -60,6 +60,20 @@ git rev-parse --verify --quiet "$BASE" >/dev/null || die "base ref not found: $B
 BASE_SHA=$(git rev-parse "$BASE")
 BASE_TREE=$(git rev-parse "$BASE^{tree}")
 
+# Wan's standing rule: no stage may draw more than 300% CPU (3 of the 6 cores), so half
+# the host stays free for other apps. Same knob name the release script uses.
+# systemd's CPUQuota counts CORES; `nice` would not help (it changes who runs, not how
+# many threads stay runnable, so the load average is untouched).
+TRAIN_CPU_QUOTA="${TRAIN_CPU_QUOTA:-300%}"
+LAUNCH=()
+if [ -n "$TRAIN_CPU_QUOTA" ]; then
+  if command -v systemd-run >/dev/null 2>&1; then
+    LAUNCH=(systemd-run --scope -q -p "CPUQuota=$TRAIN_CPU_QUOTA")
+  else
+    say "WARNING: systemd-run not found — the train gates UNCAPPED"
+  fi
+fi
+
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/merge-train.XXXXXX") || die "mktemp failed"
 CAND="$WORK/candidate"
 cleanup() {
@@ -93,7 +107,7 @@ seed_web_modules() {
     cp -a "$tpl" "$CAND/web/node_modules" && return 0
   fi
   say "seeding web/node_modules (npm ci, ~81s)"
-  ( cd "$CAND/web" && npm ci --no-audit --no-fund ) >"$WORK/npm.log" 2>&1 \
+  ( cd "$CAND/web" && "${LAUNCH[@]}" npm ci --no-audit --no-fund ) >"$WORK/npm.log" 2>&1 \
     || { tail -3 "$WORK/npm.log" | sed 's/^/    | /'; return 1; }
   [ -x "$CAND/web/node_modules/.bin/next" ] || return 1
   cp -a "$CAND/web/node_modules" "$WORK/web_modules" 2>/dev/null || true
@@ -105,11 +119,14 @@ gate_candidate() {   # -> 0 green, 1 red
   seed_web_modules || { say "cannot seed web/node_modules — refusing to gate"; return 1; }
   local args=()
   [ -n "$ONLY" ] && args=(--only "$ONLY")
-  if [ -f "${TEST_ENV_FILE:-/root/.config/jomform/test-env.sh}" ]; then
+  # The same overridable durable default every other site names (preflight.sh emits this
+  # exact advice, and its self-test reds on a durable site that quotes a different path).
+  local env_file="${TEST_ENV_FILE:-${JOMFORM_ENV:-$HOME/.config/jomform/test-env.sh}}"
+  if [ -f "$env_file" ]; then
     # shellcheck disable=SC1090
-    set -a; . "${TEST_ENV_FILE:-/root/.config/jomform/test-env.sh}"; set +a
+    set -a; . "$env_file"; set +a
   fi
-  ( cd "$CAND" && ./scripts/preflight.sh "${args[@]}" ) >"$WORK/gate.log" 2>&1
+  ( cd "$CAND" && "${LAUNCH[@]}" ./scripts/preflight.sh "${args[@]}" ) >"$WORK/gate.log" 2>&1
   local rc=$?
   tail -3 "$WORK/gate.log" | sed 's/^/    | /'
   return $(( rc == 0 ? 0 : 1 ))
@@ -150,7 +167,7 @@ if [ "$CAND_TREE" = "$BASE_TREE" ]; then
   exit 0
 fi
 
-say "gate: $( [ -n "$ONLY" ] && echo "narrowed to [$ONLY] (selftest)" || echo 'FULL inventory')"
+say "gate: $( [ -n "$ONLY" ] && echo "narrowed to [$ONLY] (selftest)" || echo 'FULL inventory') $([ ${#LAUNCH[@]} -gt 0 ] && echo "under CPUQuota=$TRAIN_CPU_QUOTA" || echo 'UNCAPPED')"
 if gate_candidate; then
   say "GREEN candidate tree $CAND_TREE ($( [ -n "$ONLY" ] && echo narrowed || echo full ))"
 else

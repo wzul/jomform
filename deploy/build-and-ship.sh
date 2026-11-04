@@ -98,7 +98,7 @@
 #                                     so the clean-tree guard stays valid)
 #   SSH_HOST    set to enable scp of the tarball (e.g. 203.0.113.10)
 #   SSH_USER    (default: root)   SSH_PORT (default: 22)   SSH_PATH (default: /tmp)
-#   GATE_CPU_QUOTA  cgroup quota for the pre-build gate (default: 400% = 4 cores;
+#   GATE_CPU_QUOTA  cgroup quota for the pre-build gate (default: 300% = 3 cores;
 #                   set to "" to run it uncapped). systemd's CPUQuota counts
 #                   CORES, not a share of the host. Measured on a 6-core host: an
 #                   uncapped cold `go build ./...` peaked at 307% CPU and
@@ -148,8 +148,31 @@ SKIP_TESTS="${SKIP_TESTS:-0}"
 # applied to a docker build: a build executes inside dockerd, not in this shell's
 # cgroup, so a client-side quota would be theatre. That is exactly why
 # --remote-build exists — it moves the compile to a host whose job is not running
-# lanes. Default 400% = 4 of 6 cores; empty = uncapped.
-GATE_CPU_QUOTA="${GATE_CPU_QUOTA-400%}"
+# lanes. Default 300% = 3 of 6 cores, so half the host stays free for other apps;
+# empty = uncapped. Wan's standing rule is 300% at EVERY stage (dev/qa/merge/deploy),
+# not just here — deploy/merge-train.sh takes the same quota.
+GATE_CPU_QUOTA="${GATE_CPU_QUOTA-300%}"
+# The BUILD is a second CPU draw, and it does NOT inherit this shell's cgroup: the
+# compile runs inside dockerd's builder. `docker build --cpu-quota` is the supported
+# way to bound it and it really does apply to the buildkit worker — measured on the
+# deployment host (6 cores, alpine image, 6 parallel busy loops, host CPU from
+# /proc/stat deltas): uncapped 4820 ms at ~4.7 cores; `--cpu-quota 300000` 8237 ms at
+# 2.9 cores, reproduced 8186 ms / 2.9 cores. So the same 300% rule is applied to the
+# build on BOTH paths (remote and local). Empty = uncapped.
+BUILD_CPU_QUOTA="${BUILD_CPU_QUOTA-${GATE_CPU_QUOTA:-}}"
+# "300%" -> 300000 (docker wants microseconds per 100 ms period); "300000" passes through.
+quota_to_micros() {
+  case "$1" in
+    "") return 0 ;;
+    *%) printf '%s' $(( ${1%\%} * 1000 )) ;;   # 1 core = 100000us per 100ms period
+    *)  printf '%s' "$1" ;;
+  esac
+}
+BUILD_CPU_FLAGS=()
+if [ -n "$BUILD_CPU_QUOTA" ]; then
+  _micros=$(quota_to_micros "$BUILD_CPU_QUOTA")
+  [ -n "$_micros" ] && BUILD_CPU_FLAGS=(--cpu-quota "$_micros")
+fi
 REMOTE_BUILD_HOST="${REMOTE_BUILD_HOST:-}"
 REMOTE_BUILD_DIR="${REMOTE_BUILD_DIR:-/root/jomform-build}"
 REMOTE_BUILD_SSH_USER="${REMOTE_BUILD_SSH_USER:-root}"
@@ -346,9 +369,10 @@ else
   # a transient systemd scope rather than deprioritising it: `nice` does not lower
   # the load average (the threads stay runnable), a cgroup quota does. Measured
   # here — CPUQuota=100% (1 core) cost 4.5x on `go build ./...` and 2.9x on
-  # `npm run build`, while the uncapped builds peaked at only 307% and 192% CPU;
-  # so 400% sits above what the gate actually uses (no wall-time cost) and still
-  # guarantees two cores stay free. Falls back to an uncapped run, loudly.
+  # `npm run build`. A 300% quota sits above `npm run build`'s own peak (192%) and
+  # shaves only the very top of a cold `go build` (307%), so it costs ~nothing in
+  # wall time while guaranteeing three of six cores stay free for everything else
+  # on this host. Falls back to an uncapped run, loudly.
   GATE_LAUNCH=()
   GATE_QUOTA_LABEL="no CPU quota"
   if [ -n "$GATE_CPU_QUOTA" ]; then
@@ -436,7 +460,7 @@ if [ -n "$REMOTE_BUILD_HOST" ]; then
   # Quoted as $REMOTE_BUILD_DIR/src/<path>: the archive root IS the repo root.
   info "docker build on $SSH_DEST (context: $REMOTE_BUILD_DIR/src/$CONTEXT)"
   ssh "${SSH_OPTS[@]}" "$SSH_DEST" \
-    "set -euo pipefail; cd '$REMOTE_BUILD_DIR/src' && docker build -f '$DOCKERFILE' '$CONTEXT' $(printf '%q ' "${BUILD_ARGS[@]}")" \
+    "set -euo pipefail; cd '$REMOTE_BUILD_DIR/src' && docker build $(printf '%q ' "${BUILD_CPU_FLAGS[@]}")-f '$DOCKERFILE' '$CONTEXT' $(printf '%q ' "${BUILD_ARGS[@]}")" \
     || die "remote docker build FAILED on $SSH_DEST — nothing was tagged or recreated"
 
   REMOTE_IMAGE_ID="$(ssh "${SSH_OPTS[@]}" "$SSH_DEST" "docker image inspect --format '{{.Id}}' '$IMAGE:$VERSION'")" \
@@ -449,6 +473,7 @@ if [ -n "$REMOTE_BUILD_HOST" ]; then
   BUILD_HOST_LINE="$SSH_DEST (remote — nothing was compiled on this host)"
 else
   docker build \
+    "${BUILD_CPU_FLAGS[@]}" \
     -f "$DOCKERFILE" \
     "$CONTEXT" \
     "${BUILD_ARGS[@]}"

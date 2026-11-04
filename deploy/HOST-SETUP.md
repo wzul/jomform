@@ -190,6 +190,59 @@ exists (the API's `EnsureBucket` is a no-op in that case) — nothing depends on
 anonymous bucket reads: media is served by the API's own `/media/` route, which
 reads the object server-side.
 
+### Stored media URLs — the one startup migration that cannot follow the switch
+
+Two different things carry the internal endpoint: the **objects** (copied by
+`migrate-media.sh`) and the **stored URLs** in `users.avatar_url`,
+`forms.logo_url` and `products.images`. The URLs were normalised once by the
+API's startup migration (`dbstore.MigrateMediaURLs`, issue #145), which rewrites
+`{S3_ENDPOINT}/{S3_BUCKET}/…` to the browser-reachable base
+(`S3_PUBLIC_BASE`, here `https://jomform.com/media/`).
+
+That migration derives the prefix it replaces from the **current**
+`S3_ENDPOINT`. After step 3 installs `S3_ENDPOINT=http://s3:8333` it can no
+longer rewrite a row that still says `http://minio:9000/…` — nothing in the new
+process knows that host name any more. So the check has to run **before** step 3,
+not after it.
+
+Checked on the production database on 2026-11-04, before this move: **0** rows in
+all three places, and stored media already reads `https://jomform.com/media/…`
+(new uploads are written with that public base, never with the internal
+endpoint). On this host the switch therefore leaves nothing behind. Run the same
+counts on the host you are moving (replace `minio:9000` with your CURRENT
+`S3_ENDPOINT`'s host if it differs); all three must be `0`:
+
+```sql
+select count(*) from users    where avatar_url like '%minio:9000%';
+select count(*) from forms    where logo_url   like '%minio:9000%';
+select count(*) from products where images::text like '%minio:9000%';
+```
+
+If one is not `0`, rewrite it explicitly — the statements below were replayed
+against a scratch schema seeded with a legacy row, a public row, an empty/NULL
+row, a Google avatar and a non-array `products.images`: they touch only the
+legacy rows, preserve array order, and leave the non-array row exactly as it was
+found (the same `jsonb_typeof` rule the startup migration follows). Adjust the
+public base if `S3_PUBLIC_BASE` is set to something other than
+`https://jomform.com/media`:
+
+```sql
+update users    set avatar_url = replace(avatar_url, 'http://minio:9000/jomform-media/', 'https://jomform.com/media/') where avatar_url like '%minio:9000%';
+update forms    set logo_url   = replace(logo_url,   'http://minio:9000/jomform-media/', 'https://jomform.com/media/') where logo_url like '%minio:9000%';
+update products set images = (
+        select jsonb_agg(replace(elem, 'http://minio:9000/jomform-media/', 'https://jomform.com/media/'))
+        from jsonb_array_elements_text(products.images) as t(elem)
+      )
+ where images::text like '%minio:9000%'
+   and jsonb_typeof(images) = 'array';
+```
+
+After step 3, `cmd/media-reconcile` audits the store with the new `S3_*` values
+(`-endpoint` defaults to `$S3_ENDPOINT`). It addresses any custom endpoint
+path-style, so it follows the store to `http://s3:8333` instead of asking for
+`jomform-media.s3:8333`; run it before step 4 if you want the bucket counted
+independently of `migrate-media.sh`'s own verification.
+
 Rollback after step 4 means the old compose plus the old images (still on the
 box until pruned) on a store that was written to since the copy; the reliable
 fallback is the backup archive from step 0.

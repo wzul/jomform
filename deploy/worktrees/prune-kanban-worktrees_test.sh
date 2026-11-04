@@ -107,7 +107,27 @@ contains() { # desc haystack needle
   # The pruner's log grew past that with the exit-code work, and this helper started
   # reporting "missing" for text that was plainly in the log.
   if grep -qF -- "$3" <<<"$2"; then ok "$1"
-  else bad "$1 (missing '$3' in: $(printf '%s' "$2" | tr '\n' '|' | cut -c1-600))"; fi
+  else bad "$1 (missing '$3' in: $(clip "$2"))"; fi
+}
+
+# clip: a haystack as one line for a failure message, HEAD **and TAIL**.
+# WHY NOT `cut -c1-600` (card t_1483975b). The haystack is almost always a run's LOG,
+# and the verdict the assertion is about is at its END — the card loop's lines come
+# first, the stray and artefact verdicts last. A head-only cut printed everything
+# except the thing being asked about. Measured on the flake this card was filed for:
+# `a STRAY worktree with a real pushed branch was REMOVED (want 'no', got 'yes')` plus
+# the missing RM line, and the cut-off 600 characters showed the CARD loop, so the log
+# never said WHY the stray was kept. Same repair the `prunesync` harness got for its
+# own message (card t_e89e95c7).
+clip() { # <text> [<head chars>] [<tail chars>]
+  local flat head tail
+  flat="$(printf '%s' "$1" | tr '\n' '|')"
+  head="${2:-300}"; tail="${3:-1200}"
+  if [ "${#flat}" -le $(( head + tail )) ]; then printf '%s' "$flat"; return 0; fi
+  if [ "$tail" -le 0 ]; then printf '%s…[%d chars omitted]' "${flat:0:head}" \
+    "$(( ${#flat} - head ))"; return 0; fi
+  printf '%s…[%d chars omitted]…%s' "${flat:0:head}" \
+    "$(( ${#flat} - head - tail ))" "${flat: -tail}"
 }
 
 # guard_real: the pruner's OWN predicate, against the REAL process table.
@@ -161,6 +181,19 @@ SB="$(mktemp -d /tmp/jf-prunewt-test.XXXXXX)"
 cleanup() {
   [ -n "${WORKER_PID:-}" ] && kill "$WORKER_PID" 2>/dev/null
   [ -n "${STRAY_LIVE_PID:-}" ] && kill "$STRAY_LIVE_PID" 2>/dev/null
+  # ON A RED, KEEP THE PRUNER'S OWN LOGS (card t_1483975b). Every assertion below is
+  # read off a real run's log, and the FAIL line quotes it — but the sandbox (and with
+  # it the log) used to be deleted before anyone could page through the rest of it, so
+  # a red that quoted the wrong 600 characters left NOTHING to read. The copy is taken
+  # outside $SB and its path is printed, so a red survives the sandbox cleanup.
+  if [ "${FAIL:-0}" -gt 0 ]; then
+    KEEP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/jf-prunewt-failed.XXXXXX" 2>/dev/null)" || KEEP_DIR=""
+    if [ -n "${KEEP_DIR:-}" ]; then
+      [ -n "${LOG:-}" ] && cp "$LOG" "$KEEP_DIR/prune.log" 2>/dev/null
+      [ -n "${UNBORN_LOG:-}" ] && cp "$UNBORN_LOG" "$KEEP_DIR/prune-unborn.log" 2>/dev/null
+      printf 'self-test red: the pruner logs were kept in %s\n' "$KEEP_DIR" >&2
+    fi
+  fi
   rm -rf "$SB"
 }
 trap cleanup EXIT
@@ -1175,6 +1208,21 @@ wait_for_cwd() { # <pid> <dir> [tries of 0.1s] -> 0 once /proc/<pid>/cwd is <dir
   done
   return 1
 }
+# cwd_premise: the premise above as a VALUE, and a failing one says WHICH WAY it
+# failed (card t_1483975b). `yes`/`no` alone leaves the reader unable to tell "the
+# stand-in never got scheduled/started" (pid gone) from "it is alive but its cwd reads
+# somewhere else, or cannot be read" (a real defect in the guard's input) — and those
+# two want opposite fixes. It is still a premise that can fail: anything but exactly
+# `yes` is a red.
+cwd_premise() { # <pid> <dir> -> yes | no (<why>)
+  if wait_for_cwd "$1" "$2"; then echo yes; return 0; fi
+  if [ -d "/proc/$1" ]; then
+    printf 'no (pid %s is alive, its cwd reads %s)' "$1" \
+      "$(readlink "/proc/$1/cwd" 2>/dev/null || echo '<unreadable>')"
+  else
+    printf 'no (pid %s is GONE from the process table)' "$1"
+  fi
+}
 
 CWD_ARGV="npm run build"
 CWD_SHA="$(ucommit 'cwd-held work')"
@@ -1217,11 +1265,11 @@ CWD_ART_PID=$!
 # through the script's OWN argv predicate on the real table (guard_real, literal via
 # the ENVIRONMENT).
 check "premise: the stray's stand-in is inside it (readlink /proc/<pid>/cwd)" "yes" \
-  "$( wait_for_cwd "$CWD_STRAY_PID" "$CWD_STRAY" && echo yes || echo no )"
+  "$( cwd_premise "$CWD_STRAY_PID" "$CWD_STRAY" )"
 check "premise: the card worktree's stand-in is inside IT" "yes" \
-  "$( wait_for_cwd "$CWD_WT_PID" "$CWD_WT" && echo yes || echo no )"
+  "$( cwd_premise "$CWD_WT_PID" "$CWD_WT" )"
 check "premise: the artefact worktree's stand-in is inside IT" "yes" \
-  "$( wait_for_cwd "$CWD_ART_PID" "$CWD_ART_WT" && echo yes || echo no )"
+  "$( cwd_premise "$CWD_ART_PID" "$CWD_ART_WT" )"
 check "premise: the stand-in's argv does NOT carry the stray's path (only a cwd read can see it)" \
   "nomatch" "$(guard_real "$CWD_STRAY ")"
 check "premise: ...nor the '.worktrees/<name>' form of it" "nomatch" \
@@ -1242,16 +1290,29 @@ FAKE="$SB/fake-proc"
 FAKE_TARGET="$SB/cwd-target"
 mkdir -p "$FAKE_TARGET/sub" "$FAKE_TARGET-sibling"
 mkdir -p "$FAKE/live/9999001" "$FAKE/zombie-only/9999002" "$FAKE/deny-only/9999003" \
-         "$FAKE/sub-only/9999004" "$FAKE/sibling-only/9999005" "$FAKE/empty" "$FAKE/self"
+         "$FAKE/sub-only/9999004" "$FAKE/sibling-only/9999005" "$FAKE/exiting-only/9999007" \
+         "$FAKE/empty" "$FAKE/self"
 ln -s "$FAKE_TARGET"               "$FAKE/live/9999001/cwd"
 printf 'State:\tS (sleeping)\n' >"$FAKE/live/9999001/status"
 # The zombie: a cwd entry whose target cannot be read (a dead process's /proc entry
 # behaves the same way at the syscall find uses) with `State: Z`.
 printf 'not-a-link\n'          >"$FAKE/zombie-only/9999002/cwd"
 printf 'State:\tZ (zombie)\n'  >"$FAKE/zombie-only/9999002/status"
-# ...the same unreadable cwd, but a LIVE state: this is the cannot-judge.
+# ...the same unreadable cwd, but a LIVE state and a READABLE argv area: this is the
+# cannot-judge. The argv area is what keeps it one (card t_1483975b): a task that still
+# has its memory can hold a cwd, so an unreadable one is a read we could not make.
 printf 'not-a-link\n'          >"$FAKE/deny-only/9999003/cwd"
 printf 'State:\tS (sleeping)\n' >"$FAKE/deny-only/9999003/status"
+printf 'npm\0run\0build\0'     >"$FAKE/deny-only/9999003/cmdline"
+# The EXITING task (card t_1483975b): cwd unreadable, state NOT `Z`, and NO argv area
+# — the /proc shape a task has between exit_mm() and exit_fs()/exit_notify() of
+# do_exit(), which a task blocked in `D` on the way out can hold for a while. It cannot
+# hold a cwd (there is no memory left to hold one with), so it must be SKIPPED, not
+# read as a cannot-judge. This is the fixture that reds `prunesync` on correct trees
+# when it is read the other way: measured pids 480446 and 487809 on 2026-11-04.
+printf 'not-a-link\n'          >"$FAKE/exiting-only/9999007/cwd"
+printf 'State:\tD (disk sleep)\n' >"$FAKE/exiting-only/9999007/status"
+: >"$FAKE/exiting-only/9999007/cmdline"
 # The REAPED/VANISHED pid (cards t_d53b71b8, t_e7ac4bcd) has its fixture in the vanish
 # block below, NOT here: its defining property is that the pid's own directory is GONE
 # by the time the row is read, and a directory of pid directories cannot express that —
@@ -1271,6 +1332,10 @@ check "premise: ...and its State: line says Z, so the state is the only thing th
   "$(awk '/^State:/{print $2}' "$FAKE/zombie-only/9999002/status")"
 check "premise: the third pid's cwd cannot be read either, but its state is NOT Z" "S" \
   "$(awk '/^State:/{print $2}' "$FAKE/deny-only/9999003/status")"
+check "premise: ...and it DOES have an argv area, which is what a live task holds a cwd with" "npm run build" \
+  "$(tr '\0' ' ' <"$FAKE/deny-only/9999003/cmdline" | sed 's/ *$//')"
+check "premise: the fourth pid is the same unreadable cwd and a NON-Z state, with NO argv area at all" "0" \
+  "$(wc -c <"$FAKE/exiting-only/9999007/cmdline")"
 
 check "a synthetic live pid inside the target reads 'inside'" "inside" \
   "$(cwd_check "$FAKE_TARGET" "$FAKE/live")"
@@ -1282,6 +1347,13 @@ check "a ZOMBIE's unreadable cwd is SKIPPED, not read as a cannot-judge" "none" 
   "$(cwd_check "$SB/stub" "$FAKE/zombie-only")"
 check "...because a LIVE pid whose cwd cannot be read IS the cannot-judge, naming the pid" "denied:9999003" \
   "$(cwd_check "$SB/stub" "$FAKE/deny-only")"
+# The EXITING task (card t_1483975b). Same unreadable cwd and same non-Z state as the
+# cannot-judge above; the ONE difference is that it has no argv area, i.e. no memory
+# left to hold a cwd with. Read as a cannot-judge it keeps a removable worktree AND
+# fails the run — which is exactly how this gate redded on trees that had not touched
+# the pruner (`212 passed, 1 failed`, then `213 passed, 0 failed` on the same bytes).
+check "an EXITING task (unreadable cwd but NO argv area) is SKIPPED, not a cannot-judge" "none" \
+  "$(cwd_check "$SB/stub" "$FAKE/exiting-only")"
 check "a process table that comes back empty is a cannot-judge, NEVER 'nothing is inside'" "denied:?" \
   "$(cwd_check "$SB/stub" "$FAKE/empty")"
 check "the scan does not match the process asking the question (its own cwd, at a fake pid)" "none" \
@@ -1348,22 +1420,32 @@ check "premise: the probe really would use the stub \`find\`, not the walking on
 # there is nothing to remove and that copy already IS the pre-fix predicate, so the
 # premises expect it unchanged.
 VANISH_CTL="$SB/vanish-prefix-control.sh"
-if grep -q '\[ -d "\$pdir" \] || continue' "$SCRIPT"; then
-  VANISH_CTL_LINES_WANT="$(( $(wc -l <"$SCRIPT") - 1 ))"
-else
-  VANISH_CTL_LINES_WANT="$(wc -l <"$SCRIPT")"
-fi
-sed '/^[[:space:]]*\[ -d "\$pdir" \] || continue$/d' "$SCRIPT" >"$VANISH_CTL"
-check "premise: the control is this script with the vanished-pid re-check removed (that one line, or none on a pre-fix copy)" \
+# TWO lines are removed, because the pre-fix predicate had NEITHER re-check: the pid's
+# directory AND its argv area (card t_1483975b). Removing only the first leaves the
+# argv check in place, and on a row with no `cmdline` that check alone answers "skip" —
+# the control would then read `none` and prove nothing.
+VANISH_CTL_MARKERS='^[[:space:]]*\[ -d "\$pdir" \] \|\| continue$|^[[:space:]]*\[ -n "\$argv" \] \|\| continue$'
+VANISH_CTL_LINES_WANT="$(grep -cE "$VANISH_CTL_MARKERS" "$SCRIPT")"
+VANISH_CTL_LINES_WANT="$(( $(wc -l <"$SCRIPT") - VANISH_CTL_LINES_WANT ))"
+sed -E "/$VANISH_CTL_MARKERS/d" "$SCRIPT" >"$VANISH_CTL"
+check "premise: the control is this script with the vanished-pid AND no-argv-area re-checks removed (both lines; one on the copy that predates only the argv re-check)" \
   "$VANISH_CTL_LINES_WANT" "$(wc -l <"$VANISH_CTL")"
-check "premise: ...and the control carries no vanished-pid re-check" "0" \
-  "$(grep -c '\[ -d "\$pdir" \] || continue' "$VANISH_CTL")"
+check "premise: ...and the control carries neither re-check" "0 0" \
+  "$(grep -c '\[ -d "\$pdir" \] || continue' "$VANISH_CTL") $(grep -c '\[ -n "\$argv" \] || continue' "$VANISH_CTL")"
 check "control: on the pre-fix predicate the SAME row IS a cannot-judge, naming a pid that is not in the process table" \
   "denied:$VANISH_PID" "$(cwd_check "$SB/stub" "$VANISH_ROOT" "$VANISH_BIN" "$VANISH_CTL")"
 check "a pid that VANISHED between the readdir and the status read is NOT a cannot-judge (rc != 2, no pid reported)" \
   "none" "$(cwd_check "$SB/stub" "$VANISH_ROOT" "$VANISH_BIN")"
-check "...while the SAME row for a pid whose directory IS still there stays the cannot-judge (fail-safe, not weakened)" \
-  "denied:$VANISH_PID" "$(mkdir -p "$VANISH_ROOT/$VANISH_PID" && cwd_check "$SB/stub" "$VANISH_ROOT" "$VANISH_BIN")"
+# The fail-safe arm: the same row, but the pid's directory IS still there AND it has an
+# argv area — i.e. a task that could still be holding a directory. That stays a
+# cannot-judge. (Without the argv area it would be the EXITING shape above, which is a
+# skip by design: see the `exiting-only` fixture.)
+check "...while the SAME row for a LIVE pid whose directory IS still there stays the cannot-judge (fail-safe, not weakened)" \
+  "denied:$VANISH_PID" \
+  "$(mkdir -p "$VANISH_ROOT/$VANISH_PID" && printf 'npm\0run\0build\0' >"$VANISH_ROOT/$VANISH_PID/cmdline" && cwd_check "$SB/stub" "$VANISH_ROOT" "$VANISH_BIN")"
+check "...and the SAME row for a pid whose directory is there but whose argv area is GONE is the EXITING skip, not a cannot-judge" \
+  "none" \
+  "$( : >"$VANISH_ROOT/$VANISH_PID/cmdline" && cwd_check "$SB/stub" "$VANISH_ROOT" "$VANISH_BIN")"
 rm -rf "$VANISH_ROOT"
 
 # ── run 1: both directories are the cwd of a live stand-in, so both SURVIVE ──────

@@ -3495,8 +3495,12 @@ run prunewt "worktree pruner self-test (a stale refs/remotes/pr/N mirror is not 
 # offline — a throwaway repo with its own bare origin, a fake Hermes home, copies of the
 # shipped scripts; no host, no cron, no board — but it drives the installer's FULL proof
 # path (the pruner's own suite, run once on the extracted revision and again from the
-# installed location) plus its three guard mutations, so this gate is not free: measured
-# 123s inside a full 21-gate run on the agent host, 2026-10-15.
+# installed location) plus its guard mutations and the two arms that drive the failure
+# DIAGNOSTIC (card t_1483975b: a stub source suite, and the real installed suite sabotaged
+# between the two proofs), so this gate is not free: a flake in the pruner suite makes it
+# re-run that proof, and it was measured at 123s inside a full 21-gate run on 2026-10-15
+# and 473s end to end as `--only prunesync` on 2026-11-03 (load average 4-7, and that run
+# DID hit the flake, adding a proof run).
 #
 # ONE STATED LIMIT: the live half is a check of HOST state, so a per-tree result record
 # made before the host moved could vouch for it on identical bytes (the same shape

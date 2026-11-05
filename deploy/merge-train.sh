@@ -29,7 +29,8 @@
 #   --bisect-mode    linear (default) | none
 #
 # Exit: 0 green, 1 red (a culprit ref is named), 2 usage, 3 conflict,
-#       4 main moved under us / landed tree != tested tree.
+#       4 main moved under us / landed tree != tested tree,
+#       5 the BASE was already red — nothing was attributed to this batch
 set -o pipefail
 
 PROG=${0##*/}
@@ -183,6 +184,29 @@ gate_candidate() {   # -> 0 green, 1 red
   return $(( rc == 0 ? 0 : 1 ))
 }
 
+# Is the BASE itself already red? The record store is keyed on the tree, so a batch that
+# reds on a gate main already fails would otherwise be attributed to the first ref in it —
+# a false BISECT and a rework card for work that is innocent. Absence of a record proves
+# nothing (a scoped run skips gates), so only a RECORDED RED blocks bisection.
+base_is_red() {   # -> 0 and prints the failing gates when the store already says BASE is red
+  local dir=${PREFLIGHT_RESULT_DIR:-/var/lib/jomform/gate}
+  local f="$dir/$BASE_TREE.json"
+  [ -f "$f" ] || return 1
+  python3 - "$f" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(1)
+if int(d.get("failed") or 0) > 0:
+    bad = sorted(k for k, v in (d.get("gates") or {}).items()
+                 if str((v or {}).get("status")) != "pass")
+    print(" ".join(bad) or "unknown")
+    sys.exit(0)
+sys.exit(1)
+PY
+}
+
 # ------------------------------------------------------------------- build it
 # Rebuild a candidate holding the first $1 refs. Squash-per-ref mirrors what
 # `gh pr merge --squash` produces, so the tested tree is the tree that lands.
@@ -248,6 +272,14 @@ if gate_candidate; then
   fi
 else
   say "RED on the batch"
+  # Before blaming a ref, make sure the base it was merged onto was not already red. A
+  # skipped gate is not a passing gate, but neither is an innocent ref a culprit.
+  if _base_fails=$(base_is_red); then
+    say "BASE-RED base tree $BASE_TREE was already red (${_base_fails}) before this batch"
+    say "  refusing to bisect: prefix attribution would name an innocent ref"
+    say "  fix the base (file a jf-dev card for ${_base_fails}) and re-run the train"
+    exit 5
+  fi
   if [ "$BISECT_MODE" = none ]; then exit 1; fi
   # Prefix bisect: smallest prefix that reds names the culprit (refs are in queue order).
   local_bad=""

@@ -130,5 +130,39 @@ printf '%s\n' "$OUT" | sed 's/^/    /'
 [ $RC -eq 0 ] && ok "exit 0" || bad "expected exit 0, got $RC"
 grep -q -- '--for-diff' <<<"$OUT" && bad "--full still passed --for-diff" || ok "--full passes no --for-diff"
 
+echo "== J. a batch that reds on a BASE that is already red is not attributed to the batch"
+# The record store is keyed on the tree, so a recorded RED for the base tree is proof the
+# batch did not cause it. Without this guard the prefix bisect names the first ref — a
+# rework card for innocent work.
+REDSTUB="$S/gate-stub-red.sh"
+cat > "$REDSTUB" <<'STUBEOF'
+#!/usr/bin/env bash
+echo "STUB: this gate is red on purpose"
+exit 1
+STUBEOF
+chmod +x "$REDSTUB"
+BASE_TREE=$(git rev-parse "$BASE^{tree}")
+python3 - "$PREFLIGHT_RESULT_DIR/$BASE_TREE.json" <<'PY'
+import json, sys
+json.dump({"format": 1, "tree": sys.argv[1].split("/")[-1][:-5], "passed": 0, "failed": 1,
+           "skipped": 0, "gates": {"prunewt": {"status": "fail"}, "gofmt": {"status": "pass"}}},
+          open(sys.argv[1], "w"))
+PY
+OUT=$(TRAIN_GATE_CMD="bash $REDSTUB" run --base "$BASE" train-good1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 5 ] && ok "exit 5 (base red) rather than 1 (batch red)" || bad "expected exit 5, got $RC"
+grep -q 'BASE-RED .*prunewt' <<<"$OUT" && ok "names the base and the gate that was already failing" || bad "base red not named with its gate"
+grep -q 'BISECT=' <<<"$OUT" && bad "bisect ran anyway — an innocent ref would be blamed" || ok "no BISECT line: nothing was attributed to the batch"
+rm -f "$PREFLIGHT_RESULT_DIR/$BASE_TREE.json"
+
+echo "== K. with no recorded red for the base, a red batch still names its culprit"
+OUT=$(TRAIN_GATE_CMD="bash $REDSTUB" run --base "$BASE" train-good1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 1 ] && ok "exit 1 when the base has no recorded red" || bad "expected exit 1, got $RC"
+# A batch of one cannot be narrowed further, so the train names the whole combination.
+grep -qE 'BISECT=(train-good1|combination .*train-good1)' <<<"$OUT" \
+  && ok "the batch's own ref is named (as the combination when there is nothing to narrow)" \
+  || bad "culprit not named"
+
 printf '\nmerge-train selftest: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1

@@ -580,6 +580,24 @@ func (s *Server) requireLiveWorkspace(ctx context.Context, accountID string) err
 	return nil
 }
 
+// hasGalleryAddress reports whether this write gives the row a public address
+// WITHOUT a workspace. Exactly one class does: an `is_template` row entering
+// `published`, because the gallery is a template's address (REST
+// GET /v1/templates serves `is_template AND status='published'` with no account
+// or workspace filter). The account that owns the gallery —
+// user54@example.com — must NEVER have a workspace
+// (dbstore.LegacyProvisionedEmails, migration 000059), so without this
+// exemption the workspace gate locks out the one account whose rows are
+// addressable without one (card t_8b185f34). The REST twin of this helper is
+// httpapi's hasGalleryAddress; the two doors must not disagree about the class.
+//
+// Every other row, and every other live status on a template, still needs a
+// workspace: `unlisted`/`private` templates are in no public list and are
+// served only through their workspace.
+func hasGalleryAddress(f *dbstore.Form, target string) bool {
+	return f != nil && f.IsTemplate && target == dbstore.FormStatusPublished
+}
+
 // requireAdminRoleIn enforces the admin-only gate for the workspace owning
 // accountID (CHIP credentials + member management), on BOTH axes: the API-key
 // write scope and the admin role.

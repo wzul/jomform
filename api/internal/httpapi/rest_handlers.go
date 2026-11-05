@@ -981,6 +981,20 @@ func (h *RESTHandlers) requireFormMint(w http.ResponseWriter, r *http.Request, a
 // status (dbstore.IsLiveStatus). Moving an orphan back to draft stays allowed —
 // that is the remedy, not a second orphan.
 //
+// THE ONE CLASS WITH AN ADDRESS BUT NO WORKSPACE (card t_8b185f34). A gallery
+// template is NOT an orphan. Its public address is the GALLERY —
+// GET /v1/templates serves `is_template AND status='published'` with no
+// account or workspace filter — and the account that owns the gallery
+// (user54@example.com) must never have a workspace
+// (dbstore.LegacyProvisionedEmails, migration 000059: giving it one would
+// re-expose every template as a public storefront and empty the picker). So a
+// template entering `published` skips this check via hasGalleryAddress; every
+// other row, and every other live status on a template (unlisted/private are
+// in no public list and are served only through a workspace), still needs one.
+// Refusing the class outright was the accident this card fixes: the refusal's
+// own remedy ("buat workspace dahulu") is the one thing that account may never
+// do.
+//
 // Nil store (bare-mode test fixtures only) means "no guard here"; the production
 // literal always sets Workspaces and TestWorkspacesReachesRESTHandlersInMainGo
 // pins that hop. The name deliberately does not start with `require`: the
@@ -1004,6 +1018,23 @@ func (h *RESTHandlers) refuseWithoutLiveWorkspace(w http.ResponseWriter, r *http
 		return false
 	}
 	return true
+}
+
+// hasGalleryAddress reports whether this write gives the row a public address
+// WITHOUT a workspace. Exactly one class does: an `is_template` row entering
+// `published`, because the gallery is a template's address (GET /v1/templates
+// lists `is_template AND status='published'` with no account or workspace
+// filter). The account that owns the gallery — user54@example.com — must
+// NEVER have a workspace (dbstore.LegacyProvisionedEmails, migration 000059),
+// so without this exemption the workspace gate locks out the one account whose
+// rows are addressable without one (card t_8b185f34).
+//
+// Every other row, and every other live status on a template, still needs a
+// workspace: `unlisted`/`private` templates are in no public list and are
+// served only through their workspace (PublishedByWorkspaceSlug does not filter
+// is_template).
+func hasGalleryAddress(f *dbstore.Form, target string) bool {
+	return f != nil && f.IsTemplate && target == dbstore.FormStatusPublished
 }
 
 func (h *RESTHandlers) createForm(w http.ResponseWriter, r *http.Request, actx *AccountCtx) {
@@ -1300,7 +1331,9 @@ func (h *RESTHandlers) publishForm(w http.ResponseWriter, r *http.Request, actx 
 	// AFTER the read, so a missing/foreign id still answers 404, and before the
 	// acknowledgement, so a payment form with nothing to sell is not asked to
 	// confirm a publish that cannot happen.
-	if !h.refuseWithoutLiveWorkspace(w, r, actx) {
+	// A gallery template is the exception (t_8b185f34): publishing it is what
+	// puts it in GET /v1/templates, so it has an address with no workspace.
+	if !hasGalleryAddress(f, dbstore.FormStatusPublished) && !h.refuseWithoutLiveWorkspace(w, r, actx) {
 		return
 	}
 	if dbstore.PublishNeedsAck(f, dbstore.FormStatusPublished) && !publishAcknowledged(r) {
@@ -1398,7 +1431,10 @@ func (h *RESTHandlers) setFormStatus(w http.ResponseWriter, r *http.Request, act
 	// route — so the same workspace precondition applies here, or the guard on
 	// /publish is one header away from being bypassed. Back to draft stays
 	// allowed: that is how an existing orphan is taken out of a live state.
-	if dbstore.IsLiveStatus(in.Status) && !h.refuseWithoutLiveWorkspace(w, r, actx) {
+	// A gallery template entering `published` is exempt (t_8b185f34): the
+	// gallery is its address. Private/unlisted templates stay gated — neither
+	// status is in any public list, so without a workspace they have no address.
+	if dbstore.IsLiveStatus(in.Status) && !hasGalleryAddress(f, in.Status) && !h.refuseWithoutLiveWorkspace(w, r, actx) {
 		return
 	}
 	// Onboarding gap: entering a LIVE status with a payment form that has
@@ -1703,8 +1739,20 @@ func (h *RESTHandlers) bulkForms(w http.ResponseWriter, r *http.Request, actx *A
 	// workspace is the one thing that has to change before any of them can be
 	// live. `draft` and `delete` stay allowed — they are how an existing
 	// orphan is taken out of a live state.
-	if in.Action == "publish" && !h.refuseWithoutLiveWorkspace(w, r, actx) {
-		return
+	//
+	// Exception (card t_8b185f34): a batch made ONLY of gallery templates has
+	// an address — the gallery — so it is exempt like the single publish. One
+	// ordinary form in the batch puts the whole call back under the gate,
+	// because that row would go live with no address at all.
+	if in.Action == "publish" {
+		onlyTemplates, terr := h.Forms.AllGalleryTemplates(r.Context(), actx.Account.ID, ids)
+		if terr != nil {
+			respondErr(w, r, terr)
+			return
+		}
+		if !onlyTemplates && !h.refuseWithoutLiveWorkspace(w, r, actx) {
+			return
+		}
 	}
 
 	var updated int64

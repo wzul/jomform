@@ -1496,6 +1496,34 @@ func (s *FormStore) BlockedGalleryTemplates(ctx context.Context, accountID strin
 	return out, rows.Err()
 }
 
+// AllGalleryTemplates reports whether every one of formIDs that belongs to the
+// account is an `is_template` row, and at least one does. Ids the account does
+// not own, or that are already trashed, are ignored — those are the rows the
+// write itself will not touch.
+//
+// It exists for the bulk publish gate (card t_8b185f34). A batch made only of
+// gallery templates HAS a public address, and it is not a workspace: the
+// gallery (ListTemplates: `is_template AND status='published'`, no account
+// filter) is where a published template is served. The account that owns that
+// gallery — user54@example.com — must never have a workspace
+// (workspace.go LegacyProvisionedEmails, migration 000059), so a bulk publish
+// of its own templates must not be refused for the one state it is required to
+// be in. A batch containing ANY ordinary form is not exempt: that row would go
+// live with no address at all, which is the defect t_fadfe9f7 closed.
+func (s *FormStore) AllGalleryTemplates(ctx context.Context, accountID string, formIDs []string) (bool, error) {
+	if len(formIDs) == 0 {
+		return false, nil
+	}
+	var owned, templates int64
+	if err := s.pool.QueryRow(ctx,
+		`SELECT count(*), count(*) FILTER (WHERE is_template) FROM forms
+		  WHERE account_id=$1 AND deleted_at IS NULL AND id = ANY($2)`,
+		accountID, formIDs).Scan(&owned, &templates); err != nil {
+		return false, err
+	}
+	return owned > 0 && owned == templates, nil
+}
+
 // FormCard is the minimum a bulk write path needs to know about a form it is
 // about to move: the slug that names its /og/{slug}.png card, and the status
 // that decides whether that card is publicly cached (see OGImagePubliclyCached).

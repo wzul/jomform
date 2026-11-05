@@ -231,7 +231,7 @@ func (s *Server) registerTools() {
 	}, s.generateForm)
 	addTool(s, &mcp.Tool{
 		Name:        "publish_form",
-		Description: "Publish borang — live di <workspace>.jomform.com/<slug> atau custom domain. status=private (dengan password) menjadikannya borang ber-kata laluan; status=draft menarik balik. Borang bayaran tanpa produk ditolak SEKALI dengan mesej jelas (ia tidak boleh menerima bayaran) — hantar acknowledge=true untuk teruskan. Borang response dan borang yang sudah live tidak pernah ditanya. Akaun yang belum ada workspace DITOLAK (workspace.required): borang itu tiada alamat langsung, jadi buat workspace dahulu — status=draft tetap dibenarkan.",
+		Description: "Publish borang — live di <workspace>.jomform.com/<slug> atau custom domain. status=private (dengan password) menjadikannya borang ber-kata laluan; status=draft menarik balik. Borang bayaran tanpa produk ditolak SEKALI dengan mesej jelas (ia tidak boleh menerima bayaran) — hantar acknowledge=true untuk teruskan. Borang response dan borang yang sudah live tidak pernah ditanya. Akaun yang belum ada workspace DITOLAK (workspace.required): borang itu tiada alamat langsung, jadi buat workspace dahulu — status=draft tetap dibenarkan. Templat galeri (is_template) DIKECUALIKAN semasa status=published: alamatnya ialah galeri GET /v1/templates, bukan workspace.",
 	}, s.publishFormMCP)
 	addTool(s, &mcp.Tool{
 		Name:        "unpublish_form",
@@ -271,7 +271,7 @@ func (s *Server) registerTools() {
 	}, s.purgeFormMCP)
 	addTool(s, &mcp.Tool{
 		Name:        "bulk_forms",
-		Description: "Tindakan pukal atas banyak borang sekali gus: action=publish|draft|delete dengan ids[] (maks 500). Borang bayaran tanpa produk DIKECUALIKAN dari publish dan dipulangkan dalam needs_products — hantar acknowledge=true untuk menerbitkannya juga. Templat tanpa category atau blok description (Section/text) DILANGKAU dari publish dan dipulangkan dalam skipped + skipped_reason — updated hanya mengira baris yang benar-benar berubah, dan acknowledge=true tidak mengatasinya. action=publish DITOLAK seluruhnya (workspace.required) jika akaun tiada workspace — borang itu tiada alamat; action=draft|delete tetap dibenarkan.",
+		Description: "Tindakan pukal atas banyak borang sekali gus: action=publish|draft|delete dengan ids[] (maks 500). Borang bayaran tanpa produk DIKECUALIKAN dari publish dan dipulangkan dalam needs_products — hantar acknowledge=true untuk menerbitkannya juga. Templat tanpa category atau blok description (Section/text) DILANGKAU dari publish dan dipulangkan dalam skipped + skipped_reason — updated hanya mengira baris yang benar-benar berubah, dan acknowledge=true tidak mengatasinya. action=publish DITOLAK seluruhnya (workspace.required) jika akaun tiada workspace — borang itu tiada alamat; action=draft|delete tetap dibenarkan. Batch yang HANYA mengandungi templat galeri dikecualikan daripada syarat itu (alamatnya galeri).",
 	}, s.bulkFormsMCP)
 	// ── Parity: settings/webhooks ──────────────────────────────────────────
 	addTool(s, &mcp.Tool{

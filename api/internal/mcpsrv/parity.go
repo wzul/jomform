@@ -965,7 +965,10 @@ func (s *Server) publishFormMCP(
 	// and same nil-store tolerance as the CREATE doors (t_7546eda5); the UPDATE
 	// half stays open, and moving the form back to draft stays open, because
 	// that is the remedy for a row that already exists.
-	if dbstore.IsLiveStatus(status) {
+	// A gallery template entering `published` is exempt (t_8b185f34): publishing
+	// it is what puts it in the gallery, which is its address — see
+	// hasGalleryAddress.
+	if dbstore.IsLiveStatus(status) && !hasGalleryAddress(f, status) {
 		if err := s.requireLiveWorkspace(ctx, acc); err != nil {
 			return nil, nil, err
 		}
@@ -1170,6 +1173,10 @@ func (s *Server) bulkFormsMCP(
 		targets = append(targets, bulkTarget{id: id, acc: acc})
 	}
 	if in.Action == "publish" {
+		byAccount := make(map[string][]string, len(targets))
+		for _, t := range targets {
+			byAccount[t.acc] = append(byAccount[t.acc], t.id)
+		}
 		// Card t_fadfe9f7: the workspace precondition of publish_form applies
 		// to the bulk door too, or a bulk publish is the way around it. One
 		// account without a live workspace refuses the WHOLE call before any
@@ -1177,19 +1184,22 @@ func (s *Server) bulkFormsMCP(
 		// be 404 at every address forever. A bulk call normally spans one
 		// account (an API key is pinned to exactly that account), so this is
 		// the same refusal the single tool gives, not a partial batch.
-		checked := make(map[string]bool, len(targets))
-		for _, t := range targets {
-			if checked[t.acc] {
+		//
+		// Exception (card t_8b185f34): a batch made ONLY of gallery templates
+		// has an address — the gallery — so that account is exempt, exactly
+		// like publish_form. One ordinary form in the batch puts the account
+		// back under the gate, because that row would go live with no address.
+		for acc, accIDs := range byAccount {
+			onlyTemplates, terr := s.deps.Forms.AllGalleryTemplates(ctx, acc, accIDs)
+			if terr != nil {
+				return nil, nil, terr
+			}
+			if onlyTemplates {
 				continue
 			}
-			checked[t.acc] = true
-			if werr := s.requireLiveWorkspace(ctx, t.acc); werr != nil {
+			if werr := s.requireLiveWorkspace(ctx, acc); werr != nil {
 				return nil, nil, werr
 			}
-		}
-		byAccount := make(map[string][]string, len(targets))
-		for _, t := range targets {
-			byAccount[t.acc] = append(byAccount[t.acc], t.id)
 		}
 		for acc, accIDs := range byAccount {
 			// BlockedGalleryTemplates is account-scoped, which is why the batch

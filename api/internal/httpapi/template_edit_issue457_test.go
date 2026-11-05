@@ -93,10 +93,11 @@ func TestEditOwnTemplateSavesConfigAndStaysOutOfTheGallery(t *testing.T) {
 	ctx := context.Background()
 	pool := bundleTestPool(t)
 	acc, _ := bundleFixture(t, ctx, pool)
-	// Since t_fadfe9f7 a form cannot enter a live status on an account with no
-	// live workspace; link one so this test measures the publish mechanic, not
-	// that guard.
-	bundleLinkWorkspace(t, ctx, pool, acc)
+	// No workspace is linked, deliberately: that is the state the gallery
+	// account is REQUIRED to be in (user54@example.com must never have
+	// one — dbstore.LegacyProvisionedEmails), and since t_8b185f34 a template
+	// may be saved without one. The template route never publishes, so the
+	// workspace gate (t_fadfe9f7) does not apply to this flow anyway.
 	key := bundleAPIKey(t, ctx, pool, acc)
 	h := newBundleHandlers(pool)
 
@@ -186,10 +187,11 @@ func TestPublishingATemplateBreaksBothLists(t *testing.T) {
 	ctx := context.Background()
 	pool := bundleTestPool(t)
 	acc, _ := bundleFixture(t, ctx, pool)
-	// The status route refuses a live status without a live workspace
-	// (t_fadfe9f7), so link one: this test is about what publishing does to the
-	// two lists, not about that guard.
-	bundleLinkWorkspace(t, ctx, pool, acc)
+	// No workspace is linked, deliberately: a template's public address is the
+	// GALLERY, not a workspace (t_8b185f34), and the account that owns the
+	// gallery must never have one. This test therefore runs in the exact account
+	// state the system templates account is in — publishing here is what puts a
+	// template in GET /v1/templates, not the accident that guard was about.
 	key := bundleAPIKey(t, ctx, pool, acc)
 	h := newBundleHandlers(pool)
 

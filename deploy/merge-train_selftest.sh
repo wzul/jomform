@@ -8,6 +8,12 @@
 #   C. a batch whose refs clash -> exit 3 (conflict = eject, never a silent merge)
 #   D. a batch that adds nothing-> exit 0, "identical to $BASE"
 #
+# And the author-identity guard, on local commits only (no network, no landing):
+#   L. a range holding a foreign author -> exit 6, AUTHOR MISMATCH naming that address; the
+#      repo identity -> exit 0 with the count it read; an unreadable range -> exit 2.
+#   M. --land with a personal/corporate or empty identity -> exit 2 BEFORE the gate is paid
+#      for, because a landing may only ever carry a *@users.noreply.github.com identity.
+#
 # The gate is narrowed to `gofmt` (2 s) because this proves the TRAIN's decision
 # logic, not gate coverage. A batch may only LAND on a full green — the script
 # refuses `--land --only`.
@@ -23,7 +29,12 @@ bad()  { printf '  FAIL %s\n' "$*"; fail=$((fail+1)); }
 
 git clone -q --no-hardlinks "$ROOT" "$CLONE" || { echo "$PROG: clone failed" >&2; exit 1; }
 cd "$CLONE" || exit 1
-git config user.email user62@example.com
+# The identity the train demands, READ FROM THE TRAIN so this file cannot drift from the default
+# it is testing — and not a personal address: this file ships with the repo.
+IDENTITY=$(sed -n 's/^MERGE_AUTHOR_EMAIL=${MERGE_AUTHOR_EMAIL-\(.*\)}$/\1/p' "$HERE/merge-train.sh")
+[ -n "$IDENTITY" ] || {
+  echo "$PROG: cannot read the MERGE_AUTHOR_EMAIL default from merge-train.sh" >&2; exit 1; }
+git config user.email "$IDENTITY"
 git config user.name  "Wan Zulkarnain"
 # The gate must not touch the shared record store or the host lock.
 export PREFLIGHT_RESULT_DIR=$S/gate PREFLIGHT_LOCK_FILE=$S/gate.lock PREFLIGHT_LOCK_WAIT=60
@@ -163,6 +174,45 @@ printf '%s\n' "$OUT" | sed 's/^/    /'
 grep -qE 'BISECT=(train-good1|combination .*train-good1)' <<<"$OUT" \
   && ok "the batch's own ref is named (as the combination when there is nothing to narrow)" \
   || bad "culprit not named"
+
+echo "== L. the author-identity guard BITES on a foreign author"
+# The defect this guards: every squash on main was authored by the personal gmail because
+# `gh pr merge` lets GitHub author the commit from the MERGING ACCOUNT, so a checkout's git
+# config never reaches that path. A green landing must therefore also prove WHO wrote it.
+mk train-foreign
+printf 'train selftest foreign %s\n' "$RANDOM" > selftest_foreign.txt
+git add -A
+git -c user.name='Somebody Else' -c user.email='somebody@example.com' \
+  commit -q --author='Somebody Else <somebody@example.com>' -m "selftest: foreign author"
+OUT=$(run --check-authors "$BASE..train-foreign"); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 6 ] && ok "exit 6 when a commit is not the repo identity" || bad "expected exit 6, got $RC"
+grep -q '^merge-train\.sh: AUTHOR MISMATCH' <<<"$OUT" && ok "says AUTHOR MISMATCH" || bad "no AUTHOR MISMATCH line"
+grep -q 'somebody@example\.com' <<<"$OUT" && ok "names the foreign address" || bad "foreign address not named"
+
+OUT=$(run --check-authors "$BASE..train-good1"); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 0 ] && ok "exit 0 when every commit is the repo identity" || bad "expected exit 0, got $RC"
+grep -q "author identity $IDENTITY on all 1 commit(s)" <<<"$OUT" \
+  && ok "names the identity and the count it actually read" || bad "identity/count line missing"
+OUT=$(run --check-authors no-such-range-anywhere); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 2 ] && ok "exit 2 rather than certify a range it could not read" || bad "expected exit 2, got $RC"
+grep -q 'refusing to certify' <<<"$OUT" && ok "says why" || bad "no refusal message"
+
+echo "== M. --land refuses an identity that is not a GitHub no-reply (before paying for a gate)"
+OUT=$(MERGE_AUTHOR_EMAIL=user43@example.com run --land 1:train-good1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 2 ] && ok "exit 2 for a personal address" || bad "expected exit 2, got $RC"
+grep -q "refuses 'user43@example.com'" <<<"$OUT" && ok "names the address it refused" || bad "refused address not named"
+grep -q 'must be a \*@users\.noreply\.github\.com identity' <<<"$OUT" && ok "names the rule" || bad "rule not named"
+grep -q 'GREEN candidate tree\|landing #' <<<"$OUT" && bad "refused AFTER gating/landing" \
+  || ok "refused before any gate or landing happened"
+OUT=$(MERGE_AUTHOR_EMAIL= run --land 1:train-good1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 2 ] && ok "exit 2 for an explicitly empty identity" || bad "expected exit 2, got $RC"
+grep -q 'refuses an empty MERGE_AUTHOR_EMAIL' <<<"$OUT" && ok "says why an empty one is refused" || bad "empty-identity refusal not explained"
+unset MERGE_AUTHOR_EMAIL
 
 printf '\nmerge-train selftest: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1

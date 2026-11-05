@@ -23,25 +23,75 @@
 #   --base <ref>     base to merge onto (default: origin/main)
 #   --full           run the whole inventory even when the diff would allow a mapped run
 #   --only <gates>   forward a narrowed selection to preflight (SELFTEST ONLY — never a merge)
-#   --land           after green, merge each PR with `gh pr merge --squash` in order and
-#                    assert origin/main's tree equals the tested candidate tree
+#   --land           after green, merge each PR with `gh pr merge --squash --author-email` in
+#                    order, then assert origin/main's tree equals the tested candidate tree AND
+#                    that every landed commit carries $MERGE_AUTHOR_EMAIL
 #   --keep           leave the candidate worktree behind for inspection
 #   --bisect-mode    linear (default) | none
+#   --check-authors <range>
+#                    only assert the author identity of <range> (no gate; the selftest seam)
 #
 # Exit: 0 green, 1 red (a culprit ref is named), 2 usage, 3 conflict,
 #       4 main moved under us / landed tree != tested tree,
-#       5 the BASE was already red — nothing was attributed to this batch
+#       5 the BASE was already red — nothing was attributed to this batch,
+#       6 a landed commit is authored by something other than $MERGE_AUTHOR_EMAIL
 set -o pipefail
 
 PROG=${0##*/}
 die() { printf '%s: %s\n' "$PROG" "$*" >&2; exit 2; }
 say() { printf '%s\n' "$PROG: $*"; }
 
+# ---------------------------------------------------------------- author identity
+# The repo rule: the private repo seeds a public OSS repo, so the PERSONAL address must never
+# enter a commit. A checkout's git config CANNOT deliver that on this path — `gh pr merge` has
+# GitHub create the squash commit, and GitHub authors it from the MERGING ACCOUNT. That is why
+# every squash on main carried the personal gmail while its committer read
+# `GitHub <noreply@github.com>`. `--author-email` is the supported seam (GraphQL
+# MergePullRequestInput.authorEmail), and --land verifies it took effect instead of trusting it.
+#
+# The address must be the ID-PREFIXED form, and that is not a style choice. Measured 2026-11-04
+# against the merge API on a throwaway repo: `user63@example.com` — the legacy form
+# this repo's git config uses, and one GitHub does accept on a PUSHED commit — is REFUSED here
+# with `GraphQL: Invalid email address (mergePullRequest)`, while
+# `user4@example.com` (the account id `gh api user` reports) lands the
+# squash as `A:Wan Zulkarnain <user4@example.com> C:GitHub <noreply@github.com>`.
+# So `git config user.email` (legacy, for commits a checkout authors) and this variable (the ID
+# form, for commits GitHub authors) are deliberately two spellings of the same identity.
+#
+# `${VAR-default}` and not `${VAR:-default}`: an EXPLICITLY empty value is a mistake worth
+# refusing below, not a silent fall back to the default.
+MERGE_AUTHOR_EMAIL=${MERGE_AUTHOR_EMAIL-user4@example.com}
+
+# Authors in a range that are NOT $MERGE_AUTHOR_EMAIL, one per line.
+foreign_authors() {   # $1 = rev range
+  git log --format='%ae' "$1" 2>/dev/null | sort -u | grep -v -x -F -- "$MERGE_AUTHOR_EMAIL"
+}
+
+# Certify that every commit in the range carries the repo identity.
+# 0 clean; 2 when the range cannot be read (never certify what was not read);
+# 6 when a foreign author is present.
+assert_merge_authors() {   # $1 = rev range
+  local n bad
+  if ! n=$(git rev-list --count "$1" 2>/dev/null); then
+    say "cannot read '$1' — refusing to certify an author identity it never read"
+    return 2
+  fi
+  bad=$(foreign_authors "$1") || bad=""
+  if [ -n "$bad" ]; then
+    say "AUTHOR MISMATCH in '$1': $(printf '%s ' "$bad" | tr '\n' ' ')— want $MERGE_AUTHOR_EMAIL"
+    say "the merge landed, but not under the repo identity; fix the merge path before the next one"
+    return 6
+  fi
+  say "author identity $MERGE_AUTHOR_EMAIL on all $n commit(s) of '$1'"
+  return 0
+}
+
 BASE=origin/main
 ONLY=""
 FULL=0
 LAND=0
 KEEP=0
+CHECK_AUTHORS=""
 BISECT_MODE=linear
 REFS=()
 
@@ -53,12 +103,22 @@ while [ $# -gt 0 ]; do
     --land)        LAND=1; shift ;;
     --keep)        KEEP=1; shift ;;
     --bisect-mode) BISECT_MODE=${2:?}; shift 2 ;;
-    -h|--help)     sed -n '2,30p' "$0"; exit 0 ;;
+    --check-authors) CHECK_AUTHORS=${2:?--check-authors needs a rev range}; shift 2 ;;
+    -h|--help)     sed -n '2,41p' "$0"; exit 0 ;;
     --)            shift; REFS+=("$@"); break ;;
     -*)            die "unknown flag: $1" ;;
     *)             REFS+=("$1"); shift ;;
   esac
 done
+
+# Identity-only mode: assert a range's authors and exit — no refs, no candidate, no gate.
+# This is the seam the selftest drives, so the guard is proven to bite rather than trusted.
+if [ -n "$CHECK_AUTHORS" ]; then
+  ROOT=$(git rev-parse --show-toplevel) || die "not in a git repo"
+  cd "$ROOT" || die "cannot cd $ROOT"
+  assert_merge_authors "$CHECK_AUTHORS"
+  exit $?
+fi
 
 # `--land` takes `<pr>:<ref>` per entry, and the SAME argv must also build the candidate.
 # Split them once here: the build uses the ref, the landing uses the PR number. (Without
@@ -77,6 +137,16 @@ REFS=("${_split[@]}")
 [ ${#REFS[@]} -gt 0 ] || die "no refs given (nothing to test)"
 [ "$LAND" = 1 ] && [ -n "$ONLY" ] && \
   die "--land refuses a narrowed selection: --only exists for self-tests, never for a landing"
+[ "$LAND" = 1 ] && [ -z "$MERGE_AUTHOR_EMAIL" ] && \
+  die "--land refuses an empty MERGE_AUTHOR_EMAIL: landing under an unknown identity is the bug"
+# The repo rule, in code: a landing may only carry a GitHub no-reply identity. A personal or
+# corporate address here would put it on main AND in the public mirror — the defect this seam
+# exists to prevent. (The API rejects a spelling it does not accept; this rejects a CLASS of
+# address we must never land at all, and does it before the gate is paid for.)
+case "$MERGE_AUTHOR_EMAIL" in
+  *@users.noreply.github.com) ;;
+  *) die "--land refuses '$MERGE_AUTHOR_EMAIL': the merge author must be a *@users.noreply.github.com identity" ;;
+esac
 
 # The repo root is the one that owns this script's tree.
 ROOT=$(git rev-parse --show-toplevel) || die "not in a git repo"
@@ -311,7 +381,8 @@ if [ "$LAND" = 1 ]; then
     head=${REFS[$i]}
     [ -n "$pr" ] || die "--land needs <pr>:<ref> entries, got a bare ref: $head"
     say "landing #$pr ($head)"
-    gh pr merge "$pr" -R wzul/jomform --squash --match-head-commit "$(git rev-parse "$head")" \
+    gh pr merge "$pr" -R wzul/jomform --squash --author-email "$MERGE_AUTHOR_EMAIL" \
+      --match-head-commit "$(git rev-parse "$head")" \
       || die "gh pr merge $pr failed — candidate tree is NOT on main; re-run the train"
   done
   git fetch -q origin main
@@ -322,5 +393,8 @@ if [ "$LAND" = 1 ]; then
     exit 4
   fi
   say "LANDED tree $LANDED_TREE == tested candidate tree"
+  # The identity is the other half of "what actually landed": the tree can match while the
+  # author does not. Assert it here rather than trusting --author-email to have been honoured.
+  assert_merge_authors "$BASE_SHA..origin/main" || exit 6
 fi
 exit 0

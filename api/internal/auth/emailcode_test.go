@@ -58,7 +58,7 @@ func email2FATestStore(t *testing.T, master []byte) (*Sessions, *Email2FA) {
 	if err != nil {
 		t.Fatalf("derive email code key: %v", err)
 	}
-	s, err := NewSessions(url, WithEmailCodeKey(key))
+	s, err := NewSessions(url, valkeyTestOptions(WithEmailCodeKey(key))...)
 	if err != nil {
 		t.Fatalf("valkey sessions: %v", err)
 	}
@@ -231,7 +231,7 @@ func TestEmailCodeStoreFailsClosedWithoutAKey(t *testing.T) {
 	sessA, keyed := email2FATestStore(t, testMasterKey(0x50))
 
 	url := os.Getenv("JOMFORM_TEST_VALKEY_URL")
-	keyless, err := NewSessions(url) // the production wiring mistake
+	keyless, err := NewSessions(url, valkeyTestOptions()...) // a store WITHOUT the code key: the production wiring mistake
 	if err != nil {
 		t.Fatalf("valkey sessions: %v", err)
 	}

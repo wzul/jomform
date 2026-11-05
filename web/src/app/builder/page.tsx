@@ -2270,7 +2270,7 @@ export default function Builder() {
              #652: on mobile the canvas and the edit panel are the same slot —
              selecting a block swaps the canvas for the panel below, so a tap on
              a field goes straight to its settings. */}
-        <section className={`p-4 md:p-6 ${mobileTab === "canvas" && !panelVisible ? "block" : "hidden"} md:block jf-panel-in`}>
+        <section className={`p-4 md:p-6 ${mobileTab === "canvas" && !panelVisible ? "block" : "hidden"} md:block jf-enter jf-panel-in`}>
           <div className="mx-auto max-w-full md:max-w-lg">
             {blocks.length === 0 && (
               <div

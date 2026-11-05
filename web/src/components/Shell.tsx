@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useI18n, type Key } from "./i18n";
 import { useSession } from "./session";
 import { SessionFault } from "./SessionFault";
@@ -181,6 +181,15 @@ export function Shell({
   const [menuOpen, setMenuOpen] = useState(false);
   const { t } = useI18n();
   const router = useRouter();
+  // Card t_ea568318: the dashboard's route transition is keyed on this. Every
+  // dashboard page renders its own Shell, so a navigation unmounts one Shell and
+  // mounts the next — but keying the content container on the pathname too means
+  // the entrance fires on a ROUTE CHANGE and not on a re-render even if the
+  // shell is ever hoisted into a shared layout (where the container would
+  // otherwise survive the navigation and never animate again). A same-path
+  // navigation (a tab switch carried in the query string) keeps the key, so the
+  // page's own state is never remounted by this.
+  const pathname = usePathname();
   const drawerRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -627,7 +636,25 @@ export function Shell({
           {sessionError ? (
             <SessionFault />
           ) : (
-            <main className="flex flex-1 flex-col">{children}</main>
+            /* THE ROUTE ENTRANCE (card t_ea568318). The dashboard had no route
+               transition at all: navigation swapped one page for the next with
+               no acknowledgement, which is what the owner saw as "no motion
+               effect". `.jf-enter` is the layer's page-enter pattern (fade +
+               4px rise, 180ms, transform/opacity only, globals.css), and the
+               `key` on the pathname is what makes it fire ONCE PER ROUTE:
+               React unmounts this node when the pathname changes, and a CSS
+               animation runs when its element is created — never on a
+               re-render, because a re-render keeps the same node. A same-path
+               navigation (a tab carried in the query string) keeps the key, so
+               a page's own state is not remounted by this.
+               `prefers-reduced-motion: reduce` switches the animation off
+               outright (globals.css, the LAST block in the file), so the
+               reduced-motion reader gets the page with no movement.
+               It is the SAME `<main>` box, not a wrapper — `{children}` stays
+               its direct child, the topology `sessionFault.test.ts` guards —
+               so the animation starts at the element's final layout position
+               and cannot shift layout (no CLS). */
+            <main key={pathname} className="jf-enter flex flex-1 flex-col">{children}</main>
           )}
         </div>
       </div>

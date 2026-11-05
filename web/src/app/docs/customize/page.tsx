@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import { docsMetadata } from "../../../lib/docsMetadata";
 
 import { Endonym } from "../../../components/Endonym";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = docsMetadata({
   title: "Design → AI agent → MCP customization — JomForm Docs",
   description:
     "Design your form or landing page in a tool like Canva, then use an AI agent (e.g. Claude) connected to the JomForm MCP to apply that design and customize it with CSS and JS.",
-  alternates: { canonical: "https://jomform.com/docs/customize" },
-};
+  path: "/docs/customize",
+});
 
 // Issue #440: first-class documentation of the "design-tool → AI agent → MCP
 // → customize" flow. A merchant designs their interface in a tool like Canva,

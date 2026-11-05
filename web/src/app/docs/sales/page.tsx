@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { docsMetadata } from "../../../lib/docsMetadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = docsMetadata({
   title: "Sales, responses & analytics — JomForm Docs",
   description:
     "The Sales page: every sale and every response in one list, per-form counts, partial refunds, and the realtime notifications and order-screen beep.",
-  alternates: { canonical: "https://jomform.com/docs/sales" },
-};
+  path: "/docs/sales",
+});
 
 // The full text behind the summaries on /docs (t_d768342e): the Sales page, the
 // combined sale+response list, response-only forms, the per-form counter, partial

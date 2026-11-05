@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
+import { docsMetadata } from "../../lib/docsMetadata";
 import Link from "next/link";
 
 import type { Key } from "../../components/i18n";
 import { T } from "./docsChrome";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = docsMetadata({
   title: "JomForm Docs — Overview & features",
   description:
     "Every JomForm feature in one line, grouped by category: start here, sales & payments, forms & fields, storefront, email, growth, security and developer guides.",
-  alternates: { canonical: "https://jomform.com/docs" },
-};
+  path: "/docs",
+});
 
 // The knowledge base is grouped by category (t_d768342e). Each feature entry is
 // a one-sentence summary; the full walk-through lives on the guide page named by

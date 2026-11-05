@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { docsMetadata } from "../../../lib/docsMetadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = docsMetadata({
   title: "MCP tool reference — JomForm Docs",
-  description: "Every MCP tool JomForm exposes to AI agents: name, purpose, inputs and outputs. Kept in sync with the tool registry in the api/internal/mcpsrv package.",
-  alternates: { canonical: "https://jomform.com/docs/mcp" },
-};
+  description:
+    "Every MCP tool JomForm exposes to AI agents: name, purpose, inputs and outputs. Kept in sync with the tool registry in the api/internal/mcpsrv package.",
+  path: "/docs/mcp",
+});
 
 // Mirrors the tool registry in the api/internal/mcpsrv package (issue #395). It
 // is NOT auto-generated:

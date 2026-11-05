@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { docsMetadata } from "../../../lib/docsMetadata";
 import Link from "next/link";
 
 // AGENTS.md DOCUMENTATION PARITY: the fully-custom HTML response form (issue
@@ -14,12 +15,12 @@ import Link from "next/link";
 // bridge) and public.go's handleResponseSubmit (what is validated and stored),
 // and the sanitizer claims were measured against SanitizeHTML before they were
 // written down.
-export const metadata: Metadata = {
+export const metadata: Metadata = docsMetadata({
   title: "JomForm Docs — custom HTML forms",
   description:
     "The fully-custom HTML response form: what the sanitizer keeps, how the field-registration contract works, the field types and what the server enforces on submit.",
-  alternates: { canonical: "https://jomform.com/docs/custom-forms" },
-};
+  path: "/docs/custom-forms",
+});
 
 export default function CustomFormsDocsPage() {
   return (

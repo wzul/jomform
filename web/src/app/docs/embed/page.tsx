@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { docsMetadata } from "../../../lib/docsMetadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = docsMetadata({
   title: "Embed a form on your site — JomForm Docs",
   description:
     "Embed a JomForm form on any website with an iframe. Auto-height via postMessage, the merchant listener snippet, and the 640px fallback.",
-  alternates: { canonical: "https://jomform.com/docs/embed" },
-};
+  path: "/docs/embed",
+});
 
 // Issue #456: iframe embed docs. Follow-up from #60 (embed payment flow) and
 // #395 (knowledge base). Documents the auto-height postMessage contract: the

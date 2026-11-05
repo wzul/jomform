@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { docsMetadata } from "../../../lib/docsMetadata";
 
 import {
   API_BASE,
@@ -12,12 +13,12 @@ import {
   writeGatedReads,
 } from "../../../lib/openapi.ts";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = docsMetadata({
   title: "REST API reference — JomForm Docs",
   description:
     "The JomForm REST API: create a key, make your first call, and the full endpoint reference. Server-to-server only — the API sends no CORS headers and does not answer browser preflight requests.",
-  alternates: { canonical: "https://jomform.com/docs/api" },
-};
+  path: "/docs/api",
+});
 
 // The REST API reference (issue #395 docs structure).
 //

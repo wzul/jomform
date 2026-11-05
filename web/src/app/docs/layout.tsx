@@ -102,6 +102,13 @@ const NAV_SECTIONS = [
   { href: "/docs#workspaces", label: "Workspaces guide" },
 ];
 
+// t_e21f6147: this block is the SECTION default only. Next merges metadata
+// shallowly, so every child page that did not define `openGraph` inherited it
+// whole — og:url stayed https://jomform.com/docs for /docs/customize and every
+// sibling. Each page under this layout now builds its own block from the title,
+// description and route it passes to lib/docsMetadata.ts; this object remains
+// the /docs index/section default and the fallback. Keep the card here as
+// OG_IMAGE — ogImage.test.ts asserts this file publishes it.
 export const metadata: Metadata = {
   title: "JomForm Docs — knowledge base",
   description:

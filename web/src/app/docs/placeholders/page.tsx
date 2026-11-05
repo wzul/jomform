@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { docsMetadata } from "../../../lib/docsMetadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = docsMetadata({
   title: "Placeholders reference — JomForm Docs",
   description:
     "Every dynamic placeholder you can use in JomForm emails and notifications: {admin_email}, {{ref_code}}, {{amount}}, {{items}}, {{buyer_name}}, {{form_url}}, {{date}}, {{table_number}} and any {{field_id}}.",
-  alternates: { canonical: "https://jomform.com/docs/placeholders" },
-};
+  path: "/docs/placeholders",
+});
 
 // Single source of truth for the placeholder reference. Kept in sync with
 // api/internal/payments/receipt.go and api/internal/payments/notifications.go.

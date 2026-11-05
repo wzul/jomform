@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { docsMetadata } from "../../../lib/docsMetadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = docsMetadata({
   title: "Shipping by zone — JomForm Docs",
   description:
     "Charge a delivery fee per delivery zone: workspace-managed zones (state, district or postcode range) with rate rows, weight bands and a free-shipping threshold, resolved from the buyer's address at checkout into sales.shipping_sen.",
-  alternates: { canonical: "https://jomform.com/docs/shipping" },
-};
+  path: "/docs/shipping",
+});
 
 // Docs for the managed shipping rate source (phase 1). The page is static
 // English like every other /docs guide (see the note in customize/page.tsx), and

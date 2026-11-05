@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { docsMetadata } from "../../../lib/docsMetadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = docsMetadata({
   title: "Workspaces — JomForm Docs",
   description:
     "What a workspace owns, its public address, its currency and exchange rates, how you create one, and what moving one to the Trash (and deleting it for good) requires.",
-  alternates: { canonical: "https://jomform.com/docs/workspaces" },
-};
+  path: "/docs/workspaces",
+});
 
 // The full text behind the summaries on /docs (t_5425c958): "Workspaces
 // (your account's tenant)", "Renaming a workspace" and "Deleting a workspace".

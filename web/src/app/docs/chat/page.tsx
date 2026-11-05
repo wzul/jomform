@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { docsMetadata } from "../../../lib/docsMetadata";
 import type { ReactNode } from "react";
 
 import { Endonym } from "../../../components/Endonym";
@@ -19,12 +20,12 @@ import { Endonym } from "../../../components/Endonym";
 // rate/cost limits and why they exist, and the behaviour that matters when the
 // assistant does not know — the honest answer, not a guess.
 
-export const metadata: Metadata = {
+export const metadata: Metadata = docsMetadata({
   title: "In-app assistant — JomForm Docs",
   description:
     "What JomForm's built-in chat assistant can and cannot do: it answers questions about your own forms, sales and products, it can file a feedback report, and it can prepare a small reversible change for you to confirm — it can never apply a change by itself.",
-  alternates: { canonical: "https://jomform.com/docs/chat" },
-};
+  path: "/docs/chat",
+});
 
 // A paragraph is either plain English prose or, when it NAMES one of the
 // supported languages, JSX that renders the name through `<Endonym>` — the name

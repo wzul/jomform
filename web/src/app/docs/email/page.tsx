@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { docsMetadata } from "../../../lib/docsMetadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = docsMetadata({
   title: "Email & notifications — JomForm Docs",
   description:
     "Receipt emails and per-form notification rules: how a form overrides the workspace, the default notification every new form starts with, dynamic placeholders, and delivery tracking.",
-  alternates: { canonical: "https://jomform.com/docs/email" },
-};
+  path: "/docs/email",
+});
 
 // The full text behind the "Email & notifications" summary on /docs
 // (t_d768342e): receipts, per-form notification rules, the default rule a new

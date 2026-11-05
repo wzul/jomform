@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { docsMetadata } from "../../../lib/docsMetadata";
 
 // Issue #601: the suppression list, explained for the platform owner.
 //
@@ -12,12 +13,12 @@ import type { Metadata } from "next";
 // how to take an address off it), which is the part an operator needs; the
 // sending-identity hardening this list belongs to is summarised at the end.
 
-export const metadata: Metadata = {
+export const metadata: Metadata = docsMetadata({
   title: "Email suppression list — JomForm Docs",
   description:
     "How JomForm's email suppression list works: which addresses are never mailed, why each one was added, and how to remove a false positive.",
-  alternates: { canonical: "https://jomform.com/docs/ses-reputation" },
-};
+  path: "/docs/ses-reputation",
+});
 
 type Section = { id: string; title: string; body: string[] };
 

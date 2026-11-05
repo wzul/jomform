@@ -80,9 +80,20 @@ export default function ApiDocsPage() {
       </p>
       <p className="mt-3 text-sm leading-relaxed text-slate-600">
         A machine-readable OpenAPI 3.1 contract for the same surface is published at{" "}
+        {/*
+          [overflow-wrap:anywhere] on the VISIBLE URL: unlike the versioning
+          anchor below (which prints the words "openapi.json"), this one prints
+          the whole absolute URL, one whitespace-free run. At a 360px viewport
+          with the browser default font size raised to 24px it measured 337px
+          wide against a ~296px column, so it floored the column and panned the
+          page 19px (373 vs 360); at 320px the same run panned 59px. "anywhere"
+          (not "break-word") also drops the min-content width to one character,
+          so the link shrinks INTO the column instead of widening it. The URL
+          itself is NOT shortened. Guard: src/lib/docsProseLinkWrap.test.ts.
+        */}
         <a
           href={OPENAPI_PUBLIC_URL}
-          className="text-[var(--jf-primary)] underline underline-offset-2"
+          className="text-[var(--jf-primary)] underline underline-offset-2 [overflow-wrap:anywhere]"
         >
           {OPENAPI_PUBLIC_URL}
         </a>
@@ -424,9 +435,18 @@ export default function ApiDocsPage() {
         </p>
         <p className="mt-3 text-sm leading-6 text-slate-600">
           Changes to this contract show up in two places you can watch: the published{" "}
+          {/*
+            This anchor prints the WORDS "openapi.json", not the URL, so it does
+            not need the break guard for layout today — but it points at the same
+            contract as the intro anchor (which does print the URL) and the two
+            have already differed once, which is how the intro one panned at
+            360px. Both contract anchors carry the guard so the page cannot pan
+            again merely because a later edit swaps this label back to the URL.
+            Guard: src/lib/docsProseLinkWrap.test.ts.
+          */}
           <a
             href={OPENAPI_PUBLIC_URL}
-            className="text-[var(--jf-primary)] underline underline-offset-2"
+            className="text-[var(--jf-primary)] underline underline-offset-2 [overflow-wrap:anywhere]"
           >
             openapi.json
           </a>{" "}

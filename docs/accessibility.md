@@ -131,6 +131,27 @@ reading as "the sidebar rendered no nav glyph spans". Its `ROUTES` table is the
 authority for what is scanned, and every element it measured is printed as a
 `[single-char]` line in the gate's own output.
 
+**It measures a SETTLED paint, not a frame of the entrance (card `t_a4adf2f1`).** The
+dashboard's route container carries `.jf-enter` — an `opacity` fade over
+`--jf-dur-base` (180ms) with `both` fill — and the scan folds the ancestor `opacity`
+chain into the ink. It has to: a *static* `opacity-70` was the defect above. But
+sampling while that fade is still finishing measures a **frame**, and the verdict then
+depends on host load rather than on the tree. Measured: the `/sales` help glyph — 10px
+and `font-semibold`, so not WCAG large text — reddened at `op=0.989814` and 4.42:1 on a
+tree that PASSED on an independent re-run of the same bytes; its settled paint is
+4.5438:1 on `--jf-bg`. So the scan now settles the page's animations **inside its own
+`page.evaluate`**, before it measures anything: it waits (bounded by
+`ANIMATION_SETTLE_TIMEOUT_MS`, 3s) for every animation with a finite end, forces
+whatever is left to its end state at the ceiling, and never waits on or forces an
+infinite one (a `animate-pulse` skeleton has no settled state). Doing it in the same
+evaluate as the measurement is what makes it deterministic — a separate round trip
+leaves a window in which a late-committing route body starts a fresh entrance
+(measured on `/activity`, whose `jf-rise-in` is created ~250ms *after* the sidebar nav
+is on the page). An element that is *still* animating after that settle is marked
+`MID-ANIMATION` in the census line, and the floor verdict names it — it is not itself
+a failure, because compositing ink toward its own surface can only move a ratio
+*toward* 1, so a mid-animation sample can understate contrast but never overstate it.
+
 **What this does NOT cover (stated, not hidden).** Only the routes in that table are
 scanned: a single-character element on any other surface — a dynamic
 `/products/[id]`-style segment, a page that only renders with real data, the

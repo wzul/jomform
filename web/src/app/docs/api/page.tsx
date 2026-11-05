@@ -347,11 +347,20 @@ export default function ApiDocsPage() {
           All {total} operations, generated from the OpenAPI contract. The <em>Access</em> column is
           the gate the API&apos;s code enforces:
         </p>
+        {/* The rows below MUST be able to shrink and break. A flex item's
+            min-width is `auto` (its min-content size), so the "write" row — the
+            label plus the "Not every write route:" caveat rendered from the
+            contract — floored itself wider than the viewport at a raised text
+            size and panned the page 11px at 320px (measured: <dd> right 331 in a
+            320px viewport at root 24px, right 326 for the <strong> inside it).
+            min-w-0 lets the <dd> shrink; overflow-wrap:anywhere lets a run with
+            no whitespace in it break, and also lowers its min-content width.
+            Guarded by src/lib/docsApiAccessLegendWrap.test.ts. */}
         <dl className="mt-3 space-y-1 text-xs leading-5 text-slate-600">
           {accessLevels().map((level) => (
             <div key={level} className="flex gap-2">
               <dt className="shrink-0 font-mono font-semibold text-slate-900">{level}</dt>
-              <dd>
+              <dd className="min-w-0 [overflow-wrap:anywhere]">
                 {ACCESS_LABELS[level] ?? ""}
                 {/* THE LEGEND IS A DEFINITION OF THE LEVEL, applied to every route
                     carrying it — so it is only honest while EVERY write-labelled

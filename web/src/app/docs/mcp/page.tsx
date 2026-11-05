@@ -321,8 +321,8 @@ const TOOL_GROUPS: { group: string; note?: string; tools: { name: string; desc: 
   {
     group: "Analytics",
     tools: [
-      { name: "get_form_analytics", desc: "Analitik per-borang: bilangan entri (submissions), paid/confirmed/failed/pending, dan hasil (RM) \u2014 NET selepas refund. submissions = entri yang direkod untuk borang itu, dibaca dari jadual yang borang tulis: mode=response \u2192 jadual submissions; borang bayaran \u2192 sales (semua status). mode disertakan supaya label betul. Merentas semua workspace anda. Read-only." },
-      { name: "get_product_analytics", desc: "Analitik per-produk: unit terjual (paid), hasil (RM). Merentas semua workspace anda. Read-only." },
+      { name: "get_form_analytics", desc: "Analitik per-borang: bilangan entri (submissions), paid/confirmed/failed/pending, dan hasil NET selepas refund. submissions = entri yang direkod untuk borang itu, dibaca dari jadual yang borang tulis: mode=response \u2192 jadual submissions; borang bayaran \u2192 sales (semua status). mode disertakan supaya label betul. Duit dalam unit minor: revenue_sen dan refunded_sen ialah jumlah merentas mata wang (jangan label dengan satu simbol), dipecah mengikut mata wang setiap jualan dalam revenue_by_currency dan refunded_by_currency (kunci kod ISO, nilai unit minor). Merentas semua workspace anda. Read-only." },
+      { name: "get_product_analytics", desc: "Analitik per-produk: unit terjual (paid), hasil. Duit dalam unit minor: revenue_sen (nilai kasar semua jualan) dan paid_revenue_sen (dibayar, NET selepas refund) ialah jumlah merentas mata wang (jangan label dengan satu simbol), dipecah mengikut mata wang setiap jualan dalam revenue_by_currency dan paid_revenue_by_currency (kunci kod ISO, nilai unit minor). Merentas semua workspace anda. Read-only." },
     ],
   },
   {

@@ -793,11 +793,11 @@ func (s *Server) registerTools() {
 	// ── Parity: analytics (issue #396) ────────────────────────────────────
 	addTool(s, &mcp.Tool{
 		Name:        "get_form_analytics",
-		Description: "Analitik per-borang: bilangan entri (submissions), paid/confirmed/failed/pending, dan hasil (RM) — NET selepas refund. submissions = entri yang direkod untuk borang itu, dibaca dari jadual yang borang tulis: mode=response → jadual submissions; borang bayaran → sales (semua status). mode disertakan supaya label betul. Merentas semua workspace anda. Read-only.",
+		Description: "Analitik per-borang: bilangan entri (submissions), paid/confirmed/failed/pending, dan hasil NET selepas refund. submissions = entri yang direkod untuk borang itu, dibaca dari jadual yang borang tulis: mode=response → jadual submissions; borang bayaran → sales (semua status). mode disertakan supaya label betul. Duit dalam unit minor: revenue_sen dan refunded_sen ialah jumlah merentas mata wang (jangan label dengan satu simbol), dipecah mengikut mata wang setiap jualan dalam revenue_by_currency dan refunded_by_currency (kunci kod ISO, nilai unit minor). Merentas semua workspace anda. Read-only.",
 	}, s.formAnalytics)
 	addTool(s, &mcp.Tool{
 		Name:        "get_product_analytics",
-		Description: "Analitik per-produk: unit terjual (paid), hasil (RM). Merentas semua workspace anda. Read-only.",
+		Description: "Analitik per-produk: unit terjual (paid), hasil. Duit dalam unit minor: revenue_sen (nilai kasar semua jualan) dan paid_revenue_sen (dibayar, NET selepas refund) ialah jumlah merentas mata wang (jangan label dengan satu simbol), dipecah mengikut mata wang setiap jualan dalam revenue_by_currency dan paid_revenue_by_currency (kunci kod ISO, nilai unit minor). Merentas semua workspace anda. Read-only.",
 	}, s.productAnalytics)
 
 	// ── Parity: custom domains (issue #396) ──────────────────────────────

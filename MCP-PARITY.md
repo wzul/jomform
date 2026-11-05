@@ -93,6 +93,12 @@ Parity checklist (dashboard → MCP):
   `run_due_charges`, `update_subscription_card`, `retry_subscription`
   (revive a past_due subscription so the engine retries it — round 13c)
 - Analytics → `get_form_analytics`, `get_product_analytics`
+  Money is reported in integer minor units, in the currency each sale was
+  recorded in — never a float under an `_rm` name — and each tool splits the
+  figures per ISO currency (revenue_sen with revenue_by_currency, and the
+  matching refunded / paid pairs), because the rollup spans every workspace and
+  one form's history can hold more than one currency. Same contract as the
+  dashboard bundle and the CSV export (#185).
 - CHIP per-form override → `set_form_chip_override`, `clear_form_chip_override`
 - e-Invoice settings → `set_einvoice_settings`, `get_einvoice_settings`
 - Webhooks → `create_webhook`, `list_webhooks`, `update_webhook`,

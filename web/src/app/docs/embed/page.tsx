@@ -107,7 +107,12 @@ export default function EmbedDocsPage() {
       </p>
 
       <h2 className="mt-8 text-xl font-semibold text-slate-900">The message contract</h2>
-      <div className="mt-4 overflow-hidden rounded-lg border border-slate-200">
+      <div
+        className="mt-4 overflow-x-auto rounded-lg border border-slate-200"
+        role="region"
+        aria-label="The message contract"
+        tabIndex={0}
+      >
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-700">
             <tr>

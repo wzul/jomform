@@ -345,7 +345,21 @@ export default function CustomizeDocsPage() {
       </div>
 
       <h2 className="mt-8 text-xl font-semibold text-slate-900">MCP tools used</h2>
-      <div className="mt-4 overflow-hidden rounded-lg border border-slate-200">
+      {/* t_7c3a76c0: this box used to be `overflow-hidden`, which CLIPPED the
+          table instead of letting it scroll — measured 405.1px of table inside a
+          270px box at 320px with a plain 16px root font, so the Purpose column
+          was simply unreachable (and 607.6px inside 246px at 24px). The wrapper
+          is the horizontal scroller now; `tabIndex={0}` + `role="region"` +
+          the label is what axe's scrollable-region-focusable rule requires of a
+          scroll container, and it is what makes the clipped columns reachable
+          from a keyboard. The rounded corners still clip (a scroll container
+          clips its descendants), so the box looks the same. */}
+      <div
+        className="mt-4 overflow-x-auto rounded-lg border border-slate-200"
+        role="region"
+        aria-label="MCP tools used"
+        tabIndex={0}
+      >
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-700">
             <tr>
@@ -429,7 +443,12 @@ export default function CustomizeDocsPage() {
       <p className="mt-1 text-sm leading-relaxed text-slate-600">
         The same surface is available over the REST API, authenticated as the workspace:
       </p>
-      <div className="mt-3 overflow-hidden rounded-lg border border-slate-200">
+      <div
+        className="mt-3 overflow-x-auto rounded-lg border border-slate-200"
+        role="region"
+        aria-label="Affiliate REST endpoints"
+        tabIndex={0}
+      >
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-700">
             <tr>

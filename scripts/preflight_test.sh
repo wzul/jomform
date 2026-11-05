@@ -1908,6 +1908,36 @@ else
   ok "BITE-HARNESSES.md alone narrows to $bite_n gates INCLUDING test, not the full $NGATES — a repo-root file named by a gate source is derived as that gate's input"
 fi
 
+# 15e-iii. THE SAME TRAP FOR A NON-PROSE FILE OUTSIDE THE GATE'S OWN AREA (card
+#      t_7184eede). `deploy/build-and-ship.sh` is the only place a release sets
+#      the provenance stamps it passes to `docker build`, and
+#      api/internal/version/dockerfile_wiring_test.go reads it to fail when a
+#      stamp api/Dockerfile needs is not passed as --build-arg. A change to that
+#      script can therefore red the api suite, so the classifier must select
+#      `test` for it.
+#
+#      IT DID NOT, AND THAT IS THE BUG THIS CHECK PINS. The script was claimed by
+#      the deploy/scripts gates only (their area is `deploy/*`), so a PR that
+#      rewrote its --build-arg wiring ran every deploy gate and skipped the ONE
+#      test that reads it. The derived read was absent because the Go test named
+#      the script in its prose and its failure messages but never READ it — a
+#      dependency nothing could derive. Both halves are needed for that reason:
+#      the test must read the file, and the classifier must then select `test`
+#      for a diff to it. Fixing only the first leaves the second to luck.
+#
+#      NARROWED-ness is asserted too, for the reason 15e-i gives: `test` is IN the
+#      full set, so a widened run satisfies a bare `grep -qx test` while the claim
+#      this check exists to prove is gone.
+ship_sel="$(sel_classify 'deploy/build-and-ship.sh')"
+ship_n="$(grep -cv '^#reason:' <<<"$ship_sel")"
+if ! grep -qx 'test' <<<"$ship_sel"; then
+  bad "deploy/build-and-ship.sh must select \`test\`: api/internal/version/dockerfile_wiring_test.go reads that script (it fails when a stamp api/Dockerfile requires is not passed as --build-arg), so a diff to it can red the api suite — got: [$(printf '%s' "$ship_sel" | tr '\n' ' ')]"
+elif [ "$ship_n" = "$NGATES" ] || grep -q 'no gate claims' <<<"$ship_sel"; then
+  bad "deploy/build-and-ship.sh must NARROW to the gates that read it, not drag in the full $NGATES set (a widened run would name \`test\` for the wrong reason): [$(printf '%s' "$ship_sel" | tr '\n' ' ')]"
+else
+  ok "deploy/build-and-ship.sh selects test (the api suite reads it through dockerfile_wiring_test.go) and still narrows to $ship_n gates, not the full $NGATES"
+fi
+
 # 15e-ii. THE METACHARACTER HALF of the same trap, and this is the half that escaped.
 #      `pw_root_literals` searches for the root names to find their readers, and the
 #      name set comes from the TREE. Building a PATTERN out of a NAME is only correct

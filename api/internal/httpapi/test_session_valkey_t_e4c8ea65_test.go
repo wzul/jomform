@@ -43,16 +43,25 @@
 //     auth store's DeleteNamespaceKeys refuses an unscoped store, so a bug here
 //     cannot degrade into the whole-keyspace sweep / FlushDB this suite removed
 //     several cards ago.
+//
+// Nothing in this file writes a production-layout key, not even to prove the
+// sweep spares one (card t_5588aaaa): the reach of the sweep is asserted from
+// the SCAN patterns and DEL arguments it issues, because a production-layout key
+// written by a test is residue the moment a run is killed before its cleanup —
+// and a killed run is a normal event on this board (gate timeout, SIGTERM,
+// dispatcher reclaim).
 package httpapi
 
 import (
 	"context"
 	"fmt"
 	"os"
+	"path"
 	"strings"
 	"testing"
 	"time"
 
+	goredis "github.com/redis/go-redis/v9"
 	"github.com/wzul/jomform/api/internal/auth"
 	"github.com/wzul/jomform/api/internal/testdb"
 )
@@ -200,8 +209,20 @@ func sessionsInNamespace(ctx context.Context, t *testing.T, s *auth.Sessions, pa
 //  1. a session minted through the package fixture (authTestValkey, the real
 //     wiring every login test uses) is under THIS process's namespace; and
 //  2. DeleteNamespaceKeys — the same call TestMain makes — removes only keys in
-//     the namespace it was given: a peer namespace's key and a production-layout
-//     key both survive.
+//     the namespace it was given: a peer namespace's key survives, and no
+//     pattern the sweep issues can reach a production-layout key.
+//
+// The second arm used to plant a production-layout key
+// (`jf:session:<64ab>-<pid>`) with a one-hour TTL and assert the sweep spared
+// it. That plant was the residue this file exists to stop writing: the only
+// thing that removed it was t.Cleanup, so a run killed between the plant and
+// the cleanup (gate timeout, SIGTERM, dispatcher reclaim) left a
+// production-layout session key behind for an hour — measured on the pre-fix
+// tree, SIGKILL left `jf:session:abab…ab-<pid>` at TTL 3,597 s (card
+// t_5588aaaa). The reach is now asserted from the commands the sweep actually
+// issues — its SCAN pattern and its DEL arguments — instead of from a key
+// written to watch it survive, so the production layout is never written to
+// find out.
 func TestTestSessionsLiveInTheProcessNamespaceAndTheSweepIsScoped(t *testing.T) {
 	ctx := context.Background()
 	sess := authTestValkey(t)
@@ -223,7 +244,8 @@ func TestTestSessionsLiveInTheProcessNamespaceAndTheSweepIsScoped(t *testing.T) 
 
 	// ── 2. the sweep is scoped ───────────────────────────────────────────────
 	probeNS := fmt.Sprintf("jftest:p%d:nsprobe-httpapi", os.Getpid())
-	probe, err := auth.NewSessions(os.Getenv(testdb.ValkeyEnv), auth.WithKeyNamespace(probeNS))
+	probe, err := auth.NewSessions(os.Getenv(testdb.ValkeyEnv),
+		auth.WithKeyNamespace(probeNS), auth.WithDefaultTTL(time.Minute))
 	if err != nil {
 		t.Fatalf("probe store: %v", err)
 	}
@@ -233,45 +255,166 @@ func TestTestSessionsLiveInTheProcessNamespaceAndTheSweepIsScoped(t *testing.T) 
 	// this card is about, one layer down.
 	t.Cleanup(func() { _ = probe.Close() })
 
-	// Both names carry this process's pid: JOMFORM_TEST_VALKEY_URL is ONE
-	// database for the whole host and the gate runs two lanes at a time, so a
-	// fixed name lets one run's t.Cleanup delete the other's planted probe and
-	// red the gate on an innocent ref (measured 9 of 16 concurrent runs; card
-	// t_4331ef33). The prod key stays OUTSIDE every `jftest:` namespace — a
-	// suffix, not a prefix — so a sweep widened to a bare `jf:session*` scan
-	// still deletes it and this arm still bites.
-	pid := os.Getpid()
-	peerKey := fmt.Sprintf("jf:session:jftest:p%d:peer-session-probe", pid)
-	prodKey := "jf:session:" + strings.Repeat("ab", 32) + fmt.Sprintf("-%d", pid) // the production layout: bare hash, now pid-tagged
-	for _, k := range []string{peerKey, prodKey} {
-		if err := probe.Client().Set(ctx, k, "probe", time.Hour).Err(); err != nil {
-			t.Fatalf("plant %s: %v", k, err)
-		}
-		t.Cleanup(func() { _ = probe.Client().Del(context.Background(), k) })
+	// A real PEER namespace: a session minted by the same store code under a
+	// namespace the probe must never reach. Every name below carries this
+	// process's pid: JOMFORM_TEST_VALKEY_URL is ONE database for the whole host
+	// and the gate runs two lanes at a time, so a fixed name lets one run's
+	// t.Cleanup delete the other's keys and red the gate on an innocent ref
+	// (measured 9 of 16 concurrent runs; card t_4331ef33).
+	peerNS := fmt.Sprintf("jftest:p%d:nsprobe-httpapi-peer", os.Getpid())
+	peer, err := auth.NewSessions(os.Getenv(testdb.ValkeyEnv),
+		auth.WithKeyNamespace(peerNS), auth.WithDefaultTTL(time.Minute))
+	if err != nil {
+		t.Fatalf("peer store: %v", err)
 	}
+	t.Cleanup(func() { _ = peer.Close() })
 
+	// The failure-path belt. Cleanups run LIFO, so this runs BEFORE the two Close
+	// calls registered above. Nothing depends on it — the normal path sweeps both
+	// namespaces synchronously below — and both namespaces are pid-unique, so
+	// even a killed run leaves only `jf:session:jftest:p<pid>:…` keys with a
+	// one-minute TTL, which the next run cannot confuse with its own and which
+	// expire on their own.
+	t.Cleanup(func() {
+		_, _ = probe.DeleteNamespaceKeys(context.Background())
+		_, _ = peer.DeleteNamespaceKeys(context.Background())
+	})
+
+	peerUser := fmt.Sprintf("namespace-probe-scope-peer-%d", os.Getpid())
+	if _, err := peer.Create(ctx, peerUser); err != nil {
+		t.Fatalf("create peer session: %v", err)
+	}
 	if _, err := probe.Create(ctx, "namespace-probe-scope"); err != nil {
 		t.Fatalf("create probe session: %v", err)
 	}
-	nsPattern := "jf:session:" + probeNS + ":*"
+	nsPrefix := "jf:session:" + probeNS + ":"
+	nsPattern := nsPrefix + "*"
+	peerPattern := "jf:session:" + peerNS + ":*"
 	if n := sessionsInNamespace(ctx, t, probe, nsPattern, "namespace-probe-scope"); n != 1 {
 		t.Fatalf("probe session missing before the sweep: %d key(s) under %q carry its value, want 1", n, nsPattern)
 	}
+	if n := sessionsInNamespace(ctx, t, probe, peerPattern, peerUser); n != 1 {
+		t.Fatalf("setup: the PEER namespace %q holds %d key(s), want exactly the one it minted — "+
+			"the survival assertion below would be vacuous", peerPattern, n)
+	}
+
+	// Record what the sweep issues. Added AFTER the setup reads above (and to the
+	// probe's client only), so the recorded commands are the sweep's alone.
+	rec := &sessionSweepCommands{}
+	probe.Client().AddHook(rec)
 
 	deleted, err := probe.DeleteNamespaceKeys(ctx)
 	if err != nil {
 		t.Fatalf("sweep probe namespace: %v", err)
 	}
-	if deleted < 1 {
-		t.Errorf("the sweep deleted %d key(s) from its own namespace, want at least the session it minted", deleted)
+	if deleted != 1 {
+		t.Errorf("the sweep deleted %d key(s) from its own namespace, want exactly the one session it minted", deleted)
 	}
+
+	// (a) The sweep may only SCAN its own namespace. SCAN is cursor-iterated, so
+	// the same pattern can be issued more than once; what must hold is that every
+	// issued pattern IS the probe's own and that it was issued at all (otherwise
+	// the reach assertions below are vacuous).
+	wantPattern := nsPattern
+	seen := map[string]bool{}
+	for _, pattern := range rec.patterns {
+		seen[pattern] = true
+		if pattern != wantPattern {
+			t.Errorf("the sweep scanned %q, want only its own namespaced pattern %q", pattern, wantPattern)
+		}
+	}
+	if !seen[wantPattern] {
+		t.Fatalf("the sweep issued no SCAN for %q (saw %v) — the assertions below would be vacuous", wantPattern, seen)
+	}
+
+	// (b) ...and may only DEL keys inside it.
+	if len(rec.deleted) == 0 {
+		t.Fatal("the sweep DELeted nothing — the assertion below would be vacuous")
+	}
+	for _, key := range rec.deleted {
+		if !strings.HasPrefix(key, nsPrefix) {
+			t.Errorf("the sweep DELeted %q, which is outside its namespace %q — a test must never delete a key it did not write", key, probeNS)
+		}
+	}
+
+	// (c) no FLUSHDB/KEYS: the whole-keyspace commands this suite removed.
+	for _, name := range rec.other {
+		switch name {
+		case "flushdb", "flushall", "keys":
+			t.Errorf("the sweep issued %q — it must only SCAN/DEL its own namespace", name)
+		}
+	}
+
+	// (d) The property the deleted arm used to demonstrate at the server: no
+	// pattern the sweep issued can match a production-layout session name, so a
+	// live API's login is out of reach without ever writing one. Both layouts are
+	// covered: the hashed key (`jf:session:<sha256>`) and the pre-hash legacy key,
+	// which is the raw 64-hex token under the same root.
+	productionKeys := []string{
+		"jf:session:" + strings.Repeat("a", 64),
+		"jf:session:" + strings.Repeat("012-000 0000abcdef", 4),
+	}
+	for _, pk := range productionKeys {
+		for pattern := range seen {
+			if ok, err := path.Match(pattern, pk); err == nil && ok {
+				t.Errorf("sweep pattern %q matches the production-layout key %q — the sweep could delete a live API's login", pattern, pk)
+			}
+		}
+	}
+
 	if n := sessionsInNamespace(ctx, t, probe, nsPattern, "namespace-probe-scope"); n != 0 {
 		t.Errorf("the probe's own session key survived its namespace sweep (%d key(s) still under %q)", n, nsPattern)
 	}
-	if n, _ := probe.Client().Exists(ctx, peerKey).Result(); n != 1 {
-		t.Errorf("a PEER namespace's session key was swept (exists=%d) — one process must never delete another's key", n)
+
+	// The peer arm, asserted at the server: a real peer namespace's session is
+	// still there after the probe's sweep.
+	if n := sessionsInNamespace(ctx, t, probe, peerPattern, peerUser); n != 1 {
+		t.Errorf("a PEER namespace's session key was swept (%d left, want 1) — one process must never "+
+			"delete a key it did not write", n)
 	}
-	if n, _ := probe.Client().Exists(ctx, prodKey).Result(); n != 1 {
-		t.Errorf("a production-layout session key was swept (exists=%d) — that is a live API's login, the FlushDB this suite removed", n)
+
+	// The normal path cleans the peer up here rather than in the exit hook, so a
+	// test that reaches this line leaves nothing even if the process is killed
+	// between it and TestMain.
+	if _, err := peer.DeleteNamespaceKeys(ctx); err != nil {
+		t.Errorf("sweep the peer namespace: %v", err)
+	}
+	if n := sessionsInNamespace(ctx, t, probe, peerPattern, peerUser); n != 0 {
+		t.Errorf("the peer's session key survived its own namespace sweep (%d still under %q)", n, peerPattern)
+	}
+}
+
+// sessionSweepCommands records the keyspace commands a sweep issues, so a test
+// can assert its REACH without writing a production-layout key to find out.
+type sessionSweepCommands struct {
+	patterns []string
+	deleted  []string
+	other    []string
+}
+
+func (h *sessionSweepCommands) DialHook(next goredis.DialHook) goredis.DialHook { return next }
+
+func (h *sessionSweepCommands) ProcessPipelineHook(next goredis.ProcessPipelineHook) goredis.ProcessPipelineHook {
+	return next
+}
+
+func (h *sessionSweepCommands) ProcessHook(next goredis.ProcessHook) goredis.ProcessHook {
+	return func(ctx context.Context, cmd goredis.Cmder) error {
+		args := cmd.Args()
+		switch strings.ToLower(cmd.Name()) {
+		case "scan":
+			for i := 1; i+1 < len(args); i++ {
+				if strings.EqualFold(fmt.Sprint(args[i]), "match") {
+					h.patterns = append(h.patterns, fmt.Sprint(args[i+1]))
+				}
+			}
+		case "del":
+			for _, a := range args[1:] {
+				h.deleted = append(h.deleted, fmt.Sprint(a))
+			}
+		default:
+			h.other = append(h.other, strings.ToLower(cmd.Name()))
+		}
+		return next(ctx, cmd)
 	}
 }

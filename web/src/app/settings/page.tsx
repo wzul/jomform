@@ -395,7 +395,7 @@ export default function Settings() {
   // Issue #29: routed through the shared session cache — the first page of
   // the session fetches the bundle once; later pages (dashboard, forms,
   // products, profile) reuse it. Saves call reloadSession() to re-fetch.
-  const { bundle, anon, reload: reloadSession, role, user, workspace } = useSession();
+  const { bundle, bundleScope, anon, reload: reloadSession, role, user, workspace } = useSession();
   // Phone tab strip: the settings tab strip is one scrolling row, not a wrapped
   // block (see the tab bar below). This ref points at it.
   const tabStripRef = useRef<HTMLDivElement | null>(null);
@@ -404,6 +404,17 @@ export default function Settings() {
     // the next load() re-fetches fresh data (and other pages inherit it).
     reloadSession();
   }, [reloadSession]);
+  // THE BUNDLE ON SCREEN MUST BE THE ACTIVE WORKSPACE'S (card t_de220c75).
+  // `bundle` is workspace-scoped (chip status, keys, domains, webhooks, einvoice)
+  // and a switch publishes the new scope one commit BEFORE the new payload can
+  // arrive, so for that window this page holds the PREVIOUS workspace's payload.
+  // Applying it is what painted `wan`'s two verified domains under the `abc`
+  // chip — one switch behind, in both directions, measured on prod v1.22.91,
+  // each row carrying a live Remove button for a domain that workspace does not
+  // own. So the apply is gated on the payload's OWN scope (`bundleScope`, the
+  // slug the session fetched it for), and while the page holds another
+  // workspace's payload the LISTS it fills are emptied rather than left
+  // describing a workspace nobody is looking at.
   const load = useCallback(() => {
     const apply = (b: NonNullable<ReturnType<typeof useSession>["bundle"]>) => {
       if (!b) return;
@@ -431,23 +442,47 @@ export default function Settings() {
       }
       setKeys(Array.isArray(k) ? k : []);
     };
-    if (bundle) { apply(bundle); return Promise.resolve(); }
+    if (bundle && bundleScope === workspace) { apply(bundle); return Promise.resolve(); }
+    if (bundle) {
+      // Another workspace's payload: the rows it carried are not this
+      // workspace's rows, and every one of these lists renders a destructive
+      // control against the row (`Remove` a domain, delete a webhook, revoke a
+      // key). Empty is the only honest thing to paint until the active scope's
+      // payload lands.
+      setDomains([]);
+      setWebhooks([]);
+      setKeys([]);
+      return Promise.resolve();
+    }
     // Issue #48: when the bundle resolved as null (anonymous) there is
     // nothing to load here — the anon redirect below bounces to /landing.
     if (bundle === null) return Promise.resolve();
-    return fetch(`/api/rest/dashboard-bundle${workspaceQuery()}`)
+    // The no-bundle fallback fetches for the scope in force NOW, and drops the
+    // answer if the scope moved while it was in flight — the same stale-apply
+    // this card is about, one layer down.
+    const q = workspaceQuery();
+    return fetch(`/api/rest/dashboard-bundle${q}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then(apply);
-  }, [bundle]);
+      .then((b) => {
+        if (!b) return;
+        if (workspaceQuery() !== q) return;
+        apply(b);
+      });
+  }, [bundle, bundleScope, workspace]);
 
   // Issue #242: re-fetch the custom-domain list directly from the REST
   // endpoint. load() reads bundle.domains from the closure's stale bundle
   // value, so a freshly added domain wouldn't appear until reloadSession()
   // re-renders. Fetching the list here makes new domains show immediately.
   const refreshDomains = useCallback(() => {
-    return fetch(`/api/rest/domains${workspaceQuery()}`)
+    // The URL is built once and compared after the read, so an answer for a
+    // scope the merchant has since left cannot land in `domains` (card
+    // t_de220c75 — this is the one path that also CLEARS the list to `[]`).
+    const q = workspaceQuery();
+    return fetch(`/api/rest/domains${q}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((list) => {
+        if (workspaceQuery() !== q) return;
         if (Array.isArray(list)) setDomains(list);
       });
   }, []);

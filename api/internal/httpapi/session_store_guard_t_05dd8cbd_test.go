@@ -54,8 +54,9 @@ import (
 // reason each. Every entry must match a call that exists, or the guard fails as
 // stale.
 var sessionStoreAllowlist = map[string]string{
-	"internal/httpapi/auth_hardening_isolation_test.go:TestReclaimLeavesPeersLoginCountersAlone": "opens an unscoped store only to reach .Client() for seeding and deleting its own peer counter/sentinel — it mints no session",
-	"internal/auth/session_namespace_t_e4c8ea65_test.go:TestKeyNamespaceIsValidated":             "builds the production-layout store to read keyPrefix() only — it mints nothing, and that unchanged layout is what the test pins",
+	"internal/httpapi/auth_hardening_isolation_test.go:TestReclaimLeavesPeersLoginCountersAlone":                             "opens an unscoped store only to reach .Client() for seeding and deleting its own peer counter/sentinel — it mints no session",
+	"internal/auth/session_namespace_t_e4c8ea65_test.go:TestKeyNamespaceIsValidated":                                         "builds the production-layout store to read keyPrefix() only — it mints nothing, and that unchanged layout is what the test pins",
+	"internal/auth/session_derived_namespace_t_6004c826_test.go:TestDerivedStoresInheritTheNamespaceAndOneSweepReclaimsThem": "deliberate production-layout probe: it must emit today's unscoped `jf:session:<hash>` / `jf:magic:<hash>` names to prove an empty namespace is byte-identical, so it cannot be namespaced; its session TTL is bounded to 2m and every minted key is deleted by exact name in cleanup",
 }
 
 // sessionStoreCall is one session-store constructor call in a test file.

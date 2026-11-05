@@ -210,9 +210,41 @@ func TestDeleteNamespaceKeysSweepsOnlyItsOwnNamespace(t *testing.T) {
 	if len(rec.patterns) == 0 {
 		t.Fatal("the sweep issued no SCAN — the reach assertions below would be vacuous")
 	}
+	// Sessions hands out SEVEN key families and DeleteNamespaceKeys sweeps all
+	// seven (card t_6004c826): the session keys plus every derived store —
+	// pending TOTP, step-up, password reset, magic link, the emailed 2FA code and
+	// its pending flag. The roots are named HERE rather than read off the sweep,
+	// and the comparison is a SET in both directions:
+	//   - a pattern outside these seven means the sweep left its namespace; and
+	//   - a missing one means a family this store still writes is no longer
+	//     reclaimed, i.e. it leaks onto the shared test Valkey again — the exact
+	//     residue t_6004c826 exists to stop, so it must red, not narrow.
+	// SCAN is cursor-iterated, so the same pattern may be issued more than once;
+	// what must hold is the set of DISTINCT patterns.
+	ns := mine.KeyNamespace()
+	wantPatterns := []string{
+		namespacePrefix(sessionKeyPrefix, ns) + "*",
+		namespacePrefix(PendingTOTPKeyPrefix, ns) + "*",
+		namespacePrefix(StepUpKeyPrefix, ns) + "*",
+		namespacePrefix(PasswordResetKeyPrefix, ns) + "*",
+		namespacePrefix(MagicLinkKeyPrefix, ns) + "*",
+		namespacePrefix(Email2FACodeKeyPrefix, ns) + "*",
+		namespacePrefix(Email2FAPendingPrefix, ns) + "*",
+	}
+	want := make(map[string]bool, len(wantPatterns))
+	for _, p := range wantPatterns {
+		want[p] = true
+	}
+	seen := map[string]bool{}
 	for _, pattern := range rec.patterns {
-		if want := mine.keyPrefix() + "*"; pattern != want {
-			t.Errorf("sweep scanned %q, want exactly %q", pattern, want)
+		seen[pattern] = true
+		if !want[pattern] {
+			t.Errorf("sweep scanned %q, which is not one of this namespace's seven family patterns %v — the sweep must never leave its namespace", pattern, wantPatterns)
+		}
+	}
+	for _, p := range wantPatterns {
+		if !seen[p] {
+			t.Errorf("the sweep never scanned %q — one of the seven key families this store writes is no longer reclaimed (want all of %v, saw %v)", p, wantPatterns, seen)
 		}
 	}
 	if want := mine.sessionKey(sessions["mine"].token); len(rec.deleted) != 1 || rec.deleted[0] != want {

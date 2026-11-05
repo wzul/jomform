@@ -161,61 +161,90 @@ func NewSessions(valkeyURL string, opts ...SessionOption) (*Sessions, error) {
 // on a shared DB; production's layout is the bare `jf:session:<hash>`.
 const sessionKeyPrefix = "jf:session:"
 
-// keyPrefix is this store's session key root, e.g. "jf:session:" in production
-// or "jf:session:jftest:p48213:" for a namespaced test store.
-func (s *Sessions) keyPrefix() string {
-	if s.namespace == "" {
-		return sessionKeyPrefix
+// namespacePrefix inserts a store's namespace after a key family's ROOT:
+// `jf:magic:<ns>:` for a namespaced store, the bare root in production
+// (ns == ""). Every store that hangs off Sessions builds its keys through it,
+// which is what keeps the production layout byte-identical while a namespaced
+// test store owns every family it writes (card t_6004c826).
+func namespacePrefix(root, ns string) string {
+	if ns == "" {
+		return root
 	}
-	return sessionKeyPrefix + s.namespace + ":"
+	return root + ns + ":"
 }
 
-// KeyNamespace reports the namespace this store writes its session keys under,
+// keyPrefix is this store's session key root, e.g. "jf:session:" in production
+// or "jf:session:jftest:p48213:" for a namespaced test store.
+func (s *Sessions) keyPrefix() string { return namespacePrefix(sessionKeyPrefix, s.namespace) }
+
+// KeyNamespace reports the namespace this store writes every key family under,
 // or "" for the production layout. A test harness uses it to say which slice of
 // a shared DB it owns (and to quote it in a failure message) without repeating
 // the key layout.
 func (s *Sessions) KeyNamespace() string { return s.namespace }
 
-// DeleteNamespaceKeys deletes every session key in this store's namespace and
-// returns how many it removed. It is the exit sweep a test harness calls from
-// TestMain, and it is only safe because the namespace is this process's own:
-// the SCAN pattern is built from it, so the keys of a concurrent checkout (a
-// different namespace) and every production-layout key are out of reach.
+// DeleteNamespaceKeys deletes every key this store minted under its namespace —
+// sessions, pending-2FA, step-up grants, password resets, magic links and the
+// emailed 2FA code/pending flags — and returns how many it removed. It is the
+// exit sweep a test harness calls from TestMain, and it is only safe because
+// the namespace is this process's own: every SCAN pattern is built from it, so
+// the keys of a concurrent checkout (a different namespace) and every
+// production-layout key are out of reach.
 //
-// It REFUSES to run on an unscoped store — namespace "" would make the pattern
-// `jf:session:*`, i.e. a sweep of the whole session keyspace including live
-// sessions of anything else sharing the DB. That refusal is the property that
-// keeps this from becoming the FlushDB the test suite spent several cards
+// It REFUSES to run on an unscoped store — namespace "" would make the patterns
+// `jf:session:*`, `jf:magic:*`, `jf:totp_pending:*`, … i.e. a sweep of live
+// credentials of anything else sharing the DB. That refusal is the property
+// that keeps this from becoming the FlushDB the test suite spent several cards
 // removing.
+//
+// The derived stores (PendingTOTP, StepUp, PasswordReset, MagicLink, Email2FA)
+// inherit the namespace, so this ONE call covers every family a process can
+// write; before t_6004c826 they ignored it and minted production-layout keys
+// the sweep could not see. TrustedDevices keeps its own sweep because its three
+// families are a separate store with a separate TTL.
 //
 // SCAN, not KEYS: the shared test DB is being served while this runs.
 func (s *Sessions) DeleteNamespaceKeys(ctx context.Context) (int, error) {
 	if s.namespace == "" {
 		return 0, errors.New("auth: DeleteNamespaceKeys needs a key namespace; an unscoped store would sweep the whole session keyspace")
 	}
-	pattern := s.keyPrefix() + "*"
-	if !strings.HasPrefix(pattern, sessionKeyPrefix+s.namespace+":") {
-		return 0, fmt.Errorf("auth: refusing to sweep %q: not scoped to namespace %q", pattern, s.namespace)
+	families := []struct{ family, root string }{
+		{"session", sessionKeyPrefix},
+		{"totp_pending", PendingTOTPKeyPrefix},
+		{"stepup", StepUpKeyPrefix},
+		{"pwreset", PasswordResetKeyPrefix},
+		{"magic", MagicLinkKeyPrefix},
+		{"2faemail", Email2FACodeKeyPrefix},
+		{"2fa_pending", Email2FAPendingPrefix},
 	}
 	deleted := 0
-	var cursor uint64
-	for {
-		keys, next, err := s.rdb.Scan(ctx, cursor, pattern, 500).Result()
-		if err != nil {
-			return deleted, fmt.Errorf("scan %q: %w", pattern, err)
+	for _, fam := range families {
+		pattern := namespacePrefix(fam.root, s.namespace) + "*"
+		// Defensive: the pattern must still be scoped to this namespace after
+		// the string building above, whatever the family.
+		if !strings.HasPrefix(pattern, fam.root+s.namespace+":") {
+			return deleted, fmt.Errorf("auth: refusing to sweep %q: not scoped to namespace %q", pattern, s.namespace)
 		}
-		if len(keys) > 0 {
-			n, err := s.rdb.Del(ctx, keys...).Result()
-			deleted += int(n)
+		var cursor uint64
+		for {
+			keys, next, err := s.rdb.Scan(ctx, cursor, pattern, 500).Result()
 			if err != nil {
-				return deleted, fmt.Errorf("delete %d key(s) under %q: %w", len(keys), pattern, err)
+				return deleted, fmt.Errorf("scan %s keys %q: %w", fam.family, pattern, err)
+			}
+			if len(keys) > 0 {
+				n, err := s.rdb.Del(ctx, keys...).Result()
+				deleted += int(n)
+				if err != nil {
+					return deleted, fmt.Errorf("delete %d %s key(s) under %q: %w", len(keys), fam.family, pattern, err)
+				}
+			}
+			cursor = next
+			if cursor == 0 {
+				break
 			}
 		}
-		cursor = next
-		if cursor == 0 {
-			return deleted, nil
-		}
 	}
+	return deleted, nil
 }
 
 // sessionKey namespaces a session by the SHA-256 of its token.
@@ -514,28 +543,37 @@ const (
 	PendingTOTPTTL       = 10 * time.Minute
 )
 
-func pendingTOTPKey(userID string) string { return PendingTOTPKeyPrefix + userID }
+func (s *PendingTOTP) key(userID string) string {
+	return namespacePrefix(PendingTOTPKeyPrefix, s.namespace) + userID
+}
 
-// PendingTOTP exposes a pending-2FA store sharing the session client.
-func (s *Sessions) PendingTOTP() *PendingTOTP { return &PendingTOTP{rdb: s.rdb} }
+// PendingTOTP exposes a pending-2FA store sharing the session client. It
+// inherits the store's key namespace, so a namespaced test store writes
+// `jf:totp_pending:<ns>:<userID>` and the exit sweep can reclaim it.
+func (s *Sessions) PendingTOTP() *PendingTOTP {
+	return &PendingTOTP{rdb: s.rdb, namespace: s.namespace}
+}
 
 type PendingTOTP struct {
 	rdb *goredis.Client
+	// namespace scopes this store's keys under `jf:totp_pending:<ns>:`. Empty
+	// in production. See Sessions.WithKeyNamespace.
+	namespace string
 }
 
 // Set stores the pending secret with a short TTL.
 func (p *PendingTOTP) Set(ctx context.Context, userID, secret string) error {
-	return p.rdb.Set(ctx, pendingTOTPKey(userID), secret, PendingTOTPTTL).Err()
+	return p.rdb.Set(ctx, p.key(userID), secret, PendingTOTPTTL).Err()
 }
 
 // Get returns the pending secret (redis.Nil when none or expired).
 func (p *PendingTOTP) Get(ctx context.Context, userID string) (string, error) {
-	return p.rdb.Get(ctx, pendingTOTPKey(userID)).Result()
+	return p.rdb.Get(ctx, p.key(userID)).Result()
 }
 
 // Delete removes the pending secret (used after successful enable).
 func (p *PendingTOTP) Delete(ctx context.Context, userID string) error {
-	return p.rdb.Del(ctx, pendingTOTPKey(userID)).Err()
+	return p.rdb.Del(ctx, p.key(userID)).Err()
 }
 
 // ─── step-up grants (issue #458) ────────────────────────────────────────────
@@ -553,13 +591,20 @@ const (
 	StepUpTTL       = 5 * time.Minute
 )
 
-func stepUpKey(sessionToken string) string { return StepUpKeyPrefix + hashOf(sessionToken) }
+func (s *StepUp) key(sessionToken string) string {
+	return namespacePrefix(StepUpKeyPrefix, s.namespace) + hashOf(sessionToken)
+}
 
-// StepUp exposes the short-lived step-up grant store sharing the session client.
-func (s *Sessions) StepUp() *StepUp { return &StepUp{rdb: s.rdb} }
+// StepUp exposes the short-lived step-up grant store sharing the session
+// client. It inherits the store's key namespace, so a namespaced test store's
+// grants are swept with its sessions.
+func (s *Sessions) StepUp() *StepUp { return &StepUp{rdb: s.rdb, namespace: s.namespace} }
 
 type StepUp struct {
 	rdb *goredis.Client
+	// namespace scopes this store's keys under `jf:stepup:<ns>:`. Empty in
+	// production. See Sessions.WithKeyNamespace.
+	namespace string
 }
 
 // Grant records a fresh step-up for the session token (TTL StepUpTTL).
@@ -567,7 +612,7 @@ func (s *StepUp) Grant(ctx context.Context, sessionToken, userID string) error {
 	if sessionToken == "" {
 		return errors.New("stepup: empty session token")
 	}
-	return s.rdb.Set(ctx, stepUpKey(sessionToken), userID, StepUpTTL).Err()
+	return s.rdb.Set(ctx, s.key(sessionToken), userID, StepUpTTL).Err()
 }
 
 // Granted reports whether the session token carries a live step-up grant for
@@ -576,7 +621,7 @@ func (s *StepUp) Granted(ctx context.Context, sessionToken, userID string) bool 
 	if sessionToken == "" || userID == "" {
 		return false
 	}
-	v, err := s.rdb.Get(ctx, stepUpKey(sessionToken)).Result()
+	v, err := s.rdb.Get(ctx, s.key(sessionToken)).Result()
 	if err != nil {
 		return false
 	}
@@ -589,7 +634,7 @@ func (s *StepUp) Consume(ctx context.Context, sessionToken string) error {
 	if sessionToken == "" {
 		return nil
 	}
-	return s.rdb.Del(ctx, stepUpKey(sessionToken)).Err()
+	return s.rdb.Del(ctx, s.key(sessionToken)).Err()
 }
 
 // ─── shared helpers ──────────────────────────────────────────────────────────
@@ -622,14 +667,22 @@ const (
 	PasswordResetTTL       = 30 * time.Minute
 )
 
-func passwordResetKey(hash string) string { return PasswordResetKeyPrefix + hash }
+func (p *PasswordReset) key(hash string) string {
+	return namespacePrefix(PasswordResetKeyPrefix, p.namespace) + hash
+}
 
 // PasswordReset exposes a single-use, hashed, 30-min password-reset token
-// store backed by the shared Valkey client.
-func (s *Sessions) PasswordReset() *PasswordReset { return &PasswordReset{rdb: s.rdb} }
+// store backed by the shared Valkey client. It inherits the store's key
+// namespace, so a namespaced test store's reset tokens are swept with it.
+func (s *Sessions) PasswordReset() *PasswordReset {
+	return &PasswordReset{rdb: s.rdb, namespace: s.namespace}
+}
 
 type PasswordReset struct {
 	rdb *goredis.Client
+	// namespace scopes this store's keys under `jf:pwreset:<ns>:`. Empty in
+	// production. See Sessions.WithKeyNamespace.
+	namespace string
 }
 
 // Generate mints a fresh raw token, stores its hash→userID mapping and returns
@@ -639,7 +692,7 @@ func (p *PasswordReset) Generate(ctx context.Context, userID string) (string, er
 	if err != nil {
 		return "", err
 	}
-	if err := p.rdb.Set(ctx, passwordResetKey(hashOf(token)), userID, PasswordResetTTL).Err(); err != nil {
+	if err := p.rdb.Set(ctx, p.key(hashOf(token)), userID, PasswordResetTTL).Err(); err != nil {
 		return "", fmt.Errorf("pwreset set: %w", err)
 	}
 	return token, nil
@@ -655,7 +708,7 @@ func (p *PasswordReset) Consume(ctx context.Context, token string) (string, erro
 	if token == "" {
 		return "", ErrResetTokenInvalid
 	}
-	key := passwordResetKey(hashOf(token))
+	key := p.key(hashOf(token))
 	// GET before DEL so we only delete when the mapping actually existed
 	// (redis handles this atomically under a script, but the token hash is a
 	// unique key so GET→DEL is race-safe here: a second consumer would GET

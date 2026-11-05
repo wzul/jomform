@@ -118,13 +118,15 @@ func testSessionOptions(opts ...auth.SessionOption) []auth.SessionOption {
 	)
 }
 
-// TestMain sweeps this process's session AND trusted-device keys after the tests
-// have run.
+// TestMain sweeps this process's namespaced auth keys after the tests have run:
+// sessions, pending-2FA, step-up grants, password resets, magic links and the
+// emailed-2FA code/pending flags (one DeleteNamespaceKeys call), plus the
+// trusted-device families (their own sweep).
 //
 // A failure to sweep is a test failure, not a warning: silently leaving the keys
 // behind is precisely the defect (t_e4c8ea65 for sessions, t_ca742515 for
-// trusted devices), and a sweep that does not run is indistinguishable from one
-// that deletes nothing.
+// trusted devices, t_6004c826 for the derived stores), and a sweep that does not
+// run is indistinguishable from one that deletes nothing.
 func TestMain(m *testing.M) {
 	code := m.Run()
 	for _, sweep := range []struct {
@@ -144,10 +146,11 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// sweepTestSessionKeys deletes every session key this process minted and reports
-// how many it removed. It is a no-op when the test Valkey is not configured (a
-// unit-only run minted nothing) and it never touches a key outside the
-// namespace.
+// sweepTestSessionKeys deletes every key this process minted under its namespace
+// — every family DeleteNamespaceKeys covers, not just `jf:session:` — and
+// reports how many it removed. It is a no-op when the test Valkey is not
+// configured (a unit-only run minted nothing) and it never touches a key outside
+// the namespace.
 func sweepTestSessionKeys(ctx context.Context) error {
 	url := strings.TrimSpace(os.Getenv(testdb.ValkeyEnv))
 	if url == "" {
@@ -165,7 +168,7 @@ func sweepTestSessionKeys(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "httpapi: reclaimed %d session key(s) from namespace %q on %s\n",
+	fmt.Fprintf(os.Stderr, "httpapi: reclaimed %d namespaced key(s) from namespace %q on %s\n",
 		deleted, testSessionKeyNamespace, testdb.ValkeyEnv)
 	return nil
 }
@@ -311,20 +314,40 @@ func TestTestSessionsLiveInTheProcessNamespaceAndTheSweepIsScoped(t *testing.T) 
 		t.Errorf("the sweep deleted %d key(s) from its own namespace, want exactly the one session it minted", deleted)
 	}
 
-	// (a) The sweep may only SCAN its own namespace. SCAN is cursor-iterated, so
-	// the same pattern can be issued more than once; what must hold is that every
-	// issued pattern IS the probe's own and that it was issued at all (otherwise
-	// the reach assertions below are vacuous).
-	wantPattern := nsPattern
+	// (a) The sweep may only SCAN its own namespace, across every key family.
+	// Sessions hands out SEVEN families and DeleteNamespaceKeys sweeps all seven
+	// (card t_6004c826); the roots are named here rather than read off the sweep,
+	// and the comparison is a SET in both directions — a pattern outside them
+	// means the sweep left its namespace, and a missing one means a family these
+	// fixtures still write is no longer reclaimed (the residue this file exists to
+	// stop), so it must red rather than narrow. SCAN is cursor-iterated, so the
+	// same pattern can be issued more than once; what must hold is the set of
+	// DISTINCT patterns. "jf:session:" is spelled out because it is the one root
+	// auth keeps unexported (it is the production layout, not a switch).
+	wantPatterns := []string{
+		"jf:session:" + probeNS + ":*",
+		auth.PendingTOTPKeyPrefix + probeNS + ":*",
+		auth.StepUpKeyPrefix + probeNS + ":*",
+		auth.PasswordResetKeyPrefix + probeNS + ":*",
+		auth.MagicLinkKeyPrefix + probeNS + ":*",
+		auth.Email2FACodeKeyPrefix + probeNS + ":*",
+		auth.Email2FAPendingPrefix + probeNS + ":*",
+	}
+	want := make(map[string]bool, len(wantPatterns))
+	for _, p := range wantPatterns {
+		want[p] = true
+	}
 	seen := map[string]bool{}
 	for _, pattern := range rec.patterns {
 		seen[pattern] = true
-		if pattern != wantPattern {
-			t.Errorf("the sweep scanned %q, want only its own namespaced pattern %q", pattern, wantPattern)
+		if !want[pattern] {
+			t.Errorf("the sweep scanned %q, which is outside this process's namespace %q — the seven family patterns are %v", pattern, probeNS, wantPatterns)
 		}
 	}
-	if !seen[wantPattern] {
-		t.Fatalf("the sweep issued no SCAN for %q (saw %v) — the assertions below would be vacuous", wantPattern, seen)
+	for _, p := range wantPatterns {
+		if !seen[p] {
+			t.Errorf("the sweep never scanned %q — one of the seven key families these fixtures write is no longer reclaimed (want all of %v, saw %v)", p, wantPatterns, seen)
+		}
 	}
 
 	// (b) ...and may only DEL keys inside it.

@@ -93,7 +93,7 @@ const TOOLS: { name: string; purpose: string }[] = [
 export default function CustomizeDocsPage() {
   return (
     <div className="max-w-3xl">
-      <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+      <h1 className="text-3xl font-bold tracking-tight text-slate-900 [overflow-wrap:anywhere]">
         Design → AI agent → MCP customization
       </h1>
       <p className="mt-3 text-sm leading-relaxed text-slate-600">
@@ -107,7 +107,7 @@ export default function CustomizeDocsPage() {
         {STEPS.map((s) => (
           <section key={s.title}>
             <h3 className="text-base font-semibold text-slate-900">{s.title}</h3>
-            <p className="mt-1 text-sm leading-relaxed text-slate-600">{s.body}</p>
+            <p className="mt-1 text-sm leading-relaxed text-slate-600 [overflow-wrap:anywhere]">{s.body}</p>
           </section>
         ))}
       </div>
@@ -307,7 +307,7 @@ export default function CustomizeDocsPage() {
             summary, so its walk-through — the character rule, the refusal, and the
             temporary redirect — lives here, and /docs links this anchor. */}
         Every form is served at the slug you gave it —{" "}
-        <span className="font-mono text-xs">your-workspace.jomform.com/your-form-slug</span> (or the
+        <span className="font-mono text-xs [overflow-wrap:anywhere]">your-workspace.jomform.com/your-form-slug</span> (or the
         same path on a verified custom domain). The slug is editable: change it in{" "}
         <strong>Form Settings → General</strong> and the form moves to the new URL immediately. A
         slug is 1–40 characters of <span className="font-mono text-xs">a-z</span>,{" "}
@@ -339,7 +339,7 @@ export default function CustomizeDocsPage() {
         {CART.map((s) => (
           <section key={s.title}>
             <h3 className="text-base font-semibold text-slate-900">{s.title}</h3>
-            <p className="mt-1 text-sm leading-relaxed text-slate-600">{s.body}</p>
+            <p className="mt-1 text-sm leading-relaxed text-slate-600 [overflow-wrap:anywhere]">{s.body}</p>
           </section>
         ))}
       </div>
@@ -373,7 +373,7 @@ export default function CustomizeDocsPage() {
         An <strong>affiliate</strong> is a promoter you pay for sales they bring. You give each
         affiliate a short <strong>code</strong>, and their link is your storefront URL with{" "}
         <span className="font-mono text-xs">?aff=CODE</span> appended — for example{" "}
-        <span className="font-mono text-xs">https://your-workspace.jomform.com/?aff=ALI</span>. When a
+        <span className="font-mono text-xs [overflow-wrap:anywhere]">https://your-workspace.jomform.com/?aff=ALI</span>. When a
         buyer arrives through that link and completes an order, the code is stored on the sale, so the
         sale is attributed to that affiliate and you can see what they earned. Attribution works on
         menu orders too (the code is carried to the basket checkout).
@@ -399,7 +399,7 @@ export default function CustomizeDocsPage() {
       <h3 className="mt-5 text-base font-semibold text-slate-900">Set the commission</h3>
       <p className="mt-1 text-sm leading-relaxed text-slate-600">
         Commission is a percentage stored per affiliate. Change it with{" "}
-        <span className="font-mono text-xs">set_affiliate_commission</span> (takes{" "}
+        <span className="font-mono text-xs [overflow-wrap:anywhere]">set_affiliate_commission</span> (takes{" "}
         <span className="font-mono text-xs">affiliate_id</span> and the new{" "}
         <span className="font-mono text-xs">commission_pct</span>). The rate used is the one stored on
         the affiliate, so a change applies to sales attributed from then on; it is not written back
@@ -502,7 +502,7 @@ export default function CustomizeDocsPage() {
         <span className="font-mono text-xs">update_template</span> (with{" "}
         <span className="font-mono text-xs">template_id</span> from{" "}
         <span className="font-mono text-xs">list_own_templates</span>); the REST equivalent is{" "}
-        <span className="font-mono text-xs">PUT /v1/rest/templates/{`{id}`}</span> with{" "}
+        <span className="font-mono text-xs [overflow-wrap:anywhere]">PUT /v1/rest/templates/{`{id}`}</span> with{" "}
         <span className="font-mono text-xs">title</span> /{" "}
         <span className="font-mono text-xs">config</span> /{" "}
         <span className="font-mono text-xs">theme</span> (an omitted field is left unchanged).
@@ -695,7 +695,7 @@ export default function CustomizeDocsPage() {
       <h2 className="mt-8 text-xl font-semibold text-slate-900">Image URLs must be https://</h2>
       <p className="mt-2 text-sm leading-relaxed text-slate-600">
         Every image/URL you set — the form logo (<span className="font-mono text-xs">set_form_theme</span>), the
-        landing-page hero image and logo (<span className="font-mono text-xs">set_workspace_landing_page</span>, or
+        landing-page hero image and logo (<span className="font-mono text-xs [overflow-wrap:anywhere]">set_workspace_landing_page</span>, or
         Settings → Storefront), product images (<span className="font-mono text-xs">create_product</span> /{" "}
         <span className="font-mono text-xs">update_product</span>, or the Products editor) and a form&apos;s image
         block — must be an absolute <span className="font-mono text-xs">https://</span> URL. Uploaded media from the

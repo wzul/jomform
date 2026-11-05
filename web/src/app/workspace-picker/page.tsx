@@ -52,6 +52,13 @@ export default function WorkspacePickerPage() {
   // account with zero workspaces.
   const [loadError, setLoadError] = useState("");
   const [createError, setCreateError] = useState("");
+  // And a THIRD failure, its own state (card t_57954ce5): the set-default
+  // WRITE's refusal. It used to be written into `loadError`, so a 4xx on
+  // "Make this the default workspace" replaced the whole list — the rows the
+  // merchant was acting on — with the load-error panel and a Retry button, even
+  // though the list had been read successfully and was still valid. A failed
+  // write is not a failed read: the refusal is rendered beside the rows.
+  const [setDefaultError, setSetDefaultError] = useState("");
   // Issue #503: a REAL loading flag. Never infer "loading" from an empty list —
   // that is what made empty, failed and loading indistinguishable.
   const [checking, setChecking] = useState(true);
@@ -81,6 +88,8 @@ export default function WorkspacePickerPage() {
     setChecking(true);
     setLoadError("");
     setCreateError("");
+    // A fresh read supersedes any refusal the old list produced.
+    setSetDefaultError("");
     // The workspaces list is the one that decides the page state. `me` only
     // supplies the default-workspace badge, so a failure there must never hide
     // a perfectly good list.
@@ -151,7 +160,12 @@ export default function WorkspacePickerPage() {
 
   async function setDefault(workspaceId: string) {
     setBusy(true);
-    setLoadError("");
+    // NEVER `setLoadError` here (card t_57954ce5): `loadError` means "the
+    // workspace LIST could not be read", and it is an input to `pickerMode` —
+    // writing this refusal into it swapped the list out for the error panel and
+    // a Retry button (measured: 2 rows -> 0). The list this write was made from
+    // is still valid, so the refusal belongs beside the rows.
+    setSetDefaultError("");
     const r = await runLoad(
       () => fetchJson<unknown>("/api/auth/profile/default-workspace", {
         method: "PUT",
@@ -161,17 +175,19 @@ export default function WorkspacePickerPage() {
       { onUnauth: goToLogin, message: t("workspace.setDefaultFail"), errorKey: (b: unknown) => translateApiErr(b, t) },
     );
     if (!r.ok) {
-      setLoadError(r.error);
+      setSetDefaultError(r.error);
       setBusy(false);
       return;
     }
     setDefaultId(workspaceId);
+    setSetDefaultError("");
     setBusy(false);
   }
 
-  // The mode is decided by the LOAD's outcome only (card t_6c0badbe) — see
-  // lib/workspacePickerState.ts. `createError` is deliberately not an input:
-  // a refused slug cannot take the merchant's fields away from them.
+  // The mode is decided by the LOAD's outcome only (cards t_6c0badbe and
+  // t_57954ce5) — see lib/workspacePickerState.ts. Neither `createError` nor
+  // `setDefaultError` is an input: a refused slug cannot take the merchant's
+  // fields away from them, and a refused set-default cannot take the rows away.
   const mode = pickerMode({ checking, loadError, workspaceCount: workspaces.length });
   // The count goes into the copy too: with one workspace the "multiple
   // workspaces, pick one" sentence is false (that is the whole bug).
@@ -282,58 +298,70 @@ export default function WorkspacePickerPage() {
               </button>
             </form>
           ) : (
-            <ul className="space-y-2">
-              {workspaces.map((s) => {
-                const isDefault = s.id === defaultId;
-                return (
-                  <li
-                    key={s.id}
-                    className="flex flex-col gap-3 rounded-lg border border-[var(--jf-border)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-[var(--jf-text)]">
-                        {s.name}
-                        {isDefault && (
-                          <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-jf-3xs font-medium text-[var(--jf-primary-on-tint)]">
-                            {t("workspace.defaultLabel")}
-                          </span>
+            <>
+              {/* A refused set-default renders HERE, beside the rows it failed
+                  to change (card t_57954ce5) — never as the page's load-error
+                  panel, which says the list could not be read. The badge on the
+                  default row below is the page's claim about SERVER state, and
+                  it is still true. */}
+              {setDefaultError && (
+                <p role="alert" className="mb-3 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-jf-sm text-red-700">
+                  {setDefaultError}
+                </p>
+              )}
+              <ul className="space-y-2">
+                {workspaces.map((s) => {
+                  const isDefault = s.id === defaultId;
+                  return (
+                    <li
+                      key={s.id}
+                      className="flex flex-col gap-3 rounded-lg border border-[var(--jf-border)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-[var(--jf-text)]">
+                          {s.name}
+                          {isDefault && (
+                            <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-jf-3xs font-medium text-[var(--jf-primary-on-tint)]">
+                              {t("workspace.defaultLabel")}
+                            </span>
+                          )}
+                          {s.role && (
+                            <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-jf-3xs font-medium text-[var(--jf-muted-on-tint)]">
+                              {roleLabel(s.role)}
+                            </span>
+                          )}
+                        </p>
+                        {/* The address the API publishes for this deployment
+                            (card t_48a93084) — never composed here. */}
+                        {s.url && (
+                          <p className="truncate text-jf-2xs text-[var(--jf-muted)]">{addressLabel(s.url)}</p>
                         )}
-                        {s.role && (
-                          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-jf-3xs font-medium text-[var(--jf-muted-on-tint)]">
-                            {roleLabel(s.role)}
-                          </span>
+                        {!isDefault && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setDefault(s.id)}
+                            title={t("workspace.setDefault")}
+                            className="mt-1.5 text-jf-2xs text-[var(--jf-muted)] underline decoration-dotted underline-offset-2 hover:text-[var(--jf-primary)] disabled:opacity-50"
+                          >
+                            {t("workspace.setDefault")}
+                          </button>
                         )}
-                      </p>
-                      {/* The address the API publishes for this deployment
-                          (card t_48a93084) — never composed here. */}
-                      {s.url && (
-                        <p className="truncate text-jf-2xs text-[var(--jf-muted)]">{addressLabel(s.url)}</p>
-                      )}
-                      {!isDefault && (
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2 sm:justify-end">
                         <button
                           type="button"
-                          disabled={busy}
-                          onClick={() => setDefault(s.id)}
-                          title={t("workspace.setDefault")}
-                          className="mt-1.5 text-jf-2xs text-[var(--jf-muted)] underline decoration-dotted underline-offset-2 hover:text-[var(--jf-primary)] disabled:opacity-50"
+                          onClick={() => enter(s.slug)}
+                          className="rounded-md bg-[var(--jf-primary)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--jf-primary-hover)]"
                         >
-                          {t("workspace.setDefault")}
+                          {t("workspace.enter")}
                         </button>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2 sm:justify-end">
-                      <button
-                        type="button"
-                        onClick={() => enter(s.slug)}
-                        className="rounded-md bg-[var(--jf-primary)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--jf-primary-hover)]"
-                      >
-                        {t("workspace.enter")}
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
         </div>
 

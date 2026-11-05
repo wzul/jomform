@@ -31,11 +31,14 @@
 //      or the row index) fails here.
 //   2. PICKER/SUCCESS — the `Default` badge moves to `beta`, and the control is
 //      gone from `beta` and offered on `alpha`. Both halves, in the live DOM.
-//   3. PICKER/REFUSAL — a 4xx must NOT move the default: the failure sentence
-//      (`workspace.setDefaultFail`) renders, no row claims to be the default,
-//      and a re-read of the list (the page's own Retry) still shows `alpha` as
-//      the default with `beta` still offering the control. A failed write that
-//      painted the new badge would be a lie about server state.
+//   3. PICKER/REFUSAL — a 4xx must NOT move the default AND must NOT take the
+//      list away (t_57954ce5): the failure sentence (`workspace.setDefaultFail`)
+//      renders beside the rows, both rows are still on screen with `alpha` still
+//      carrying the badge and `beta` still offering the control, there is no
+//      Retry-only panel in sight, and a re-read still answers `alpha`. A failed
+//      write that painted the new badge would be a lie about server state; one
+//      that replaced the list with the page's load-error panel would claim a
+//      read that never failed.
 //   4. CONTROL vs BADGE — the control is never offered on the workspace already
 //      marked default: asserted on the initial render, after a successful move,
 //      and in the `default_workspace_id = NULL` shape (no row is marked default,
@@ -58,8 +61,12 @@
 //     `Measured: [{"workspace_id":"ws-alpha"}]` where `ws-beta` was clicked;
 //   * the `setDefaultId(workspaceId)` call dropped after a successful PUT —
 //     `3 failed / 3 passed`, the badge arms reading `element(s) not found` for
-//     the `Default` text on the clicked row (it never moved).
-// The final tree reads 6 passed. See the card.
+//     the `Default` text on the clicked row (it never moved);
+//   * the picker's `setSetDefaultError(r.error)` reverted to `setLoadError(r.error)`
+//     (the t_57954ce5 defect, rebuilt and re-run) — arm 3 failing at
+//     `expect(locator('main li')).toHaveCount(2)` with `Received: 0`: the refused
+//     write had replaced the whole list with the load-error panel.
+// The final tree reads 6 passed. See the cards t_74c80a03 and t_57954ce5.
 import { test, expect, type Page } from "@playwright/test";
 
 import { DICT } from "../src/components/i18nDict";
@@ -316,7 +323,9 @@ test("picker: the badge moves to the clicked row and the control follows it", as
   await expect(setControl(page, ALPHA.name)).toBeVisible();
 });
 
-test("picker: a refused put leaves the default where it was and shows the failure sentence", async ({ page }) => {
+test("picker: a refused put keeps the rows and the badge, and shows the sentence beside them", async ({
+  page,
+}) => {
   const api = await stubAPI(page, ALPHA.id);
   await freshState(page, ALPHA.slug);
 
@@ -331,22 +340,32 @@ test("picker: a refused put leaves the default where it was and shows the failur
   // Malay prose, which the stub really sends) is rendered in the live DOM.
   await expect(page.getByText(SET_DEFAULT_FAIL, { exact: true })).toBeVisible();
 
-  // The badge did NOT move: no row anywhere claims to be the default. The page
-  // replaces the list with its error panel on a failed WRITE (`pickerMode`), so
-  // "no row claims it" is the reading that is true in both shapes — the point is
-  // that it never moved ONTO `beta`, which a success path would have painted.
+  // THE LIST SURVIVES THE REFUSED WRITE (card t_57954ce5). The rows are the
+  // surface the merchant is acting on and they were read successfully; the
+  // page's LOAD-error panel claims the opposite ("the list could not be read")
+  // and has no business replacing them. Measured pre-fix: `main li` went 2 -> 0,
+  // every `Default` badge vanished, and the only button left was Retry.
+  await expect(page.locator("main li")).toHaveCount(2);
   expect(
-    await page.getByText(DEFAULT_BADGE, { exact: true }).count(),
-    "a refused put must not paint the new default anywhere",
+    await page.getByRole("button", { name: DICT["common.retry"].en }).count(),
+    "a refused WRITE replaced the workspace list with the load-error panel (and its Retry)",
   ).toBe(0);
+
+  // The badge did NOT move: `alpha` still claims the default and `beta` still
+  // does not — a success path would have painted it onto `beta`, and a page that
+  // cleared it would be lying about server state it never changed.
+  await expect(badge(page, ALPHA.name)).toBeVisible();
+  await expect(badge(page, BETA.name)).toHaveCount(0);
+  // …and the control is still there to try again on the row that was clicked.
+  await expect(setControl(page, BETA.name)).toBeVisible();
   expect(api.puts.map((b) => b.workspace_id), "the refused click sent one put, for the clicked row").toEqual([
     BETA.id,
   ]);
 
   // The server never acknowledged a change, so a RE-READ must still answer
-  // `alpha` — the page's own Retry does exactly that. `beta` still offers the
-  // control, `alpha` still does not.
-  await page.getByRole("button", { name: DICT["common.retry"].en }).click();
+  // `alpha`. This shape has no Retry button (the list is on screen), so the
+  // re-read is the browser's own reload, which re-runs the page's load().
+  await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.locator("main li")).toHaveCount(2);
   await expect(badge(page, ALPHA.name)).toBeVisible();
   await expect(badge(page, BETA.name)).toHaveCount(0);

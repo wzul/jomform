@@ -3506,6 +3506,20 @@ run prunewt "worktree pruner self-test (a stale refs/remotes/pr/N mirror is not 
 # made before the host moved could vouch for it on identical bytes (the same shape
 # `refguard` has). The reference and its commit date are printed on every run, and
 # `--only prunesync` re-runs it without touching the record.
+#
+# AND THE HARNESS'S REPAIR ARM RUNS THE PRUNER SUITE, which measures the WHOLE HOST
+# (its live-process guard asks whether any process references a worktree, and the
+# pruner calls it with the CARD ID in a literal `worktrees/<name> ` pattern). The
+# sandbox's card ids USED TO BE fixed, so a CONCURRENT copy of that suite satisfied the
+# guard with its own `git worktree` argv and the arm that requires
+# `git worktree remove` to fail read `KEEP` instead: measured 2026-11-04, four
+# concurrent copies, one red at `210 passed, 3 failed`, and in PR #1535's merge train
+# the same red arrived through this gate's installer proof. The suite now derives its
+# fixture's card ids per run (`t_<6 hex><NN>`), so two copies can never match each
+# other's patterns — including a copy extracted with `--from-ref <rev>`, which a lock
+# could not have serialised because it would not carry the lock.
+# `scripts/biteproof_gate_concurrency.sh` drives both host-state gates under a peer
+# that creates and removes containers, on demand.
 prunesync_run() {
   bash "$REPO_ROOT/deploy/worktrees/check-prune-kanban-worktrees-host_test.sh" || return 1
   bash "$REPO_ROOT/deploy/worktrees/check-prune-kanban-worktrees-host.sh"
@@ -3543,9 +3557,24 @@ run prunesync "host pruner drift: the copy the cron RUNS must be the revision th
 # OURS (this run's audited path recorded the id — it only accepts ids it created,
 # so this is a real touch and FAILS), FOREIGN (a destroy event this run did not
 # issue — named with the container and the second, and NOT a failure of this
-# tree) or UNATTRIBUTED (neither — FAILS naming the container rather than counting
-# it). Every run exercises the live path: the suite plants two probe containers
-# on the host and a PEER PROCESS removes one mid-run.
+# tree) or FOREIGN-NOEVENT (the loss is not this run's by construction, but the
+# daemon no longer holds the event — RECORDED and PASSED with that reason, card
+# `t_d243986f`). Every run exercises the live path: the suite plants two probe
+# containers on the host and a PEER PROCESS removes one mid-run.
+#
+# WHY THE WINDOW HAS TWO SOURCES (card `t_d243986f`). A `docker events --since`
+# query is a REPLAY over the daemon's in-memory event ring, and that ring holds
+# only the last 256 events (measured on the agent host: `--since` 300s, 600s,
+# 1800s and 7200s all answer exactly 256). A concurrent lane's docker work fills
+# it inside this suite's own window, so the peer probe's destroy was evicted
+# before the end-of-run replay read it: PR #1535's merge run printed `2 of 112
+# checks FAILED` — `... its removal CANNOT be attributed` and `the probe container
+# the PEER removed mid-run is attributed FOREIGN and NAMED (want '1', got '0')` —
+# on a correct tree, and a red record cannot be reused, so each retry re-ran 25
+# gates (~48 min). The window is now a LIVE `docker events` subscriber (opened
+# before the before-snapshot, so nothing can be evicted from under it) merged with
+# the replay as a fallback, and the suite asserts on EVERY run that the live half
+# captured the peer probe's destroy while the stream was open.
 #
 # ITS BITE PROOF IS deploy/host/jomform-container-prune_bite.sh, ON DEMAND AND NOT
 # WIRED IN — the same convention as the `backup` gate's: it sabotages one gate of

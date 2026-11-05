@@ -158,7 +158,7 @@ assume this guard covers them.
 ### The decoy suite — the `prunehost` gate
 
 ```bash
-bash deploy/host/jomform-container-prune_test.sh      # ~60-90s, 122 checks
+bash deploy/host/jomform-container-prune_test.sh      # ~60-90s, 135 checks
 ```
 
 It runs the guard against a **private Docker daemon of its own** — a second
@@ -206,6 +206,17 @@ purpose (`jf-prune-decoy-leak`) must be reported and **named**, and an unrelated
 `sleep` for the *same* number of seconds must leave the check green — with the
 pre-fix `pgrep -f` kept as the control that reds on it.
 
+**The teardown wait covers ALL of this run's decoys, and it NAMES what survived**
+(card `t_d243986f`). The processes a private `dockerd` owns exit asynchronously: a
+`kill` of the daemon can return while a container's `sleep` is still inside its cgroup
+and still running. Measured 2026-11-04 with a peer lane churning containers on the host
+daemon: this arm and the next one each sampled one live decoy a few seconds after
+`priv_stop` returned — `RESULT: 2 of 131 checks FAILED` — on bytes that were green on a
+re-run, because 5s was not always enough on a loaded host. The wait is now bounded at
+40s over every decoy container this run recorded, and the failure message prints the
+surviving pids and their command lines (`want '0', got '1'` was the undiagnosable red),
+while the arm above still proves the instrument names a real leak.
+
 **The host daemon is shared, so the host check is ATTRIBUTED, not counted.** The
 suite reads the host's container and image id sets before the run and compares
 them at the end — but a bare "nothing that existed is gone" comparison cannot
@@ -226,7 +237,28 @@ run's own removal log:
 |---|---|
 | `OURS` | this run's audited removal path recorded the id — it only ever accepts a container this run created, so this means the suite really did touch the host, and it FAILS |
 | `FOREIGN` | a destroy/delete event this run did not issue — **named** with the container's name and the second it happened, and **not** a failure of this tree |
-| `UNATTRIBUTED` | neither — the run cannot say who did it, so it FAILS naming the container; a green there would be a measurement that did not happen |
+| `FOREIGN-NOEVENT` | the loss is not this run's — its only host-removal path refuses an id it did not create, which a self-check re-measures on every run — but the daemon no longer holds a destroy for it. RECORDED and PASSES with that reason and the window's own counts, instead of redding a correct tree (card `t_d243986f`) |
+
+**That window has TWO SOURCES, because `docker events --since` is not a history.** The
+daemon keeps its event record in a bounded in-memory ring of **256 events** (measured on
+the agent host: `--since` 300s, 600s, 1800s and 7200s every one answers exactly 256
+lines), so a query is "whatever of the last 256 is still there", not "everything since
+then". A quiet host emits ~2.5 events/s from health checks alone, and a **concurrent
+lane**'s docker work (any build, any e2e/a11y/media gate) pushes the probe's destroy out
+of the ring before the end-of-run replay asks for it: the merge train for PR #1535
+printed `2 of 112 checks FAILED` — `… its removal CANNOT be attributed` and `the probe
+container the PEER removed mid-run is attributed FOREIGN and NAMED (want '1', got '0')`
+— on a correct tree, and since a red record cannot be reused each retry re-ran the whole
+inventory (~48 min). So the suite now opens a **LIVE `docker events` subscriber** before
+the before-snapshot (every event is on disk as it is published, so nothing can be
+evicted from under it), keeps the end-of-run `--since/--until` **replay as the
+fallback** for a subscriber that died or a daemon that restarted, and merges the two
+into the log the verdicts read. On every run it asserts that the LIVE half captured the
+peer probe's destroy, that the half is not empty, and that the subscriber is gone once
+its window closed; and it drives the eviction shape (destroy held only by the LIVE
+source, replay empty) and the no-event shape through the verdict function itself —
+including the control that the SAME empty window still FAILS for an id this run's own
+audited path removed.
 
 The suite reaches the host daemon through exactly one raw `docker` call site
 behind a read-only door (which refuses every destructive verb) plus three

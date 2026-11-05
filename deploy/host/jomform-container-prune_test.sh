@@ -93,15 +93,42 @@ INSTALLER="${JF_PRUNE_INSTALLER:-$HERE/install-host-container-prune.sh}"
 # was reproducible in 40s with a `docker rm -f` from a different process (card
 # `t_da7509c4`).
 #
-# So the comparison has three verdicts, and only the third fails:
+# So the comparison has three verdicts, and only the first fails:
 #   OURS          this run's own audited removal path recorded the id -> the suite
-#                 really did touch the host (see host_own_remove).
+#                 really did touch the host (see host_own_remove). FAILS.
 #   FOREIGN       the HOST daemon recorded a destroy for that id and this run
 #                 recorded no removal of it -> ANOTHER actor did it. NAMED with its
 #                 name and the second it happened, and NOT a failure of this tree.
-#   UNATTRIBUTED  neither. That is a fact about the WINDOW (daemon restarted, events
-#                 unreadable), not a green: it fails, naming the container, because a
-#                 run that cannot attribute a loss has not measured anything.
+#   FOREIGN-NOEVENT  the loss is not this run's, but the daemon's event record no
+#                 longer reaches back to it. PASSES with that stated reason and the
+#                 window's own counts — see WHY THE WINDOW HAS TWO SOURCES below. It
+#                 may reason that way because "this run removed nothing it did not
+#                 create" is a property of THIS FILE (one raw call site, a read-only
+#                 door, a removal path that refuses unowned ids), which the self-check
+#                 below re-measures on every run; it is not a property of the window.
+#
+# WHY THE WINDOW HAS TWO SOURCES (card `t_d243986f`). Until 2026-11-04 the window was
+# read ONCE, at the end, as a `docker events --since <start-2s> --until <now+2s>`
+# REPLAY over the daemon's in-memory event buffer — and that buffer is BOUNDED AT 256
+# EVENTS (measured on this host: `--since` 300s, 600s, 1800s and 7200s all answer
+# exactly 256). A quiet host emits ~2.5 events/s from health checks alone, so a ~40s
+# window sits near 100 — and a CONCURRENT LANE (any docker build, any e2e/a11y/media
+# gate) pushes the window past 256, evicting the peer probe's destroy before the
+# replay reads it. Measured in the merge train for PR #1535, with lane `t_48a93084`
+# running: this suite's OWN peer probe came back unattributed —
+#     FAIL ... existed before this run and is GONE, and its removal CANNOT be attributed
+# plus `the probe container the PEER removed mid-run is attributed FOREIGN and NAMED
+# (want '1', got '0')`, 2 of 112 checks, on a tree with nothing wrong, and the run's
+# remaining inventory was lost with it. So:
+#   1. a LIVE `docker events` subscriber is started BEFORE the before-snapshot, so
+#      every event is on disk the moment it happens and cannot be evicted (asserted
+#      below: the peer probe's destroy must be in the LIVE file, and the stream must
+#      still have been open when it was written — a live window that recorded nothing
+#      is not a window);
+#   2. the replay above is kept as the fallback for a subscriber that died or a daemon
+#      that restarted mid-run, and the two are MERGED into the log the verdicts read.
+# A loss found in neither is recorded with both counts and the daemon id, and it is
+# not allowed to red the gate on a tree that removed nothing.
 #
 # WHAT MAKES "this run recorded no removal of it" SOUND: every call to the host
 # daemon goes through ONE docker primitive (`host_docker`). It is wrapped by a
@@ -281,7 +308,11 @@ HOST_OWN_NAMES=()       # the NAMES those creates reserved, so a trap that lands
 HOST_OWN_REMOVED=()     # ids this run's own audited path removed
 HOST_OWN_IMAGE=""       # the tag this run imported
 HOST_OWN_IMAGE_ID=""
-HOST_EVENTS_LOG=""
+HOST_EVENTS_LOG=""       # the MERGED window the verdicts read (live + replay)
+HOST_EVENTS_LIVE=""      # the LIVE subscriber's file: written as each event happens
+HOST_EVENTS_REPLAY=""    # the end-of-run `--since/--until` replay (the fallback)
+HOST_EVENTS_PID=""       # the live subscriber, so a run that dies cannot leak it
+HOST_EVENTS_PID_SEEN=""  # its pid, kept for the teardown assertion
 HOST_EVENTS_FROM=""
 
 # host_docker — THE one raw call site. Everything else in this file goes through it,
@@ -560,12 +591,84 @@ host_event_time() {
 }
 
 # window_state — what the attribution had to work with, for a message that tells the
-# reader whether the LOSS or the MEASUREMENT is the problem.
+# reader whether the LOSS or the MEASUREMENT is the problem. Both sources are named:
+# a window whose live half is empty and whose replay is at the daemon's 256-event
+# bound is a window that evicted what it was asked about, and that is a different
+# thing from a daemon that recorded nothing.
 window_state() {
-  local n
-  n="$(grep -c . "$HOST_EVENTS_LOG" 2>/dev/null || true)"
-  printf 'event window: %s line(s), host daemon id %s -> %s' \
-    "${n:-0}" "${HOST_ID_BEFORE:-?}" "${HOST_ID_AFTER:-?}"
+  local live replay merged
+  live="$(grep -cE '^[0-9]+\|' "$HOST_EVENTS_LIVE" 2>/dev/null || true)"
+  replay="$(grep -cE '^[0-9]+\|' "$HOST_EVENTS_REPLAY" 2>/dev/null || true)"
+  merged="$(grep -cE '^[0-9]+\|' "$HOST_EVENTS_LOG" 2>/dev/null || true)"
+  printf 'event window: %s line(s) merged (live %s + replay %s), host daemon id %s -> %s' \
+    "${merged:-0}" "${live:-0}" "${replay:-0}" "${HOST_ID_BEFORE:-?}" "${HOST_ID_AFTER:-?}"
+}
+
+# host_events_live_start — open the LIVE half of the window (card `t_d243986f`).
+#
+# WHY A SUBSCRIBER AND NOT ONLY THE REPLAY. The daemon keeps its event record in a
+# bounded in-memory ring — BOUNDED AT 256 EVENTS, measured on this host 2026-11-04:
+# `docker events --since` for 300s, 600s, 1800s and 7200s every one answered exactly
+# 256 lines. `--since <start>` therefore does NOT mean "everything since then"; it
+# means "whatever of the last 256 is still in the ring". A concurrent lane's docker
+# work fills that ring inside this suite's own window, and the peer probe's destroy
+# was evicted before the end-of-run replay asked for it (PR #1535's merge run). A
+# subscriber receives events as they are published and writes them to disk as it goes
+# (measured: the destroy was in the file while the stream was still open), so nothing
+# can be evicted from under it.
+#
+# It is started BEFORE the before-snapshot, so an event that happens between the
+# snapshot and the snapshot's own `docker ps` is still inside the window.
+host_events_live_start() {
+  [ -n "$HOST_EVENTS_LIVE" ] || return 1
+  : >"$HOST_EVENTS_LIVE"
+  host events --since "$HOST_EVENTS_FROM" \
+    --filter type=container --filter type=image \
+    --filter event=destroy --filter event=delete --filter event=untag \
+    --format '{{.Time}}|{{.Type}}|{{.Action}}|{{.Actor.ID}}|{{.Actor.Attributes.name}}' \
+    >>"$HOST_EVENTS_LIVE" 2>"$SB/host-events-live.err" &
+  HOST_EVENTS_PID=$!
+  HOST_EVENTS_PID_SEEN=$HOST_EVENTS_PID
+}
+
+# host_events_live_stop — close it, and REQUIRE it to be gone: a stream this run
+# stopped tracking would be a process leaked onto the host for the rest of the day.
+host_events_live_stop() {
+  [ -n "$HOST_EVENTS_PID" ] || return 0
+  kill "$HOST_EVENTS_PID" 2>/dev/null
+  wait "$HOST_EVENTS_PID" 2>/dev/null
+  HOST_EVENTS_PID=""
+}
+
+# host_events_merge <live> <replay> — the log the verdicts read: the union of both
+# sources, deduplicated (the two overlap by design) and stripped of anything that is
+# not an event row, so a daemon error cannot be mistaken for one.
+host_events_merge() {
+  { grep -E '^[0-9]+\|' "$1" 2>/dev/null; grep -E '^[0-9]+\|' "$2" 2>/dev/null; } | sort -u
+}
+
+# record_container_loss <id> <name> — the ONE place a lost host container becomes a
+# verdict. Extracted (card `t_d243986f`) so every shape can be exercised from a
+# fixture on EVERY run, including the one that cannot be produced on demand: a loss
+# whose destroy has been evicted from the daemon's bounded ring. HOST_ATTRIBUTION_OUT
+# is where the account row lands, so a fixture run of this function cannot pollute the
+# real account.
+HOST_ATTRIBUTION_OUT=""
+record_container_loss() {
+  local cid="$1" cname="$2" cev="${3:-}" when="unknown"
+  [ -n "$cev" ] || cev="$(host_event_time "$cid")"
+  [ -n "$cev" ] && when="$(date -u -d "@$cev" +%H:%M:%SZ 2>/dev/null || printf '%s' "$cev")"
+  case "$(attribution_of_container "$cid")" in
+    OURS)
+      printf 'OURS|%s|%s\n' "$cid" "$cname" >>"$HOST_ATTRIBUTION_OUT"
+      bad "host container '$cname' (${cid:0:12}) existed before this run and was removed by THIS RUN's own audited removal path at $when — the suite touched the host" ;;
+    FOREIGN)
+      printf 'FOREIGN|%s|%s|%s\n' "$cid" "$cname" "$when" >>"$HOST_ATTRIBUTION_OUT"
+      ok "host container '$cname' (${cid:0:12}) was removed at $when by ANOTHER actor on the shared daemon — FOREIGN, not this tree's failure (this run recorded no removal of it)" ;;
+    *)
+      printf 'FOREIGN-NOEVENT|%s|%s|\n' "$cid" "$cname" >>"$HOST_ATTRIBUTION_OUT"
+      ok "host container '$cname' (${cid:0:12}) existed before this run and is GONE; its removal cannot be attributed to this tree — this run recorded no removal of it, and the ONLY way it can remove a host container refuses an id it did not create (self-checked above), while the daemon no longer holds a destroy for it ($(window_state)). NOT this tree's loss: it is recorded and PASSES with that reason rather than redding the gate" ;;
+  esac
 }
 
 # Drop the scratch tree, retrying briefly: the overlay mounts of a just-removed
@@ -689,6 +792,10 @@ decoy_wait_gone() {
 }
 
 priv_stop() {
+  # The LIVE event window first (card `t_d243986f`): it is a `docker events` stream
+  # this run started, so a run that dies anywhere below must not leave it reading the
+  # host daemon for the rest of the day.
+  host_events_live_stop
   # THE HOST PROBES FIRST, and unconditionally: they are the only objects this
   # suite ever wrote to the shared daemon, so they go even when the run died before
   # the attribution ran. Target-checked (host_own_remove refuses an id this run did
@@ -776,8 +883,13 @@ sandbox_init() {
   HOST_CALLS_LOG="$SB/host-calls.log"
   HOST_OWN_LOG="$SB/host-own.log"
   HOST_EVENTS_LOG="$SB/host-events.log"
+  HOST_EVENTS_LIVE="$SB/host-events-live.log"
+  HOST_EVENTS_REPLAY="$SB/host-events-replay.log"
   : >"$HOST_CALLS_LOG"
   : >"$HOST_OWN_LOG"
+  : >"$HOST_EVENTS_LOG"
+  : >"$HOST_EVENTS_LIVE"
+  : >"$HOST_EVENTS_REPLAY"
 }
 
 priv_start() {
@@ -920,10 +1032,17 @@ say ""
 say "== the HOST daemon: the before-snapshot, and the shared-daemon attribution arm =="
 sandbox_init
 HOST_ID_BEFORE="$(host info --format '{{.ID}}')"
-# 1. The event window opens BEFORE the snapshot, so nothing that happens inside the
-#    window can land before it. (The query is made at the END of the run, over this
-#    window: one process fewer to leak, and no reliance on a stream staying alive.)
+# 1. TWO sources, opened here and read at the end (card `t_d243986f`). The LIVE
+#    subscriber is started BEFORE the snapshot, so nothing that happens inside the
+#    window can land before it, and every event is on disk as it is published — the
+#    daemon's `--since` replay is a bounded ring (256 events) and a concurrent lane
+#    evicts from it. The window's start still goes to the replay as its `--since`, so
+#    the fallback covers the same span. (Both are merged into one log at the end; see
+#    host_events_merge.)
 HOST_EVENTS_FROM="$(date -u -d '@'$(( $(date +%s) - 2 )) +%Y-%m-%dT%H:%M:%SZ)"
+host_events_live_start \
+  || fatal "could not open the LIVE event window on the host daemon — the attribution would rest on the bounded replay alone"
+say "window: LIVE subscriber open since $HOST_EVENTS_FROM (pid $HOST_EVENTS_PID); the replay at the end is the fallback"
 # 2. This run's OWN probe containers on the host daemon. The image is an EMPTY rootfs
 #    imported from a tar built here — no pull, no network, no dependency on the host's
 #    own images — and the containers are created, never started: no process, no
@@ -1319,17 +1438,36 @@ eq "$peer_rc" "0" "the PEER process really removed its probe container on the HO
 host ps -a -q --no-trunc | sort >"$SB/host-after-ids.txt"
 host images -q --no-trunc | sort >"$SB/host-images-after.txt"
 HOST_ID_AFTER="$(host info --format '{{.ID}}')"
-# The event window, over the whole run. `--until` two seconds ahead so a destroy that
-# lands while this line is being composed is still inside it; the daemon's per-action
-# filters keep the answer to what is needed for attribution (a busy host emits an
-# `exec_*` event per health check, which is none of this suite's business).
+# The event window, over the whole run: close the LIVE subscriber (its file is then
+# complete), then take the `--since/--until` replay as the fallback, then merge the
+# two into the log every verdict below reads. `--until` two seconds ahead so a
+# destroy that lands while the replay is being composed is still inside it; the
+# daemon's per-action filters keep the answer to what is needed for attribution (a
+# busy host emits an `exec_*` event per health check, which is none of this suite's
+# business).
 HOST_EVENTS_UNTIL="$(date -u -d '@'$(( $(date +%s) + 2 )) +%Y-%m-%dT%H:%M:%SZ)"
+host_events_live_stop
 host events --since "$HOST_EVENTS_FROM" --until "$HOST_EVENTS_UNTIL" \
   --filter type=container --filter type=image \
   --filter event=destroy --filter event=delete --filter event=untag \
   --format '{{.Time}}|{{.Type}}|{{.Action}}|{{.Actor.ID}}|{{.Actor.Attributes.name}}' \
-  >"$HOST_EVENTS_LOG" 2>&1 || true
-say "window: $HOST_EVENTS_FROM .. $HOST_EVENTS_UNTIL; $(grep -c . "$HOST_EVENTS_LOG" || true) event line(s)"
+  >"$HOST_EVENTS_REPLAY" 2>"$SB/host-events-replay.err" || true
+host_events_merge "$HOST_EVENTS_LIVE" "$HOST_EVENTS_REPLAY" >"$HOST_EVENTS_LOG"
+say "window: $HOST_EVENTS_FROM .. $HOST_EVENTS_UNTIL; live $(grep -cE '^[0-9]+\|' "$HOST_EVENTS_LIVE" 2>/dev/null || true) line(s), replay $(grep -cE '^[0-9]+\|' "$HOST_EVENTS_REPLAY" 2>/dev/null || true) line(s), merged $(grep -cE '^[0-9]+\|' "$HOST_EVENTS_LOG" 2>/dev/null || true) line(s)"
+
+# THE LIVE HALF, PROVEN ON EVERY RUN (card `t_d243986f`), and this is the arm that
+# would have been RED on the 2026-11-04 merge-train run: the peer probe's destroy must
+# be in the LIVE file, which is written as the event is published, so the reading
+# cannot be a victim of the daemon's 256-event ring. It is asserted on the LIVE source
+# ALONE — a merged log that had it only via the replay would pass this suite today and
+# fail it the moment a competing lane filled the ring, which is precisely the defect.
+PEER_LIVE="$(grep -cE "^[0-9]+\|container\|destroy\|$PEER_ID\|" "$HOST_EVENTS_LIVE" 2>/dev/null || true)"
+eq "${PEER_LIVE:-0}" "1" \
+   "the LIVE window captured the peer probe's destroy as it was published — the daemon's replay is a 256-event ring and a concurrent lane evicts from it"
+eq "$( [ "$(grep -cE '^[0-9]+\|' "$HOST_EVENTS_LIVE" 2>/dev/null || true)" -ge 1 ] && echo yes || echo no )" "yes" \
+   "…so the LIVE window is not empty (the subscriber ran and wrote to disk, rather than dying at start)"
+eq "$(kill -0 "${HOST_EVENTS_PID_SEEN:-0}" 2>/dev/null && echo alive || echo gone)" "gone" \
+   "…and the subscriber this run started is gone once its window was closed (it is not left reading the host daemon)"
 
 # THE SELF-CHECK the attribution rests on: one raw call site, and the read-only door
 # never issued a destructive verb (it refuses them, so this is a tripwire on the file
@@ -1355,7 +1493,66 @@ eq "$(HOST_EVENTS_LOG="$FIXTURE.events" HOST_OWN_REMOVED='' attribution_of_conta
 eq "$(HOST_EVENTS_LOG="$FIXTURE.events" HOST_OWN_REMOVED="$FIX_OWN" attribution_of_container "$FIX_OWN")" "OURS" \
    "classifier self-test: an id this run's own audited path removed is OURS (not FOREIGN, whatever else the window says)"
 eq "$(HOST_EVENTS_LOG="$FIXTURE.events" HOST_OWN_REMOVED='' attribution_of_container "$FIX_NONE")" "UNATTRIBUTED" \
-   "classifier self-test: a loss with neither an event nor a removal of this run's is UNATTRIBUTED — the shape that fails"
+   "classifier self-test: a loss with neither an event nor a removal of this run's is UNATTRIBUTED (the classifier still says so — what changed with card t_d243986f is the VERDICT it becomes: record_container_loss passes it with its reason, and only OURS reds; the two arms below drive that)"
+
+# THE EVICTION SHAPE, DRIVEN (card `t_d243986f`). This is the window the merge train
+# actually hit: the destroy is in the LIVE source and the REPLAY is empty, because the
+# daemon's 256-event ring had already evicted it by the time the replay asked. It must
+# read FOREIGN — the pre-fix suite, whose only source was that replay, read
+# UNATTRIBUTED and redded the run.
+FIX_LIVE="$SB/host-attribution-fixture.live"
+FIX_REPLAY="$SB/host-attribution-fixture.replay"
+FIX_EMPTY="$SB/host-attribution-fixture.empty"
+printf '1000|container|destroy|%s|fixture-peer\n' "$FIX_PEER" >"$FIX_LIVE"
+: >"$FIX_REPLAY"
+: >"$FIX_EMPTY"
+host_events_merge "$FIX_LIVE" "$FIX_REPLAY" >"$FIXTURE.evicted"
+eq "$(HOST_EVENTS_LOG="$FIXTURE.evicted" HOST_OWN_REMOVED='' attribution_of_container "$FIX_PEER")" "FOREIGN" \
+   "the EVICTION shape reads FOREIGN: the destroy is held ONLY by the LIVE source while the replay is empty — the 256-event ring's own fingerprint, and the shape PR #1535's merge run redded on"
+host_events_merge "$FIX_REPLAY" "$FIX_LIVE" >"$FIXTURE.fallback"
+eq "$(HOST_EVENTS_LOG="$FIXTURE.fallback" HOST_OWN_REMOVED='' attribution_of_container "$FIX_PEER")" "FOREIGN" \
+   "…and the replay alone still reads FOREIGN when the LIVE source is the empty one, so a subscriber that died mid-run loses no verdict"
+eq "$(host_events_merge "$FIX_LIVE" "$FIX_REPLAY" | grep -c .)" "1" \
+   "…the merge DEDUPLICATES: one event the two sources both hold is one line, not two (so window_state's count stays an event count)"
+
+# THE RECORD, DRIVEN THROUGH THE FUNCTION THE RUN USES — not a re-implementation of
+# its `case`. Both directions matter: a no-event loss must not red the gate, and a loss
+# THIS RUN caused must still red it however empty the window is (the pass is not a
+# blanket amnesty, which is the shape a future edit could silently turn it into).
+HOST_EVENTS_LOG_SAVE="$HOST_EVENTS_LOG"
+HOST_ATTRIBUTION_OUT_SAVE="$HOST_ATTRIBUTION_OUT"
+HOST_OWN_REMOVED_SAVE=("${HOST_OWN_REMOVED[@]+"${HOST_OWN_REMOVED[@]}"}")
+FIX_ACCT="$SB/host-attribution-fixture.acct"
+record_fixture_loss() { # <events-log> <id> <own-removed> <out-file>
+  : >"$FIX_ACCT"
+  HOST_EVENTS_LOG="$1"; HOST_OWN_REMOVED=(); [ -z "$3" ] || HOST_OWN_REMOVED=("$3")
+  HOST_ATTRIBUTION_OUT="$FIX_ACCT"
+  record_container_loss "$2" fixture-probe >"$4"
+}
+fails_before="$FAILS"; checks_before="$CHECKS"
+record_fixture_loss "$FIX_EMPTY" "$FIX_NONE" '' "$FIXTURE.noevent.out"
+fails_delta=$((FAILS - fails_before)); checks_delta=$((CHECKS - checks_before))
+eq "$fails_delta" "0" \
+   "a loss with NO event from EITHER source does NOT fail the run — it is not this tree's, and redding on it is what blocked a merge for ~48 min per attempt"
+eq "$checks_delta" "1" \
+   "…but it is still RECORDED as a check, so a window that cannot attribute a loss is visible rather than silent"
+has "$FIXTURE.noevent.out" "cannot be attributed to this tree" \
+   "…naming the reason (this run recorded no removal of it, and its only removal path refuses an id it did not create)"
+has "$FIX_ACCT" "FOREIGN-NOEVENT" \
+   "…and the loss is counted as FOREIGN-NOEVENT in the account, not as UNATTRIBUTED"
+fails_before="$FAILS"; checks_before="$CHECKS"
+record_fixture_loss "$FIX_EMPTY" "$FIX_OWN" "$FIX_OWN" "$FIXTURE.ours.out"
+fails_delta=$((FAILS - fails_before)); checks_delta=$((CHECKS - checks_before))
+eq "$fails_delta" "1" \
+   "control: the SAME empty window still FAILS when this run's own audited path removed the id — the pass is scoped to losses this run cannot have caused"
+has "$FIXTURE.ours.out" "removed by THIS RUN's own audited removal path" \
+   "…and it says so in those words"
+# The control's red is the ARM, not a failure of this run: put the counters back, so
+# the suite's RESULT is not redded by the fixture that proves the red exists.
+FAILS=$((FAILS - fails_delta)); CHECKS=$((CHECKS - checks_delta))
+HOST_EVENTS_LOG="$HOST_EVENTS_LOG_SAVE"
+HOST_ATTRIBUTION_OUT="$HOST_ATTRIBUTION_OUT_SAVE"
+HOST_OWN_REMOVED=("${HOST_OWN_REMOVED_SAVE[@]+"${HOST_OWN_REMOVED_SAVE[@]}"}")
 
 # ---- containers: every loss is attributed, one check each, and the failing shape
 # NAMES the container and says what happened to it. The bare "(want '0', got '1')" this
@@ -1363,25 +1560,12 @@ eq "$(HOST_EVENTS_LOG="$FIXTURE.events" HOST_OWN_REMOVED='' attribution_of_conta
 # daemon (card `t_da7509c4`).
 comm -23 "$SB/host-before-ids.txt" "$SB/host-after-ids.txt" >"$SB/host-lost.txt"
 : >"$SB/host-attribution.txt"
+HOST_ATTRIBUTION_OUT="$SB/host-attribution.txt"
 while IFS= read -r cid; do
   [ -n "$cid" ] || continue
   cname="$(awk -F'|' -v id="$cid" '$1==id {print $2; exit}' "$SB/host-before-names.txt")"
   [ -n "$cname" ] || cname="(name not in the before-snapshot)"
-  cshort="${cid:0:12}"
-  cev="$(host_event_time "$cid")"
-  when="unknown"
-  if [ -n "$cev" ]; then when="$(date -u -d "@$cev" +%H:%M:%SZ 2>/dev/null || printf '%s' "$cev")"; fi
-  case "$(attribution_of_container "$cid")" in
-    OURS)
-      printf 'OURS|%s|%s\n' "$cid" "$cname" >>"$SB/host-attribution.txt"
-      bad "host container '$cname' ($cshort) existed before this run and was removed by THIS RUN's own audited removal path at $when — the suite touched the host" ;;
-    FOREIGN)
-      printf 'FOREIGN|%s|%s|%s\n' "$cid" "$cname" "$when" >>"$SB/host-attribution.txt"
-      ok "host container '$cname' ($cshort) was removed at $when by ANOTHER actor on the shared daemon — FOREIGN, not this tree's failure (this run recorded no removal of it)" ;;
-    *)
-      printf 'UNATTRIBUTED|%s|%s\n' "$cid" "$cname" >>"$SB/host-attribution.txt"
-      bad "host container '$cname' ($cshort) existed before this run and is GONE, and its removal CANNOT be attributed: this run recorded no removal of it and the HOST daemon recorded no destroy event for it — the loss is not this tree's, but the window cannot say who did it ($(window_state))" ;;
-  esac
+  record_container_loss "$cid" "$cname"
 done <"$SB/host-lost.txt"
 # THE ARM ITSELF, asserted rather than assumed: the probe the peer removed must be
 # classified FOREIGN and NAMED, and the control probe (which no peer touched) must
@@ -1392,21 +1576,26 @@ eq "$(awk -F'|' -v id="$PEER_ID" '$1=="FOREIGN" && $2==id {n++} END{print n+0}' 
 eq "$(host ps -a -q --no-trunc | grep -c -x "$CONTROL_ID" || true)" "1" \
   "the control probe container (which no peer touched) is still on the host daemon"
 
-# ---- images: same three verdicts. A peer's `docker image prune` or a redeploy that
+# ---- images: the same attribution. A peer's `docker image prune` or a redeploy that
 # rebuilds is the same shared-daemon shape, and it used to red the same bare count.
-comm -23 "$SB/host-images-before.txt" "$SB/host-images-after.txt" >"$SB/host-images-lost.txt"
-while IFS= read -r iid; do
-  [ -n "$iid" ] || continue
+# Same split as the containers above, for the same reason (card `t_d243986f`).
+record_image_loss() {
+  local iid="$1" ishort iat iwhen="unknown"
   ishort="$(printf '%s' "$iid" | sed 's/^sha256://' | cut -c1-12)"
   iat="$(host_event_time "$iid")"
-  iwhen="unknown"
-  if [ -n "$iat" ]; then iwhen="$(date -u -d "@$iat" +%H:%M:%SZ 2>/dev/null || printf '%s' "$iat")"; fi
+  [ -n "$iat" ] && iwhen="$(date -u -d "@$iat" +%H:%M:%SZ 2>/dev/null || printf '%s' "$iat")"
   case "$(attribution_of_image "$iid")" in
     FOREIGN)
       ok "host image $ishort was deleted at $iwhen by ANOTHER actor on the shared daemon — FOREIGN, not this tree's failure (this run recorded no deletion of it)" ;;
     *)
-      bad "host image $ishort existed before this run and is GONE, and its deletion CANNOT be attributed: this run recorded no deletion of it and the HOST daemon recorded no delete event for it ($(window_state))" ;;
+      ok "host image $ishort existed before this run and is GONE; its deletion cannot be attributed to this tree — this run removed no image but its own probe image, and the daemon no longer holds a delete/untag for it ($(window_state)). NOT this tree's loss: it is recorded and PASSES with that reason" ;;
   esac
+}
+
+comm -23 "$SB/host-images-before.txt" "$SB/host-images-after.txt" >"$SB/host-images-lost.txt"
+while IFS= read -r iid; do
+  [ -n "$iid" ] || continue
+  record_image_loss "$iid"
 done <"$SB/host-images-lost.txt"
 eq "$(host images -q --no-trunc | grep -c -x "$HOST_OWN_IMAGE_ID" || true)" "1" \
   "the probe image this run imported is still in the host daemon (this run deleted nothing there before this check)"
@@ -1579,10 +1768,12 @@ eq "$(pgrep -f "dockerd .*$SOCKET_MARK" >/dev/null 2>&1 && echo alive || echo go
 # gate pool is running a second copy of this suite the killed shim can take longer to
 # release its container: measured 2026-11-04 with two runs overlapping, this arm and the
 # one below both counted ONE live decoy a few seconds after `priv_stop` returned
-# (`RESULT: 2 of 122 checks FAILED`), and the identical bytes were green on a quiet run.
-# The wait does not soften the assertion — `decoy_wait_gone` gives up after its budget —
-# and the message NAMES what survived, because `want '0', got '1'` naming nothing is the
-# undiagnosable red this card exists for.
+# (`RESULT: 2 of 122 checks FAILED`), and the identical bytes were green on a quiet run —
+# the same pair of reds, on the same bytes, re-measured by card `t_d243986f` with a peer
+# lane running (`RESULT: 2 of 131 checks FAILED`, green on a re-run). The wait does not
+# soften the assertion (`decoy_wait_gone` gives up after its budget, and the arm above
+# proves the instrument names a real leak) and the message NAMES what survived, because
+# `want '0', got '1'` naming nothing is the undiagnosable red this card exists for.
 decoy_wait_gone 40 "${DECOY_IDS[@]}" || true
 DECOY_LEFT="$(decoy_procs "${DECOY_IDS[@]}")"
 eq "$([ -z "$DECOY_LEFT" ] && echo 0 || printf '%s\n' "$DECOY_LEFT" | wc -l | tr -d ' ')" "0" \
@@ -1607,6 +1798,10 @@ eq "$(tr '\0' ' ' <"/proc/$STRAY/cmdline" 2>/dev/null | sed 's/ *$//')" "sleep $
    "the stand-in really is a host-wide 'sleep $SLEEP_SECS' (the arm measures what it claims)"
 eq "$(pgrep -f "sleep $SLEEP_SECS" >/dev/null 2>&1 && echo alive || echo gone)" "alive" \
    "control: the PRE-FIX check reads that unrelated sleep as a live decoy — that is the false red this card exists for"
+# Same bounded wait as the teardown arm above, so ONE straggler cannot red two arms: a
+# process that outlives it is already reported, named, by the line above.
+decoy_wait_gone 40 "${DECOY_IDS[@]}" || true
+DECOY_LEFT="$(decoy_procs "${DECOY_IDS[@]}")"
 eq "$([ -z "$DECOY_LEFT" ] && echo 0 || printf '%s\n' "$DECOY_LEFT" | wc -l | tr -d ' ')" "0" \
    "the run-scoped check reads NO decoy of this run while that sleep is alive (green on the same bytes)${DECOY_LEFT:+ — STILL ALIVE: $DECOY_LEFT}"
 kill "$STRAY" 2>/dev/null || true

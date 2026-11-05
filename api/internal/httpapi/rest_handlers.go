@@ -949,6 +949,46 @@ func (h *RESTHandlers) requireFormMint(w http.ResponseWriter, r *http.Request, a
 	if _, ok := h.requireWriteRole(w, r, actx); !ok {
 		return false
 	}
+	return h.refuseWithoutLiveWorkspace(w, r, actx)
+}
+
+// refuseWithoutLiveWorkspace is the workspace half of the address gate: it
+// reports whether the account can give a form a public ADDRESS today, and
+// writes the refusal when it cannot. It is the same rule requireFormMint uses
+// for a CREATE, split out because a PUBLISH needs it too — and needs it for the
+// same reason (card t_fadfe9f7).
+//
+// WHY PUBLISH NEEDS IT. A form row whose `workspace_id` is NULL has no address
+// at all: every public serving path resolves a form through its workspace
+// (subdomain, custom domain, or — on a self-hosted install — BySlugAnyWorkspace,
+// which joins accounts→workspaces), and the apex /f/<slug> is refused by design
+// (issue #77). `publish_form` and the REST publish/status routes accepted such a
+// row and answered `status: published`, so the merchant was told the page was
+// live while it was 404 everywhere, forever. No new orphan can be MINTED since
+// t_6c0badbe, but the rows that predate it are still one call away from that
+// outcome.
+//
+// WHY THE ACCOUNT, NOT THE ROW. `forms.workspace_id` is maintained from the
+// account: the forms_sync_workspace_id trigger copies accounts.workspace_id on
+// every insert (migration 000045) and WorkspaceStore.CreateForAccount backfills
+// every NULL row when the account is linked. So "the account has no live
+// workspace" is the state that makes the row (and every row it owns)
+// unaddressable, and asking it here also refuses a form whose workspace was
+// SOFT-DELETED — publishing that one is the same dead end, and HasLiveWorkspace
+// is the one query that answers both.
+//
+// The status gate is the caller's: refuse only when the form is ENTERING a live
+// status (dbstore.IsLiveStatus). Moving an orphan back to draft stays allowed —
+// that is the remedy, not a second orphan.
+//
+// Nil store (bare-mode test fixtures only) means "no guard here"; the production
+// literal always sets Workspaces and TestWorkspacesReachesRESTHandlersInMainGo
+// pins that hop. The name deliberately does not start with `require`: the
+// openapi-parity classifier treats every gate a contracted handler names
+// directly as that route's access level, and this route must keep answering to
+// requireWriteRole (a readonly key is still 403, not 409). This check runs
+// AFTER the form is resolved, so a missing/foreign id keeps answering 404.
+func (h *RESTHandlers) refuseWithoutLiveWorkspace(w http.ResponseWriter, r *http.Request, actx *AccountCtx) bool {
 	if h.Workspaces == nil {
 		return true
 	}
@@ -1254,6 +1294,15 @@ func (h *RESTHandlers) publishForm(w http.ResponseWriter, r *http.Request, actx 
 		respondErr(w, r, err)
 		return
 	}
+	// Card t_fadfe9f7: a form with no workspace has no address, so a publish
+	// that answered 200 would be a lie — the row would be `published` and 404
+	// at every URL forever. Refuse with the sentence the create door uses.
+	// AFTER the read, so a missing/foreign id still answers 404, and before the
+	// acknowledgement, so a payment form with nothing to sell is not asked to
+	// confirm a publish that cannot happen.
+	if !h.refuseWithoutLiveWorkspace(w, r, actx) {
+		return
+	}
 	if dbstore.PublishNeedsAck(f, dbstore.FormStatusPublished) && !publishAcknowledged(r) {
 		writePublishNeedsAck(w)
 		return
@@ -1342,6 +1391,14 @@ func (h *RESTHandlers) setFormStatus(w http.ResponseWriter, r *http.Request, act
 	f, ferr := h.Forms.GetByID(r.Context(), actx.Account.ID, id)
 	if ferr != nil {
 		respondErr(w, r, ferr)
+		return
+	}
+	// Card t_fadfe9f7: entering a LIVE status (published/unlisted/private) is a
+	// publish by another name — the dashboard's status control reaches THIS
+	// route — so the same workspace precondition applies here, or the guard on
+	// /publish is one header away from being bypassed. Back to draft stays
+	// allowed: that is how an existing orphan is taken out of a live state.
+	if dbstore.IsLiveStatus(in.Status) && !h.refuseWithoutLiveWorkspace(w, r, actx) {
 		return
 	}
 	// Onboarding gap: entering a LIVE status with a payment form that has
@@ -1637,6 +1694,16 @@ func (h *RESTHandlers) bulkForms(w http.ResponseWriter, r *http.Request, actx *A
 	}
 	if len(ids) == 0 {
 		writeErr(w, http.StatusBadRequest, "ids mesti uuid")
+		return
+	}
+	// Card t_fadfe9f7: a bulk publish must not be a way around the workspace
+	// precondition the single publish applies. The whole call is refused (and
+	// nothing is written) rather than silently skipping the ids: every id in
+	// this batch belongs to the caller's account, so the account's missing
+	// workspace is the one thing that has to change before any of them can be
+	// live. `draft` and `delete` stay allowed — they are how an existing
+	// orphan is taken out of a live state.
+	if in.Action == "publish" && !h.refuseWithoutLiveWorkspace(w, r, actx) {
 		return
 	}
 

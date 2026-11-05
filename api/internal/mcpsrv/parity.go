@@ -956,6 +956,20 @@ func (s *Server) publishFormMCP(
 	if err != nil {
 		return nil, nil, errors.New("borang tidak dijumpai")
 	}
+	// Card t_fadfe9f7: a form cannot go LIVE on an account with no live
+	// workspace. The published row would carry workspace_id NULL (the
+	// forms_sync_workspace_id trigger copies accounts.workspace_id) and every
+	// public serving path resolves a form through its workspace — so the tool
+	// would answer status:published for a page that is 404 at every address
+	// forever (apex /f/<slug> is refused by design, issue #77). Same sentence
+	// and same nil-store tolerance as the CREATE doors (t_7546eda5); the UPDATE
+	// half stays open, and moving the form back to draft stays open, because
+	// that is the remedy for a row that already exists.
+	if dbstore.IsLiveStatus(status) {
+		if err := s.requireLiveWorkspace(ctx, acc); err != nil {
+			return nil, nil, err
+		}
+	}
 	// Onboarding gap: a payment form with nothing to sell must not go live
 	// silently through MCP either — this is the same rule the REST publish and
 	// status routes apply (dbstore.PublishNeedsAck), not a second copy.
@@ -1156,6 +1170,23 @@ func (s *Server) bulkFormsMCP(
 		targets = append(targets, bulkTarget{id: id, acc: acc})
 	}
 	if in.Action == "publish" {
+		// Card t_fadfe9f7: the workspace precondition of publish_form applies
+		// to the bulk door too, or a bulk publish is the way around it. One
+		// account without a live workspace refuses the WHOLE call before any
+		// row is written: those ids would otherwise be reported `updated` and
+		// be 404 at every address forever. A bulk call normally spans one
+		// account (an API key is pinned to exactly that account), so this is
+		// the same refusal the single tool gives, not a partial batch.
+		checked := make(map[string]bool, len(targets))
+		for _, t := range targets {
+			if checked[t.acc] {
+				continue
+			}
+			checked[t.acc] = true
+			if werr := s.requireLiveWorkspace(ctx, t.acc); werr != nil {
+				return nil, nil, werr
+			}
+		}
 		byAccount := make(map[string][]string, len(targets))
 		for _, t := range targets {
 			byAccount[t.acc] = append(byAccount[t.acc], t.id)

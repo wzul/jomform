@@ -93,6 +93,10 @@ func TestEditOwnTemplateSavesConfigAndStaysOutOfTheGallery(t *testing.T) {
 	ctx := context.Background()
 	pool := bundleTestPool(t)
 	acc, _ := bundleFixture(t, ctx, pool)
+	// Since t_fadfe9f7 a form cannot enter a live status on an account with no
+	// live workspace; link one so this test measures the publish mechanic, not
+	// that guard.
+	bundleLinkWorkspace(t, ctx, pool, acc)
 	key := bundleAPIKey(t, ctx, pool, acc)
 	h := newBundleHandlers(pool)
 
@@ -182,6 +186,10 @@ func TestPublishingATemplateBreaksBothLists(t *testing.T) {
 	ctx := context.Background()
 	pool := bundleTestPool(t)
 	acc, _ := bundleFixture(t, ctx, pool)
+	// The status route refuses a live status without a live workspace
+	// (t_fadfe9f7), so link one: this test is about what publishing does to the
+	// two lists, not about that guard.
+	bundleLinkWorkspace(t, ctx, pool, acc)
 	key := bundleAPIKey(t, ctx, pool, acc)
 	h := newBundleHandlers(pool)
 

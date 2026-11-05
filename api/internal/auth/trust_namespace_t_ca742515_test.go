@@ -20,13 +20,18 @@
 //
 // The Valkey-backed half skips without JOMFORM_TEST_VALKEY_URL, matching the
 // convention in this package. Every key it writes is under a per-test namespace
-// and is deleted in the test's cleanup.
+// with a short TTL and is deleted in the test; NOTHING here mints a
+// production-layout key, not even to prove the sweep spares one — that proof is
+// read off the sweep's own SCAN/DEL commands (card t_15694421), because a
+// production-layout key written by a test is residue the moment the run is
+// killed before its cleanup.
 package auth
 
 import (
 	"context"
 	"fmt"
 	"os"
+	"path"
 	"strings"
 	"testing"
 	"time"
@@ -115,34 +120,46 @@ func TestTrustedDevicesSweepRefusesTheUnscopedStore(t *testing.T) {
 // TestTrustedDeviceKeysAreNamespacedAndTheSweepIsScoped is the decisive test:
 // a namespaced store mints all THREE key families under its namespace, the
 // sweep removes exactly those, and NEITHER a peer namespace's keys NOR
-// production-layout keys are touched.
+// production-layout keys are in its reach.
+//
+// The third arm used to be a PRODUCTION-layout store (a session store built
+// with no namespace) that minted `jf:trust:<hash>`,
+// `jf:trustset:probe-trust-prod-<pid>` and
+// `jf:trustmeta:probe-trust-prod-<pid>` with the production TrustTTL (30 days)
+// and asserted the sweep spared them. That mint is the residue this file
+// exists to stop writing: the ONLY thing that removed it was t.Cleanup, so a
+// run killed between the mint and the cleanup (gate timeout, SIGTERM, dispatcher
+// reclaim — all happen on this board) left a month-long key that no namespace
+// sweep can see and that nothing can tell from a live trusted device's record.
+// Measured on the pre-fix tree: SIGKILL right after the IssueDevice loop left
+// `jf:trust:2c560a46…` with TTL 2,591,991 s (~30 days) on the shared test DB
+// (card t_15694421).
+//
+// So the reach of the sweep is asserted from the commands it actually issues —
+// the SCAN patterns and the DEL arguments — instead of from a key written to
+// watch it survive. The production layout is never written to find out, and a
+// killed run can only leave keys under this process's namespace with a
+// two-minute TTL.
 func TestTrustedDeviceKeysAreNamespacedAndTheSweepIsScoped(t *testing.T) {
 	ctx := context.Background()
 	mine := probeStore(t, "trust-mine", WithTrustTTL(2*time.Minute))
 	peer := probeStore(t, "trust-peer", WithTrustTTL(2*time.Minute))
 	// The probeStore cleanup sweeps SESSION keys only; these two own trust keys
 	// too, so clean them up here rather than leave the very residue the card is
-	// about.
+	// about. This is the FAILURE path's belt: the normal path sweeps `peer`
+	// synchronously below, so nothing depends on the exit hook.
 	t.Cleanup(func() {
 		_, _ = peer.TrustedDevices().DeleteNamespaceKeys(context.Background())
 	})
 
-	url := os.Getenv("JOMFORM_TEST_VALKEY_URL")
-	prod, err := NewSessions(url)
-	if err != nil {
-		t.Fatalf("production-layout store: %v", err)
-	}
-	t.Cleanup(func() { _ = prod.Close() })
-
-	mineTD, peerTD, prodTD := mine.TrustedDevices(), peer.TrustedDevices(), prod.TrustedDevices()
+	mineTD, peerTD := mine.TrustedDevices(), peer.TrustedDevices()
 	mineNS, peerNS := mine.KeyNamespace(), peer.KeyNamespace()
 
 	users := map[string]string{
 		"mine": fmt.Sprintf("probe-trust-mine-%d", os.Getpid()),
 		"peer": fmt.Sprintf("probe-trust-peer-%d", os.Getpid()),
-		"prod": fmt.Sprintf("probe-trust-prod-%d", os.Getpid()),
 	}
-	stores := map[string]*TrustedDevices{"mine": mineTD, "peer": peerTD, "prod": prodTD}
+	stores := map[string]*TrustedDevices{"mine": mineTD, "peer": peerTD}
 	tokens := map[string]string{}
 	for label, td := range stores {
 		tok, err := td.IssueDevice(ctx, users[label], "probe-ua", "10.0.0.1")
@@ -151,9 +168,6 @@ func TestTrustedDeviceKeysAreNamespacedAndTheSweepIsScoped(t *testing.T) {
 		}
 		tokens[label] = tok
 	}
-	// The production store writes production-layout keys; the test stores must
-	// not, and they must be removed even when the sweep below fails.
-	t.Cleanup(func() { _ = prodTD.RevokeAll(context.Background(), users["prod"]) })
 
 	// Every store wrote all three families where its key builder says it did.
 	for label, td := range stores {
@@ -169,18 +183,31 @@ func TestTrustedDeviceKeysAreNamespacedAndTheSweepIsScoped(t *testing.T) {
 		}
 	}
 
-	// The test stores are under their namespace...
+	// Every family of the test stores is under their namespace...
 	for _, label := range []string{"mine", "peer"} {
 		td := stores[label]
 		h := td.HashFor(tokens[label])
-		if !strings.HasPrefix(td.trustKey(h), TrustKeyPrefix+td.namespace+":") {
-			t.Errorf("%s trust token key %q is not under the namespace %q", label, td.trustKey(h), td.namespace)
+		got := map[string]string{
+			"token": td.trustKey(h),
+			"set":   td.trustSetKey(users[label]),
+			"meta":  td.trustMetaKey(users[label]),
+		}
+		want := map[string]string{
+			"token": TrustKeyPrefix + td.namespace + ":",
+			"set":   TrustSetKeyPrefix + td.namespace + ":",
+			"meta":  TrustMetaKeyPrefix + td.namespace + ":",
+		}
+		for fam := range want {
+			if !strings.HasPrefix(got[fam], want[fam]) {
+				t.Errorf("%s %s key %q is not under the namespace %q", label, fam, got[fam], td.namespace)
+			}
 		}
 	}
-	// ...and the production store is under the bare layout, unchanged.
-	if got, want := prodTD.trustKey(prodTD.HashFor(tokens["prod"])), TrustKeyPrefix+prodTD.HashFor(tokens["prod"]); got != want {
-		t.Errorf("production trust key = %q, want the bare %q", got, want)
-	}
+
+	// Record what the sweep issues. Added AFTER the setup reads, so the recorded
+	// commands are the sweep's alone.
+	rec := &sweepCommands{}
+	mine.rdb.AddHook(rec)
 
 	deleted, err := mineTD.DeleteNamespaceKeys(ctx)
 	if err != nil {
@@ -189,6 +216,61 @@ func TestTrustedDeviceKeysAreNamespacedAndTheSweepIsScoped(t *testing.T) {
 	if deleted != 3 {
 		t.Errorf("sweep deleted %d key(s), want exactly the 3 (token + set + meta) this namespace owned", deleted)
 	}
+
+	// The sweep may only SCAN its own namespace, once per family...
+	if len(rec.patterns) != 3 {
+		t.Fatalf("the sweep issued %d SCAN pattern(s) %v, want one per key family (the reach assertions below would be vacuous)", len(rec.patterns), rec.patterns)
+	}
+	wantPatterns := map[string]bool{
+		mineTD.trustKeyPrefix() + "*":  true,
+		mineTD.trustSetPrefix() + "*":  true,
+		mineTD.trustMetaPrefix() + "*": true,
+	}
+	for _, pattern := range rec.patterns {
+		if !wantPatterns[pattern] {
+			t.Errorf("the sweep scanned %q, which is not one of its own namespaced patterns %v", pattern, wantPatterns)
+		}
+	}
+	// ...and may only DEL keys inside it.
+	if len(rec.deleted) == 0 {
+		t.Fatal("the sweep DELeted nothing — the assertion below would be vacuous")
+	}
+	inNamespace := func(key string) bool {
+		for _, root := range []string{TrustKeyPrefix, TrustSetKeyPrefix, TrustMetaKeyPrefix} {
+			if strings.HasPrefix(key, root+mineNS+":") {
+				return true
+			}
+		}
+		return false
+	}
+	for _, key := range rec.deleted {
+		if !inNamespace(key) {
+			t.Errorf("the sweep DELeted %q, which is outside its namespace %q — a test must never delete a key it did not write", key, mineNS)
+		}
+	}
+	for _, name := range rec.other {
+		switch name {
+		case "flushdb", "flushall", "keys":
+			t.Errorf("the sweep issued %q — it must only SCAN/DEL its own namespace", name)
+		}
+	}
+
+	// The property the deleted arm used to demonstrate at the server: no pattern
+	// the sweep issued can match a production-layout key name, so a live API's
+	// trusted device is out of reach without ever writing one.
+	productionKeys := []string{
+		TrustKeyPrefix + hashOf("a-production-layout-trust-device"),
+		TrustSetKeyPrefix + "a-production-layout-user",
+		TrustMetaKeyPrefix + "a-production-layout-user",
+	}
+	for _, pk := range productionKeys {
+		for _, pattern := range rec.patterns {
+			if ok, err := path.Match(pattern, pk); err == nil && ok {
+				t.Errorf("sweep pattern %q matches the production-layout key %q — the sweep could delete a live API's trusted device", pattern, pk)
+			}
+		}
+	}
+
 	if left := scanPattern(t, mine.Client(), "jf:trust:"+mineNS+":*"); len(left) != 0 {
 		t.Errorf("token keys survived their own namespace sweep: %v", left)
 	}
@@ -207,10 +289,20 @@ func TestTrustedDeviceKeysAreNamespacedAndTheSweepIsScoped(t *testing.T) {
 			t.Errorf("a PEER namespace lost keys under %q (%d left) — a test must never delete a key it did not write", pattern, len(got))
 		}
 	}
-	prodHash := prodTD.HashFor(tokens["prod"])
-	for _, k := range []string{TrustKeyPrefix + prodHash, TrustSetKeyPrefix + users["prod"], TrustMetaKeyPrefix + users["prod"]} {
-		if n, err := mine.Client().Exists(ctx, k).Result(); err != nil || n != 1 {
-			t.Errorf("a PRODUCTION-layout trust key %q was swept (exists=%d err=%v) — that is a live API's trusted device", k, n, err)
+
+	// The normal path cleans `peer` up here rather than in the exit hook, so a
+	// test that reaches this line leaves nothing even if the process is killed
+	// between it and TestMain.
+	if _, err := peerTD.DeleteNamespaceKeys(ctx); err != nil {
+		t.Errorf("sweep the peer namespace: %v", err)
+	}
+	for _, pattern := range []string{
+		"jf:trust:" + peerNS + ":*",
+		"jf:trustset:" + peerNS + ":*",
+		"jf:trustmeta:" + peerNS + ":*",
+	} {
+		if left := scanPattern(t, mine.Client(), pattern); len(left) != 0 {
+			t.Errorf("peer keys survived their own sweep under %q: %v", pattern, left)
 		}
 	}
 }

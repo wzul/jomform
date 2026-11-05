@@ -54,9 +54,8 @@ import (
 // reason each. Every entry must match a call that exists, or the guard fails as
 // stale.
 var sessionStoreAllowlist = map[string]string{
-	"internal/httpapi/auth_hardening_isolation_test.go:TestReclaimLeavesPeersLoginCountersAlone":             "opens an unscoped store only to reach .Client() for seeding and deleting its own peer counter/sentinel — it mints no session",
-	"internal/auth/session_namespace_t_e4c8ea65_test.go:TestKeyNamespaceIsValidated":                         "builds the production-layout store to read keyPrefix() only — it mints nothing, and that unchanged layout is what the test pins",
-	"internal/auth/trust_namespace_t_ca742515_test.go:TestTrustedDeviceKeysAreNamespacedAndTheSweepIsScoped": "builds a PRODUCTION-layout store on purpose, to prove the trusted-device sweep cannot reach production keys; it mints no SESSION key (its trust keys are revoked in the test)",
+	"internal/httpapi/auth_hardening_isolation_test.go:TestReclaimLeavesPeersLoginCountersAlone": "opens an unscoped store only to reach .Client() for seeding and deleting its own peer counter/sentinel — it mints no session",
+	"internal/auth/session_namespace_t_e4c8ea65_test.go:TestKeyNamespaceIsValidated":             "builds the production-layout store to read keyPrefix() only — it mints nothing, and that unchanged layout is what the test pins",
 }
 
 // sessionStoreCall is one session-store constructor call in a test file.

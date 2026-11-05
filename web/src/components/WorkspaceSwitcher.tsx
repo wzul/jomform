@@ -43,8 +43,13 @@ export function WorkspaceSwitcher({
   // dropdown shows a "make this the default" action for the active workspace
   // (and marks the current default). onSetDefault(workspaceId) persists the
   // choice server-side.
+  //
+  // CARD t_f6de6395: it resolves to the SENTENCE to render when the write was
+  // REFUSED, or null when it applied. The refusal is rendered HERE rather than
+  // in the caller because the panel closes on click — a sentence inside the
+  // panel would unmount with it, which is exactly how the silence happened.
   defaultWorkspaceId?: string;
-  onSetDefault?: (workspaceId: string) => void;
+  onSetDefault?: (workspaceId: string) => Promise<string | null>;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -53,6 +58,8 @@ export function WorkspaceSwitcher({
   const [slug, setSlug] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Card t_f6de6395: the sentence for a REFUSED set/clear default, or null.
+  const [defaultError, setDefaultError] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   // Issue #460: ref to the dropdown panel itself. In the drawer (fullWidth)
   // the panel renders in flow inside the drawer's scroll body; when it opens
@@ -95,6 +102,19 @@ export function WorkspaceSwitcher({
     if (!role) return "";
     if (role === "owner") return t("role.owner");
     return t(`role.${role}` as Key) || role;
+  }
+
+  // Card t_f6de6395: a set/clear of the default workspace is a WRITE the server
+  // can refuse. The panel closes on click (the action is fire-and-wait), so the
+  // outcome is rendered under the TRIGGER — outside the panel — and the sentence
+  // stays until the next attempt. Before this the caller ignored the status and
+  // swallowed the network error, so a refusal looked like a click that did
+  // nothing.
+  async function applyDefault(workspaceId: string) {
+    if (!onSetDefault) return;
+    setDefaultError(null);
+    const failure = await onSetDefault(workspaceId);
+    if (failure) setDefaultError(failure);
   }
 
   async function createWorkspaceSubmit(e: React.FormEvent) {
@@ -261,7 +281,7 @@ export function WorkspaceSwitcher({
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    onSetDefault("");
+                    void applyDefault("");
                     setOpen(false);
                   }}
                   className="min-h-11 w-full rounded-md px-2.5 py-1.5 text-left text-sm text-[var(--jf-muted)] hover:bg-slate-50 hover:text-red-700"
@@ -273,7 +293,7 @@ export function WorkspaceSwitcher({
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    onSetDefault(active.id);
+                    void applyDefault(active.id);
                     setOpen(false);
                   }}
                   // The two STATES paint on different surfaces, so they take
@@ -369,6 +389,27 @@ export function WorkspaceSwitcher({
             )}
           </div>
         </div>
+      )}
+
+      {/* Card t_f6de6395: a REFUSED set/clear default is a real answer and must
+          be visible. `role="alert"` makes it a live region, so a screen reader
+          is told as well as a sighted merchant. It sits under the TRIGGER, not
+          inside the panel, because the panel has already closed by the time the
+          answer lands (WorkspaceSwitcher's applyDefault). Desktop paints it in
+          the panel's own slot (absolute, same width, below the chip); the drawer
+          (fullWidth) paints it in flow, where it is visible without closing the
+          drawer. z-40 keeps a re-opened panel (z-50) above it. */}
+      {defaultError && (
+        <p
+          role="alert"
+          className={
+            fullWidth
+              ? "mt-1 break-words rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-sm text-red-700"
+              : "absolute right-0 top-full z-40 mt-1 w-64 break-words rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-sm text-red-700"
+          }
+        >
+          {defaultError}
+        </p>
       )}
     </div>
   );

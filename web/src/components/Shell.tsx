@@ -8,6 +8,8 @@ import { useSession } from "./session";
 import { SessionFault } from "./SessionFault";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { clearPerUserStorage, clearUnknownWorkspaceScope, enterWorkspace, publishWorkspaceScope } from "../lib/workspace";
+import { errorBodyOf, fetchOrThrow } from "../lib/wsfetch";
+import { translateApiErr } from "../lib/apiErr";
 
 // AppShell: fixed left sidebar + topbar + content area. Light theme.
 // Issue #29: nav links are Next <Link> (client-side transitions + prefetch,
@@ -291,17 +293,47 @@ export function Shell({
 
   // Issue #164: set/clear the user's default workspace (server-side). Empty id
   // clears it, so the workspace-picker prompt returns on the next login.
-  async function setDefaultWorkspace(workspaceId: string) {
+  //
+  // THE OUTCOME IS PART OF THE CONTRACT (card t_f6de6395): this resolves to the
+  // SENTENCE to show when the write was refused, or null when it applied — the
+  // switcher renders it (WorkspaceSwitcher's onSetDefault). Before this the
+  // status was never read and a bare `catch {}` swallowed transport errors, so
+  // a 400/403/500 and a dead network were BOTH invisible: the menu had already
+  // closed and reload() re-read the unchanged state, so the merchant saw
+  // nothing happen and had no reason to think anything had gone wrong.
+  //
+  // `fetchOrThrow` is the shared "was this a failure" decision (lib/wsfetch.ts)
+  // — the module that owns isUnauthStatus/isScopeRefusal. No status branch is
+  // taken here on purpose: those rules exist to stop a TENANCY refusal (a 403
+  // naming `workspace.notFound`) from being mistaken for a dead session, which
+  // only matters for a surface that NAVIGATES on unauth. This one does not — a
+  // refused WRITE is not a dead session, and the next scoped read still routes
+  // through the session's own unauth path — so the whole classification would
+  // be a branch with one outcome. A hand-rolled `status === 401 || status ===
+  // 403` never appears here for the same reason it must not appear anywhere:
+  // it would bounce a signed-in merchant for their own stale slug (t_da4b2031).
+  async function setDefaultWorkspace(workspaceId: string): Promise<string | null> {
     try {
-      await fetch("/api/auth/profile/default-workspace", {
+      await fetchOrThrow("/api/auth/profile/default-workspace", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workspace_id: workspaceId }),
       });
-    } catch {
-      // Best-effort; the picker/profile surfaces errors on its own path.
+    } catch (err) {
+      // The DIRECTION picks the sentence: a non-empty id is a SET, "" is a
+      // CLEAR. Both literals are spelled out rather than held in a `Key`
+      // variable, because src/lib/i18nKeys.test.ts only resolves a literal call
+      // site — a dynamic key is coverage the guard cannot see.
+      const fallback = workspaceId === "" ? t("workspace.clearDefaultFail") : t("workspace.setDefaultFail");
+      // A NAMED machine code gets its own translated sentence, the same rule
+      // workspace-picker uses (issue #6177: never render the server's Malay
+      // prose); with no code — or one this client does not know — the
+      // direction's own sentence is the answer.
+      return translateApiErr(errorBodyOf(err), t) || fallback;
     }
+    // Only a successful write changes anything, so only it re-reads the bundle.
     reload();
+    return null;
   }
 
   async function signOut() {

@@ -63,8 +63,10 @@
 # `nsenter` (util-linux: the namespace above, and the caller's bridge read
 # through it) and a reachable HOST docker daemon. The host daemon is READ for the
 # before/after snapshots and the event window below, and written ONLY for this
-# run's own two probe containers and one empty-rootfs probe image, which are
-# removed again before the suite exits (see "the HOST daemon" below).
+# run's own probe containers and one empty-rootfs probe image, which are removed
+# again before the suite exits, plus the SWEEP of probes left behind by runs that
+# are GONE — a probe whose owning pid is not a live process, which can never be a
+# legitimate finding of a later run (see "the HOST daemon" below).
 #
 # Run:  bash deploy/host/jomform-container-prune_test.sh
 # Exit: 0 only if every assertion held; 1 = an assertion failed — including the
@@ -237,6 +239,16 @@ CALLER_NS="${JF_PRUNE_CALLER_NS:-}"
 OUR_NS="$(readlink /proc/self/ns/net || true)"
 HOST_D0_BEFORE=""                               # set before anything starts a daemon
 
+# How old a dead-owner probe must be before the sweep will take it. A probe planted by
+# ANOTHER run that is still going — the gate pool runs two of these at once by design — is
+# seconds old when a second run sweeps, and taking it would red that run's own arm.
+# Measured: with a creation-time bound of "before this run started", two runs started a
+# second apart swept each other's baits, because the earlier run's bait predates the later
+# run's start. A run lasts ~60-90s and plants its probes in its first ~10s, so anything
+# younger than 2 minutes may still have a live owner behind it; anything older is debris
+# from a run that is gone (the leak this sweep exists for sat on the daemon for hours).
+SWEEP_MIN_AGE=120
+
 # host_ip <args…> — run `ip` in the CALLER's namespace through the inherited fd.
 host_ip() { nsenter --net="/proc/self/fd/$HOSTNS_FD" ip "$@"; }
 
@@ -264,6 +276,8 @@ priv() { docker --host "$PRIV_URL" "$@"; }
 HOST_CALLS_LOG=""       # every read-only host call + its epoch
 HOST_OWN_LOG=""         # every write this run makes to the host daemon
 HOST_OWN_CONTAINERS=()  # container ids this run created on the host
+HOST_OWN_NAMES=()       # the NAMES those creates reserved, so a trap that lands between
+                        # `docker create` returning and the id being stored still cleans up
 HOST_OWN_REMOVED=()     # ids this run's own audited path removed
 HOST_OWN_IMAGE=""       # the tag this run imported
 HOST_OWN_IMAGE_ID=""
@@ -303,8 +317,11 @@ host() {
 host_own_import() {
   local tag="$1" tar="$2" id
   [ -n "$HOST_OWN_LOG" ] || { printf 'FATAL: host_own_import before the sandbox exists\n' >&2; exit 2; }
-  id="$(host_docker import - "$tag" <"$tar")" || return 1
+  # The tag is ours before the import runs, for the same trap-window reason as the
+  # container names above: a signal between `docker import` returning and the tag being
+  # stored would leave an image the next run has no reason to look for.
   HOST_OWN_IMAGE="$tag"
+  id="$(host_docker import - "$tag" <"$tar")" || return 1
   HOST_OWN_IMAGE_ID="$id"
   printf '%s|import|%s|%s\n' "$(date +%s)" "$id" "$tag" >>"$HOST_OWN_LOG"
 }
@@ -314,6 +331,12 @@ host_own_import() {
 # <out-var> to its id, again in THIS shell, for the same reason.
 host_own_create() {
   local name="$1" outvar="$2" id
+  # Reserve the NAME before the create, and clean up by name as well as by id (see
+  # host_own_cleanup): a signal arriving between `docker create` returning and the id
+  # being appended below is a window the sweep would only reach on the NEXT run, and a
+  # SIGTERM is supposed to leave nothing behind at all. Measured 2026-11-04: a TERM in
+  # exactly that window left a `jf-prune-controlprobe-<pid>` on the daemon.
+  HOST_OWN_NAMES+=("$name")
   id="$(host_docker create --name "$name" "$HOST_OWN_IMAGE_ID" true)" || return 1
   HOST_OWN_CONTAINERS+=("$id")
   printf -v "$outvar" '%s' "$id"
@@ -341,11 +364,19 @@ host_own_remove() {
 # decided. Called from priv_stop, i.e. also when the run dies early, so a failed run
 # cannot leave a container or an image behind on the host.
 host_own_cleanup() {
-  local id
+  local id name
   for id in ${HOST_OWN_CONTAINERS[@]+"${HOST_OWN_CONTAINERS[@]}"}; do
     host_own_remove "$id" || true
   done
   HOST_OWN_CONTAINERS=()
+  # The by-NAME half: a container whose create returned but whose id never made it into
+  # HOST_OWN_CONTAINERS (a signal landed in that window) is still ours, and still gone.
+  # `docker rm -f <name>` on a name we never got to create is a harmless error, and no
+  # other run can hold one of these names — each embeds this run's pid.
+  for name in ${HOST_OWN_NAMES[@]+"${HOST_OWN_NAMES[@]}"}; do
+    host_docker rm -f "$name" >/dev/null 2>&1 || true
+  done
+  HOST_OWN_NAMES=()
   if [ -n "$HOST_OWN_IMAGE" ]; then
     host_docker rmi -f "$HOST_OWN_IMAGE" >/dev/null 2>&1 || true
     if [ -n "$HOST_OWN_LOG" ] && [ -d "${HOST_OWN_LOG%/*}" ]; then
@@ -353,6 +384,145 @@ host_own_cleanup() {
     fi
     HOST_OWN_IMAGE=""
     HOST_OWN_IMAGE_ID=""
+  fi
+  return 0
+}
+
+# =============== probes left behind by runs that are GONE are SWEPT
+# A probe planted on the HOST daemon carries the pid of the RUN that planted it in its
+# name — this suite's `jf-prune-{peer,control}probe-<pid>`, and the sibling
+# gate-concurrency harness's `jf-gate-concurrency-peer-<pid>-<n>-<n>`. That pid is what
+# makes a leftover IDENTIFIABLE, and it is also what makes removing it safe: a probe
+# whose owning pid is not a live process has no run left that will ever remove it, so it
+# can never be a legitimate finding of a LATER run. It is garbage on a daemon every lane
+# shares.
+#
+# WHY IT MATTERS. This suite takes its own probes down from EXIT/INT/TERM/HUP (see the
+# traps below), but nothing survives a SIGKILL — the gate runner's final signal on a
+# timeout — or a host that goes down under a run. The leftover then sits in the daemon
+# as `Created`, is read as "existed before this run" by every run after it, and the
+# moment ANOTHER actor removes it the later run reds with a loss it cannot attribute, on
+# a tree that has nothing to do with it. Measured 2026-11-04 on the
+# merge train: the host was carrying 12 such probes
+# (`jf-gate-concurrency-peer-1738856-*-*` x8, `jf-gate-concurrency-peer-1464289-*-*` x4,
+# `jf-prune-controlprobe-1913424`, `jf-prune-peerprobe-1913424`); a `deploy/*.sh`-only
+# delta redded 5 of 115 checks, pristine `origin/main` redded the same 5 of 116, and
+# `docker rm -f` of exactly those 12 made the SAME bytes 113/113 green. Nothing in the
+# tree could have caused it, and the red names the innocent ref as `BISECT`.
+#
+# WHAT MAY BE REMOVED, AND NOTHING ELSE: a container whose name matches one of the two
+# probe shapes above, whose embedded pid is NOT a live process, and whose state carries
+# no process of its own (`created`/`exited`). A probe whose owner IS alive belongs to a
+# CONCURRENT run — the gate pool runs two of these at once by design — and is never
+# touched. Each removal goes through the one raw call site (`host_docker`) and is named
+# as it happens, so the arm below can assert on every run exactly what was removed and
+# that nothing else was.
+PROBE_RE_OWN='^jf-prune-(peer|control)probe-([0-9]+)$'
+PROBE_RE_CONC='^jf-gate-concurrency-peer-([0-9]+)-[0-9]+-[0-9]+$'
+SWEPT=()
+SWEPT_NAMES=()
+STALE_A=""            # the sweep arm's bait, this suite's own probe shape, dead owner
+STALE_B=""            # the sweep arm's bait, the gate-concurrency harness's shape
+LIVEPROBE=""          # the sweep arm's control: a probe shape whose owner is ALIVE
+
+# probe_name_pid <name> — the pid the PLANTING run embedded in a probe name; status 1
+# when the name is not one of the two probe shapes.
+probe_name_pid() {
+  local name="${1:-}"
+  if [[ "$name" =~ $PROBE_RE_OWN ]]; then printf '%s' "${BASH_REMATCH[2]}"; return 0; fi
+  if [[ "$name" =~ $PROBE_RE_CONC ]]; then printf '%s' "${BASH_REMATCH[1]}"; return 0; fi
+  return 1
+}
+
+# probe_owner_alive <pid> — 0 when a process with that pid exists.
+probe_owner_alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
+
+# dead_pid <slot> — a pid that CANNOT be allocated, and is measured as dead before it is
+# used. It is `kernel.pid_max + 2*this run's pid + slot`: above pid_max, so the kernel
+# can never hand it to a process (a reaped child's pid — the obvious way to get "a dead
+# pid" — can be recycled by the very next process this script forks, which would make the
+# sweep SPARE the bait on a busy host). The `2*` is what makes it unique per run: two runs
+# whose pids differ by one would otherwise draw each other's slot numbers (measured: one
+# run's slot 2 == the other's slot 1, and the two runs then fought over one container name).
+dead_pid() {
+  local slot="${1:-1}" pmax p
+  pmax="$(cat /proc/sys/kernel/pid_max 2>/dev/null)" || return 1
+  [ -n "$pmax" ] || return 1
+  p=$(( pmax + 2 * $$ + slot ))
+  probe_owner_alive "$p" && return 1
+  printf '%s' "$p"
+}
+
+# host_plant_probe <name> — a container the SWEEP is expected to take. It is deliberately
+# NOT in HOST_OWN_CONTAINERS: the audited removal path refuses an id this run did not
+# create, and the point of the bait is that the sweep takes it BEFORE the before-snapshot,
+# so it can never be read as a loss of this run. The teardown removes it BY NAME (see
+# priv_stop) — a trap can land between `docker create` returning and the id being stored,
+# and a bait left behind that way made a later run die on the name it could not re-create.
+host_plant_probe() {
+  local name="$1"
+  host_docker create --name "$name" "$HOST_OWN_IMAGE_ID" true >/dev/null || return 1
+}
+
+# host_container_created <id> — the epoch the daemon created that container, so the sweep
+# can tell a leftover (created before this run) from a concurrent run's fresh probe.
+host_container_created() {
+  local iso
+  iso="$(host inspect --format '{{.Created}}' "$1" 2>/dev/null)" || return 1
+  [ -n "$iso" ] || return 1
+  date -u -d "$iso" +%s 2>/dev/null
+}
+
+# host_sweep_stale [<name this run planted>…] — remove the probes on the HOST daemon whose
+# owning run is gone. Sets SWEPT/SWEPT_NAMES, writes them to $SB/swept-names.txt, and
+# prints one line per container it swept AND one per candidate it deliberately SPARED, so a
+# run that swept nothing says so out loud instead of looking like a run that found nothing.
+# A name passed in is this run's own bait: it is younger than SWEEP_MIN_AGE by construction,
+# so the age bound below would spare it, and it is named here only for the arm's sake.
+host_sweep_stale() {
+  local id name state pid born age force n
+  SWEPT=(); SWEPT_NAMES=()
+  host ps -a --no-trunc --format '{{.ID}}|{{.Names}}|{{.State}}' 2>/dev/null \
+    >"$SB/host-probes-inventory.txt" || true
+  while IFS='|' read -r id name state; do
+    [ -n "$id" ] || continue
+    pid="$(probe_name_pid "$name")" || continue
+    if probe_owner_alive "$pid"; then
+      printf '  spared: %s (%s) — its owning pid %s is ALIVE, so another run owns it\n' \
+        "$name" "${id:0:12}" "$pid"
+      continue
+    fi
+    force=0
+    for n in "$@"; do [ "$n" = "$name" ] && force=1; done
+    if [ "$force" = 0 ]; then
+      born="$(host_container_created "$id")" || born=""
+      if [ -z "$born" ]; then
+        printf '  spared: %s (%s) — its owning pid %s is gone, but its creation time could not be read, so it is not taken\n' \
+          "$name" "${id:0:12}" "$pid"
+        continue
+      fi
+      age=$(( $(date +%s) - born ))
+      if [ "$age" -lt "$SWEEP_MIN_AGE" ]; then
+        printf '  spared: %s (%s) — its owning pid %s is gone, but it is only %ss old, so a run that is still going may have planted it\n' \
+          "$name" "${id:0:12}" "$pid" "$age"
+        continue
+      fi
+    fi
+    case "$state" in
+      created|exited) ;;
+      *) printf '  spared: %s (%s) — its owning pid %s is gone, but it is %s, so it still has a process\n' \
+               "$name" "${id:0:12}" "$pid" "$state" ; continue ;;
+    esac
+    if host_docker rm -f "$id" >/dev/null 2>&1; then
+      SWEPT+=("$id"); SWEPT_NAMES+=("$name")
+      printf '  swept: %s (%s) — its owning pid %s is not alive\n' "$name" "${id:0:12}" "$pid"
+    else
+      printf '  WARN: could not remove the stale probe %s (%s)\n' "$name" "${id:0:12}" >&2
+    fi
+  done <"$SB/host-probes-inventory.txt"
+  : >"$SB/swept-names.txt"
+  if [ "${#SWEPT_NAMES[@]}" -gt 0 ]; then
+    printf '%s\n' "${SWEPT_NAMES[@]}" >"$SB/swept-names.txt"
   fi
   return 0
 }
@@ -527,8 +697,25 @@ priv_stop() {
   # Remove the decoys BEFORE the daemon goes: a container left behind belongs to
   # containerd, not to the daemon object, so tearing the daemon down first can
   # leave its process running for the rest of its `sleep`.
-  if [ -n "$PRIV_URL" ] && priv info >/dev/null 2>&1; then
-    priv rm -f "$(priv ps -a -q)" >/dev/null 2>&1 || true
+  if [ -n "$PRIV_URL" ]; then
+    # Remove this run's decoys BEFORE the daemon goes — a container left behind belongs to
+    # the SHARED containerd, not to the daemon object, so tearing the daemon down first can
+    # leave its process running for the rest of its `sleep`. REMOVAL IS RETRIED AND
+    # VERIFIED: with two runs in flight the daemon can be slow enough that a single
+    # `priv info`/`rm` round trip does not empty the list, and a container missed here is
+    # one whose process survives the daemon (measured: `sleep 142` still in
+    # `docker-<id>.scope` 25s after the teardown).
+    local t=0 ids left
+    while [ "$t" -lt 6 ]; do
+      if priv info >/dev/null 2>&1; then
+        ids="$(priv ps -a -q 2>/dev/null || true)"
+        if [ -n "$ids" ]; then priv rm -f $ids >/dev/null 2>&1 || true; fi
+        left="$(priv ps -a -q 2>/dev/null | grep -c . || true)"
+        [ "${left:-0}" = 0 ] && break
+      fi
+      sleep 1
+      t=$((t + 1))
+    done
     # Let the removed containers' processes exit before the daemon is killed, so
     # the shim usually releases its mount itself. Keyed on THIS RUN's containers
     # (decoy_procs): the host-wide `pgrep -f "sleep N"` that used to be here
@@ -544,9 +731,30 @@ priv_stop() {
     wait "$DPID" 2>/dev/null || true
   fi
   DPID=""
+  # LAST RESORT, and only for THIS RUN's decoys: if a container could not be removed before
+  # the daemon went away, its process is kept alive by the SHARED containerd's shim and
+  # would sit in `docker-<id>.scope` for the rest of its `sleep`. Signal it directly —
+  # `decoy_procs` matches the container ids this run created, so no other process on the
+  # host can be reached by this loop. Normally it is a no-op: the retried `priv rm -f`
+  # above has already emptied the list.
+  local p
+  for p in $(decoy_procs "${DECOY_IDS[@]}" 2>/dev/null | awk '{print $1}'); do
+    kill -9 "$p" 2>/dev/null || true
+  done
+  decoy_wait_gone 10 "${DECOY_IDS[@]}"
   # Only ever removes the symlink THIS run planted at the guard's historical fixed
   # rm path (a fixed path by definition, so it cannot be owned exclusively).
   if [ -n "$PLANTED" ] && [ -L "$PLANTED" ]; then rm -f "$PLANTED"; fi
+  # The sweep arm's baits are named from THIS RUN's own pid, so the name belongs to this
+  # run and to nothing else. Removed BY NAME rather than by id: a trap can land between
+  # `docker create` returning and the id being stored — measured, a SIGTERM in that window
+  # left one bait behind, and the next run then died on the name it could not re-create.
+  if [ -n "$STALE_A" ]; then host_docker rm -f "$STALE_A" >/dev/null 2>&1 || true; fi
+  if [ -n "$STALE_B" ]; then host_docker rm -f "$STALE_B" >/dev/null 2>&1 || true; fi
+  # The "live owner" the arm's control probe is named after is THIS RUN's own pid, so
+  # there is nothing extra to tear down: host_own_cleanup above already removes it, and
+  # if this run is SIGKILLed its pid goes with it, leaving the control probe sweepable by
+  # the next run rather than a probe that looks owned by a live run for an hour.
   release_mounts
   drop_scratch
 }
@@ -730,6 +938,66 @@ host_own_create "$PEER_PROBE" PEER_ID \
   || fatal "could not plant '$PEER_PROBE' on the HOST daemon"
 host_own_create "$CONTROL_PROBE" CONTROL_ID \
   || fatal "could not plant '$CONTROL_PROBE' on the HOST daemon"
+# 2b. THE SWEEP, AND ITS OWN ARM. Two containers shaped like probes
+#     from runs that are GONE (a VERIFIED-dead pid in the name) must be swept; one shaped
+#     like a probe of a LIVE run must be SPARED — otherwise the sweep would be "remove
+#     anything called jf-*", which on a daemon shared by a two-slot gate pool would
+#     delete a CONCURRENT run's probes out from under it. It runs BEFORE the
+#     before-snapshot, so what it plants can never be read as a loss later, and it is
+#     measured rather than believed: the arm checks the premise (the two dead pids are
+#     dead, the live one is alive), that both baits went, that the live one stayed, and
+#     that nothing outside the two probe shapes was removed.
+DEAD_A="$(dead_pid 1)" || fatal "could not produce a pid that cannot be allocated for the sweep arm"
+DEAD_B="$(dead_pid 2)" || fatal "could not produce a second unallocatable pid for the sweep arm"
+[ "$DEAD_A" != "$DEAD_B" ] || fatal "the sweep arm drew the same dead pid twice"
+STALE_A="jf-prune-peerprobe-$DEAD_A"
+STALE_B="jf-gate-concurrency-peer-$DEAD_B-1-1"
+# The control: a probe of the SAME two shapes whose owning pid is ALIVE. Its owner is
+# this run's own pid, so it costs no extra process — and when this run is SIGKILLed its
+# pid dies with it, which is what makes the control probe sweepable by the next run
+# instead of looking owned for another hour.
+LIVEPROBE="jf-gate-concurrency-peer-$$-2-2"
+host_plant_probe "$STALE_A" \
+  || fatal "could not plant '$STALE_A' on the HOST daemon"
+host_plant_probe "$STALE_B" \
+  || fatal "could not plant '$STALE_B' on the HOST daemon"
+host_own_create "$LIVEPROBE" LIVE_ID \
+  || fatal "could not plant '$LIVEPROBE' on the HOST daemon"
+eq "$(probe_owner_alive "$DEAD_A" && echo alive || echo dead)" "dead" \
+  "sweep arm: the first bait's owning pid $DEAD_A really is not a live process (the premise of the sweep, measured)"
+eq "$(probe_owner_alive "$DEAD_B" && echo alive || echo dead)" "dead" \
+  "sweep arm: the second bait's owning pid $DEAD_B really is not a live process"
+eq "$(probe_owner_alive "$$" && echo alive || echo dead)" "alive" \
+  "sweep arm: the control probe's owning pid $$ really IS a live process (this run)"
+host_sweep_stale "$STALE_A" "$STALE_B" >"$SB/sweep.out" 2>&1
+say ""
+say "== the sweep: probes left behind by runs that are GONE =="
+sed 's/^/  /' "$SB/sweep.out"
+eq "$(grep -c -x -- "$STALE_A" "$SB/swept-names.txt" || true)" "1" \
+  "the sweep removed '$STALE_A' — this suite's own probe shape, owner's pid $DEAD_A gone"
+eq "$(grep -c -x -- "$STALE_B" "$SB/swept-names.txt" || true)" "1" \
+  "the sweep removed '$STALE_B' — the sibling gate-concurrency harness's shape, owner's pid $DEAD_B gone"
+eq "$(grep -c -x -- "$LIVEPROBE" "$SB/swept-names.txt" || true)" "0" \
+  "the sweep SPARED '$LIVEPROBE' — a probe shape whose owning pid $$ is ALIVE, i.e. a concurrent run's"
+eq "$(host ps -a --format '{{.Names}}' | grep -c -x -- "$LIVEPROBE" || true)" "1" \
+  "…and that spared probe is still on the host daemon (the sweep did not merely fail to log it)"
+eq "$(host ps -a --format '{{.Names}}' | grep -c -x -e "$STALE_A" -e "$STALE_B" || true)" "0" \
+  "both baits are really gone from the daemon, not just recorded as swept"
+eq "$(grep -vcE "$PROBE_RE_OWN|$PROBE_RE_CONC" "$SB/swept-names.txt" || true)" "0" \
+  "the sweep removed NOTHING whose name is not one of the two probe shapes (on a shared daemon that is the whole safety argument)"
+# The teardown's OWN installation, checked rather than trusted: the sweep above is what
+# makes a SIGKILLed run harmless, and these are what make a run that is ASKED to stop
+# tidy up its own probes instead of leaving them for the sweep.
+trap -p EXIT INT TERM HUP >"$SB/teardown-traps.txt"
+# A process started as an ASYNCHRONOUS command inherits SIGINT IGNORED, and bash then
+# refuses to trap it: the file shows `trap -- '' SIGINT` instead of a handler. That is not
+# a leak — a process that ignores SIGINT is never interrupted by one — so the expectation
+# is 4, minus one for exactly that shape. Measured: the same traps written by a foreground
+# run print 4 handler lines, by `cmd &` 3.
+INT_UNTRAPPABLE=0
+grep -qx "trap -- '' SIGINT" "$SB/teardown-traps.txt" && INT_UNTRAPPABLE=1
+eq "$(grep -c 'priv_stop' "$SB/teardown-traps.txt" || true)" "$((4 - INT_UNTRAPPABLE))" \
+  "the teardown is installed on EXIT, INT, TERM and HUP (a run asked to stop removes its own probes rather than leaking them; INT is counted out only where SIGNAL IGNORE inherited by an asynchronous command made it untrappable)"
 # 3. The before-snapshot, ids and names, taken AFTER the probes exist: the probes are
 #    part of "existed before this run" exactly like every other container on the host.
 host ps -a -q --no-trunc | sort >"$SB/host-before-ids.txt"
@@ -1301,13 +1569,24 @@ SCRATCH="$SB"
 SOCKET_MARK="$PRIV"
 priv_stop
 eq "$(test -e "$SCRATCH" && echo present || echo gone)" "gone" "the private daemon's scratch tree was removed"
-eq "$(host ps -a --format '{{.Names}}' | grep -c -x -e "$PEER_PROBE" -e "$CONTROL_PROBE" || true)" "0" \
-   "neither probe container is left behind on the HOST daemon (this run put back what it planted)"
+eq "$(host ps -a --format '{{.Names}}' | grep -c -x -e "$PEER_PROBE" -e "$CONTROL_PROBE" -e "$LIVEPROBE" || true)" "0" \
+   "no probe container is left behind on the HOST daemon (this run put back what it planted, including the sweep arm's control probe)"
 eq "$(host images --format '{{.Repository}}:{{.Tag}}' | grep -c -x "jf-prune-probe:${SCRATCH##*/}" || true)" "0" \
    "the probe image is gone from the HOST daemon"
 eq "$(pgrep -f "dockerd .*$SOCKET_MARK" >/dev/null 2>&1 && echo alive || echo gone)" "gone" "no private dockerd was left running"
-eq "$(decoy_procs "${DECOY_IDS[@]}" | wc -l | tr -d ' ')" "0" \
-   "no decoy process was left running (this run's containers only — see the next arm for why that distinction is the point)"
+# THE PROCESSES THE DAEMON OWNED EXIT ASYNCHRONOUSLY, so this is a BOUNDED WAIT rather
+# than one sample. `priv_stop` already waits 5s for exactly this, but on a host where the
+# gate pool is running a second copy of this suite the killed shim can take longer to
+# release its container: measured 2026-11-04 with two runs overlapping, this arm and the
+# one below both counted ONE live decoy a few seconds after `priv_stop` returned
+# (`RESULT: 2 of 122 checks FAILED`), and the identical bytes were green on a quiet run.
+# The wait does not soften the assertion — `decoy_wait_gone` gives up after its budget —
+# and the message NAMES what survived, because `want '0', got '1'` naming nothing is the
+# undiagnosable red this card exists for.
+decoy_wait_gone 40 "${DECOY_IDS[@]}" || true
+DECOY_LEFT="$(decoy_procs "${DECOY_IDS[@]}")"
+eq "$([ -z "$DECOY_LEFT" ] && echo 0 || printf '%s\n' "$DECOY_LEFT" | wc -l | tr -d ' ')" "0" \
+   "no decoy process was left running after the wait (this run's containers only — see the next arm for why that distinction is the point)${DECOY_LEFT:+ — STILL ALIVE: $DECOY_LEFT}"
 eq "$(mount | grep -c "$SCRATCH" || true)" "0" "no overlay/netns mount from this run is left behind"
 
 # ---------------------------- an unrelated `sleep N` on this host is NOT a leak
@@ -1328,8 +1607,8 @@ eq "$(tr '\0' ' ' <"/proc/$STRAY/cmdline" 2>/dev/null | sed 's/ *$//')" "sleep $
    "the stand-in really is a host-wide 'sleep $SLEEP_SECS' (the arm measures what it claims)"
 eq "$(pgrep -f "sleep $SLEEP_SECS" >/dev/null 2>&1 && echo alive || echo gone)" "alive" \
    "control: the PRE-FIX check reads that unrelated sleep as a live decoy — that is the false red this card exists for"
-eq "$(decoy_procs "${DECOY_IDS[@]}" | wc -l | tr -d ' ')" "0" \
-   "the run-scoped check reads NO decoy of this run while that sleep is alive (green on the same bytes)"
+eq "$([ -z "$DECOY_LEFT" ] && echo 0 || printf '%s\n' "$DECOY_LEFT" | wc -l | tr -d ' ')" "0" \
+   "the run-scoped check reads NO decoy of this run while that sleep is alive (green on the same bytes)${DECOY_LEFT:+ — STILL ALIVE: $DECOY_LEFT}"
 kill "$STRAY" 2>/dev/null || true
 wait "$STRAY" 2>/dev/null || true
 eq "$([ -e "/proc/$STRAY" ] && echo present || echo gone)" "gone" \

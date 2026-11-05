@@ -158,7 +158,7 @@ assume this guard covers them.
 ### The decoy suite — the `prunehost` gate
 
 ```bash
-bash deploy/host/jomform-container-prune_test.sh      # ~60-90s, 112 checks
+bash deploy/host/jomform-container-prune_test.sh      # ~60-90s, 122 checks
 ```
 
 It runs the guard against a **private Docker daemon of its own** — a second
@@ -239,7 +239,26 @@ a **peer process** (`bash -c` calling the docker CLI directly, the shape of the
 redeploy that caused the red) removes one of them mid-run. That one must come back
 `FOREIGN` and named, with the control probe still present, or the suite goes red.
 Both probes and the probe image are removed in the teardown and asserted gone, so
-the host is left exactly as it was found.
+the host is left exactly as it was found. The teardown is bound to EXIT/INT/TERM/HUP
+and removes by **name** as well as by id — a signal can land between `docker create`
+returning and the id being recorded, and the trap-installation arm is what caught
+exactly that leak when it happened.
+
+A run that is **killed** (`SIGKILL` is the gate runner's final signal on a timeout)
+cannot be trapped at all, so the next run **sweeps before it takes its snapshot**: a
+`jf-prune-{peer,control}probe-<pid>` or `jf-gate-concurrency-peer-<pid>-<n>-<n>`
+container whose embedded owner pid is not a live process, and which is more than two
+minutes old, is debris from a run that is gone, and is removed before it can be read as
+"existed before this run" by every run after it; one whose owner **is** alive — or one
+young enough that a concurrent run may still have planted it — is never touched. Without
+that, a single interrupted run leaves probes that red the gate on *every* tree until
+someone cleans the daemon by hand — measured 2026-11-04: 12 such probes made a
+`deploy/*.sh`-only delta and pristine `origin/main` red the same 5 checks, and
+`docker rm -f` of exactly those 12 made the same bytes green.
+The sweep is exercised on every run with two baits named after a pid that cannot be
+allocated (both must go) and a control probe owned by this run's own pid (must be
+spared and still present), and it asserts that nothing outside the two probe shapes was
+removed.
 
 This is why the suite is safe to run on a busy host: the guard under test cannot
 see the host's containers at all, the one destructive pass it runs happens in

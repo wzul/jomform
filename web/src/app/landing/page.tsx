@@ -27,7 +27,24 @@ export default function Landing() {
   }, [lang]);
 
   return (
-    <main className="min-h-screen bg-white">
+    /* `max-[17em]:[overflow-wrap:anywhere]` (card t_1aed910e): below 17em of
+       viewport the page is at raised text (320px at a 24px root is 13.33em) and
+       a word can be wider than the column it sits in. Measured on the built
+       page with the phone's Tamil font (Noto Sans Tamil, AOSP's ta fallback)
+       applied to the whole page at 320px / a 24px root: the QR-ordering card's
+       `land.qrtitle` heading holds one unbreakable Tamil word 341px wide in a
+       152px column, so the card's shrink-to-fit `div.text-center` column
+       measured 341px (left -10.5, right 330.5) and the page panned 10.5px on its
+       own, even with the hero lines fixed (the hero alone had made it 409).
+       `overflow-wrap: anywhere` (not
+       `break-word`) is what fixes it: `anywhere` is the only value whose break
+       opportunities count in the min-content size, so the flex column stops
+       being floored at the widest word and the word breaks inside itself.
+       The band keeps the 100% render untouched: the same 320px viewport is
+       20em at a 16px root, i.e. outside the band, so nothing re-breaks there
+       (measured: 16px root, ta, Noto on the whole page — pan 0, and every hero
+       box identical before and after this change). */
+    <main className="min-h-screen bg-white max-[17em]:[overflow-wrap:anywhere]">
       {/* nav
           `flex-wrap` + `gap-y-2` (card t_68456ead): a nav row is three items —
           the wordmark, the language switch and Log in — and every one of them
@@ -68,47 +85,57 @@ export default function Landing() {
         <p className="mb-3 inline-block rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-medium text-[var(--jf-primary-on-tint)]">
           {t("land.badge")}
         </p>
-        <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
+        {/* `[overflow-wrap:anywhere]` on the h1 (card t_1aed910e): at a 24px
+            root a Tamil hero line is wider than the hero column, and the
+            document with it. Measured on the built page in ta with the phone's
+            Tamil font (Noto Sans Tamil, Android's ta fallback — the host has no
+            Noto, so the previous "ta pan 0" measurements had measured FreeSans)
+            at 320px / a 24px root: `land.hero1` lays out as a 370.6px run with
+            its right edge at 406.6 and `land.hero2` as a 372.6px run with its
+            right edge at 408.6, in a 248px column — documentElement.scrollWidth
+            409 vs clientWidth 320, window.scrollX 0 -> 89. At 360px it pans 61
+            and at 390px 31 (the same 408.6 right edge).
+            The guard is on the h1 — BOTH lines — and it is unconditional, not
+            `rtl:`/banded. The earlier fix scoped it to RTL because that is the
+            locale the previous card had measured; ta is LTR, so it kept
+            `overflow-wrap: normal` and overflowed. `anywhere` only breaks a
+            word that does not fit its line box, which is exactly the condition
+            that pans, so it is inert where nothing overflows: at a 16px root no
+            hero run exceeds its column in any of the five locales (measured:
+            ta h1 min-content 249.7px in a 272px column, pan 0 in en/ms/zh/ta/ar
+            at 320px, and the CTA geometry below is unchanged). */}
+        <h1 className="text-4xl font-bold tracking-tight text-slate-900 [overflow-wrap:anywhere] sm:text-5xl">
           {t("land.hero1")}{" "}
-          {/* `rtl:[overflow-wrap:anywhere]` (card t_51990bdc): one word of the
-              Arabic `land.hero2` ("اقبل المدفوعات عبر CHIP") has a 286.8px
-              min-content width at the 54px h1 size and the hero column is only
-              248px at a 24px root, so the unbreakable run made the document
-              323px wide (scrollWidth 323 vs clientWidth 320 — a 3px pan, and
-              innerWidth expanded to 323). Permitting a break inside that line
-              removes the pan (scrollWidth 320) and is inert everywhere else:
-              LTR locales keep `overflow-wrap: normal`, and at a 16px root no
-              word of any locale is wider than its column, so no line breaks
-              move. Scoped to the direction rather than applied to the h1 so the
-              en/ms hero stays byte-identical (ms would break "tempahan" at
-              320px/24px: its line is 254.4px in the 248px column). */}
-          <span className="text-[var(--jf-primary)] rtl:[overflow-wrap:anywhere]">{t("land.hero2")}</span>
+          <span className="text-[var(--jf-primary)]">{t("land.hero2")}</span>
         </h1>
-        {/* The subtitle carries the same break guard for the same reason (card
-            t_51990bdc): in ta one run of `land.sub` is 289.9px wide at a 24px
-            root — past the 248px column AND 5.9px past the 320px viewport (the
-            H1's own overflow stops at 318.7 and does not pan), so a ta document
-            measured scrollWidth 326 / innerWidth 326 after the CTA row was
-            fixed. Unlike the h1 line above, the offending locale here is LTR,
-            so the guard is scoped to the width band where it overflows
-            (`max-[14.7em]`, the em-scaled band the CTA row uses) instead of to
-            a direction: it is inert in en/ms/ar/zh, which have no subtitle run
-            wider than the column at this size, and inert at a 16px root. */}
-        <p className="mx-auto mt-5 max-w-xl text-lg text-slate-500 max-[14.7em]:[overflow-wrap:anywhere]">{t("land.sub")}</p>
-        {/* hero CTAs — `max-[14.7em]:flex-wrap` (card t_51990bdc): the pair of
-            labels is 13.84em of text+padding plus the 0.75em gap at any root
-            size, while the 1.5em side padding leaves the row 100vw - 3em wide,
-            so below 14.7em of viewport it cannot fit — and `flex` without
-            `flex-wrap` pushed the second button off the page instead of
-            reflowing. Measured at 320px with a 24px root: ms "Start free →"
-            left -15 / right 146.4 and "Macam mana ia berfungsi" right 335,
-            documentElement scrollWidth 335 vs clientWidth 320 (a 15px pan; ta
-            pans 7 and ar 3 at the same size). Wrapping moves the second button
-            to its own row: scrollWidth 320, pan 0. The breakpoint is stated in
-            `em`, not px, so it follows the browser's default font size: at a
-            16px root the same 320px viewport is 20em, so the 100%-text layout
-            (two squeezed buttons on one row) is untouched. */}
-        <div className="mt-8 flex items-center justify-center gap-3 max-[14.7em]:flex-wrap">
+        {/* Same guard, same reason, on the subtitle (card t_1aed910e): in ta at
+            a 24px root one run of `land.sub` is 385px wide at the 27px subtitle
+            size, and an unbreakable run is laid out from the paragraph's start
+            edge, so its right edge lands at 36 + 385 = 421 — the document
+            measured scrollWidth 421 at BOTH 360 and 390 (pan 61 and 31), above
+            the 352.8px (14.7em) band the previous fix used, which is why that
+            band could not hold. Unconditional, like the h1: it breaks only a run
+            that cannot fit, and at a 16px root that run is 260px inside a 272px
+            column with the page measuring pan 0 in all five locales — so no line
+            moves at 100% text. */}
+        <p className="mx-auto mt-5 max-w-xl text-lg text-slate-500 [overflow-wrap:anywhere]">{t("land.sub")}</p>
+        {/* hero CTAs — `max-[15.5em]:flex-wrap` (cards t_51990bdc, t_1aed910e):
+            the two labels plus padding and the 0.75em gap are a fixed number of
+            em wide, while the row sits in a 100vw - 3em content box, so below a
+            threshold viewport width the pair cannot fit and `flex` without
+            `flex-wrap` pushes the second button past the viewport edge.
+            The threshold is measured on the WIDEST font the page meets, not on
+            the host's: with the phone's Tamil font (Noto Sans Tamil) at a 24px
+            root the ta pair is 201 + 152 + 18 gap = 371px = 15.46em, and at
+            360px it measured left -5.5 / right 365.5 — a 5.5px pan. The pair
+            pans exactly when it is wider than the viewport (it is centred, so
+            it overflows both sides equally), so the band has to sit just above
+            15.46em: 15.5em. At 390px the same pair fits (right edge 367.5 in
+            390) and stays on one row, as measured. At a 16px root the same
+            320px viewport is 20em, far outside the band, so the 100%-text
+            one-row layout is untouched (measured: en 126+134, ms 112+148,
+            ar 109+124). */}
+        <div className="mt-8 flex items-center justify-center gap-3 max-[15.5em]:flex-wrap">
           <a href="/login" className="rounded-xl bg-[var(--jf-primary)] px-6 py-3 text-sm font-semibold text-white hover:opacity-90">
             {t("land.cta1")}
           </a>

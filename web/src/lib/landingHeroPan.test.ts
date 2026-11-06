@@ -1,60 +1,57 @@
-// Regression guard for "the landing hero still pans sideways at 320px with the
-// browser font raised to 24px — 15px in ms (hero CTA row), 3px in ar (hero h1
-// line)" (card t_51990bdc).
+// Regression guard for "the landing hero still pans in ta with a phone's Tamil
+// font (89px at 320px/24px root) — LTR h1 line unguarded" (card t_1aed910e).
 //
-// THE DEFECT (measured on prod v1.23.0 @ d35f7b94, 2026-11-06, Chromium
-// 320x844 dsf2 mobile viewport, root font 24px via CDP Page.setFontSizes,
-// fresh browser state, `jf_lang` set and the page reloaded):
+// THE DEFECT (observed from outside on prod v1.23.3 @ 50ad8a50, and reproduced
+// on the built page here: Chromium 320x844 dsf2 mobile viewport, root font 24px
+// via CDP Page.setFontSizes, fresh context, `jf_lang` set and the page reloaded,
+// Noto Sans Tamil — Android's ta fallback — forced on the hero). The previous
+// fix scoped its break guards by DIRECTION (`rtl:[overflow-wrap:anywhere]`) and
+// by an em BAND (`max-[14.7em]`), because the only locale that had been measured
+// was ar and the host's Tamil font was FreeSans. Both keys miss the real case:
 //
-//   ms  documentElement.scrollWidth 335 vs clientWidth 320 — a 15px pan, with
-//       innerWidth expanded to 335. The hero CTA row was `flex` without
-//       `flex-wrap`, and its two buttons cannot shrink below their own
-//       min-content (161.5px + 170.6px + the 18px gap = 350.1px in a 248px
-//       column), so both overflowed it: "Mula percuma →" at left -15 /
-//       right 146.4, "Macam mana ia berfungsi" at right 335.
-//   ta  the same row pans 7px (334.6px of min-content) — not in the card, found
-//       while measuring every locale. With the row fixed, ta still panned 6px
-//       from a SECOND site: one run of the hero subtitle `land.sub`
-//       ("மலேசிய சமூக விற்பனையாளர்களுக்கான …") is 289.9px wide at a 24px root,
-//       i.e. past the 248px column and 5.9px past the 320px viewport (the h1's
-//       own widest line stops at 318.7 and does not pan), so ta measured
-//       scrollWidth 326 / innerWidth 326.
-//   ar  the hero's SECOND LINE pans 3px, and it is not the CTA row: the Arabic
-//       `land.hero2` carries one word whose min-content width is 286.8px in the
-//       248px column, so the <h1> span box measured left -0.8 / right 286 and
-//       the document 323px wide. `display:none` on that span in-page gives
-//       pan 0.
+//   ta   is LTR, so it kept `overflow-wrap: normal`. At a 24px root `land.hero1`
+//        lays out as a 370.6px run (right edge 406.6) and `land.hero2` as a
+//        372.6px run (right edge 408.6) inside a 248px column:
+//        documentElement.scrollWidth 409 vs clientWidth 320, innerWidth 409,
+//        window.scrollX 0 -> 89. At 360px it pans 61 and at 390px 31.
+//   ta   subtitle: one run of `land.sub` is 385px at the 27px subtitle size and
+//        an unbreakable run lays out from the paragraph's start edge, so its
+//        right edge is 36 + 385 = 421 — scrollWidth 421 at BOTH 360 and 390
+//        (pan 61 / 31). The 14.7em band ends at 352.8px at a 24px root, so it
+//        was off exactly where the defect is.
+//   ta   the use-case cards: `land.qrtitle` holds one unbreakable Tamil word
+//        341px wide in a 152px column, so the QR card's shrink-to-fit column
+//        measured 341px (left -10.5, right 330.5) — a 10.5px document pan at
+//        320px even with the hero lines fixed.
 //
-//   All of it is raised-text specific: at a 16px root the three pages are pan 0
-//   in every locale, because the column is `100vw - 3em` while the labels are a
-//   fixed number of em wide — the two only collide when the root font grows.
-//
-// THE FIX, and why each half is shaped the way it is:
-//   * the CTA row wraps only BELOW 14.7em of viewport
-//     (`max-[14.7em]:flex-wrap`), not unconditionally. The pair needs 13.84em
-//     of text+padding plus the 0.75em gap = 14.59em, so 14.7em is the first
-//     viewport width at which the row has to reflow; and an `em` breakpoint
-//     follows the browser's default font size, so the same 320px viewport is
-//     20em at a 16px root and the 100%-text layout keeps its one-line,
-//     two-button shape (measured: 112.05 / 147.95 at 16px before and after;
-//     at 320px/24px the same row goes 161.5+170.6 with pan 15 -> wrapped onto
-//     two rows with pan 0).
-//   * the hero2 span breaks inside a word only in the direction that overflows
-//     (`rtl:[overflow-wrap:anywhere]`). Applied unscoped it would also break
-//     ms "tempahan" at 320px/24px (that line is 254.4px in a 248px column but
-//     does not pan, because the 36px padding absorbs it), i.e. it would move a
-//     line nobody reported. At a 16px root no word of any locale exceeds its
-//     column, so no line break moves there either.
+// WHAT THE FIX IS, and why it is shaped this way:
+//   * the h1 and the subtitle take an UNCONDITIONAL `[overflow-wrap:anywhere]`.
+//     `anywhere` only breaks a word that does not fit its line box — the exact
+//     condition that pans — so it is inert anywhere nothing overflows, and it is
+//     not keyed on direction or on a width band, which are what let ta through.
+//   * the <main> takes the same guard inside `max-[17em]`, for the page's narrow
+//     columns (the cards). It has to be `anywhere` and not `break-word`:
+//     `anywhere` is the only value whose break opportunities count in the
+//     min-content size, so the flex/`shrink-to-fit` column stops being floored
+//     at the widest word. The band keeps the 100% render out of it: a 320px
+//     viewport is 20em at a 16px root.
+//   * the CTA row keeps its em-banded `flex-wrap`, but the band is re-derived
+//     from the PHONE font: the ta pair is 201 + 152 + 18 = 371px = 15.46em at a
+//     24px root (it was 14.59em with the host's FreeSans), and the centred row
+//     pans exactly when the pair is wider than the viewport — measured left
+//     -5.5 / right 365.5 at 360px, a 5.5px pan — so 15.5em is the first half-em
+//     above it.
 //
 // WHY A SOURCE-CONTRACT TEST AND NOT A BROWSER TEST
 //   This repo has no DOM/JSX unit runner (see src/lib/docsApiProseWrap.test.ts)
 //   and the a11y gate cannot measure layout deformation. The pixel numbers above
-//   were measured in a real browser and are re-checked in the card; what a unit
-//   test can pin is the shape that carries the behaviour — a wrap that is
-//   SCOPED in em (so it cannot silently start reflowing the 100% render), a
-//   break guard that is SCOPED to RTL (so it cannot silently re-break LTR
-//   lines), the two dictionary strings the measurements are derived from, and
-//   that the sites are real so the assertions cannot pass vacuously.
+//   were measured in a real browser (Chromium + Firefox, and WebKit at the
+//   em-equivalent viewport) and are re-checked in the card; what a unit test can
+//   pin is the shape that carries the behaviour — guards that are UNCONDITIONAL
+//   where the defect is font-width-dependent, bands that stay outside the
+//     100%-text em range where the defect is column-width-dependent, the copy the
+//   measurements are derived from, and that the sites are real so the assertions
+//   cannot pass vacuously.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -67,14 +64,20 @@ const landing = readFileSync(fileURLToPath(new URL(LANDING, import.meta.url)), "
 const dict = readFileSync(fileURLToPath(new URL(DICT, import.meta.url)), "utf8");
 
 /** The em widths the measurements below are stated in. */
-const PAIR_EM = 14.59; // 13.84em of text+padding + 0.75em gap at a 24px root
-const ROOT16_VIEWPORT_EM = 20; // 320px at a 16px root
+const PHONE_PAIR_EM = 15.46; // ta CTA pair with Noto Sans Tamil at a 24px root (201+152+18 = 371px)
+const HOST_PAIR_EM = 14.59; // the same pair with the host's FreeSans (350.1px) — no longer the binding number
+const ROOT16_VIEWPORT_EM = 20; // 320px at a 16px root — the 100%-text reference
+const CARD_RUN_EM = 14.21; // the 341px QR-card Tamil heading at a 24px root
 
 /** A class name that permits a break inside an unbreakable run. */
 const BREAK_GUARD = /\[overflow-wrap:(?:anywhere|break-word)\]|\bbreak-words\b|\bbreak-all\b/;
+/** A guard scoped to a direction or a width band — neither can key on "the word does not fit". */
+const SCOPED_GUARD = /(?:^|\s)(?:rtl|ltr|max-\[[0-9.]+em\]|min-\[[0-9.]+em\]|sm|md|lg|xl):\[overflow-wrap:/;
 
 const HERO = landing.match(/<section\b[^>]*>([\s\S]*?)<\/section>/);
 const HERO_BODY = HERO?.[1] ?? "";
+const MAIN = landing.match(/<main className="([^"]*)"/);
+const HERO_H1 = HERO_BODY.match(/<h1 className="([^"]*)"/);
 const CTA_ROW = HERO_BODY.match(/<div className="([^"]*)"[^>]*>\s*<a href="\/login"/);
 const CTA_BLOCK = HERO_BODY.match(
   /<div className="[^"]*"[^>]*>\s*<a href="\/login"[\s\S]*?<\/a>\s*<a href="#how"[\s\S]*?<\/a>\s*<\/div>/,
@@ -82,7 +85,7 @@ const CTA_BLOCK = HERO_BODY.match(
 const HERO2_SPAN = HERO_BODY.match(/<span className="([^"]*)">\{t\("land\.hero2"\)\}<\/span>/);
 const HERO_SUB = HERO_BODY.match(/<p className="([^"]*)">\{t\("land\.sub"\)\}<\/p>/);
 
-/** The `ms` value of a dictionary key (the label width the wrap threshold is derived from). */
+/** The `lang` value of a dictionary key (the string whose width the numbers above were measured on). */
 function dictValue(key: string, lang: string): string | undefined {
   const entry = dict.match(new RegExp(`"${key.replace(".", "\\.")}":\\s*\\{([^}]*)\\}`));
   return entry?.[1].match(new RegExp(`\\b${lang}:\\s*"([^"]*)"`))?.[1];
@@ -96,6 +99,12 @@ test("the guard is looking at the real render sites (it cannot pass vacuously)",
     `${LANDING}: the first <section> no longer looks like the hero (badge / hero1 / hero2 / cta2) — ` +
       "every assertion below is anchored on it",
   );
+  assert.ok(MAIN, `no <main className="…"> in ${LANDING} — the page-wide band assertion would be pinning nothing`);
+  assert.ok(
+    HERO_H1,
+    `no <h1 className="…"> in the hero of ${LANDING} — the h1 break guard is what keeps the ta hero at the ` +
+      "phone's Tamil font from panning the document",
+  );
   assert.ok(
     CTA_ROW,
     `no CTA row (a <div className="…"> opening immediately before the href="/login" hero button) in ` +
@@ -108,31 +117,49 @@ test("the guard is looking at the real render sites (it cannot pass vacuously)",
   );
   assert.ok(
     HERO2_SPAN,
-    `no <span className="…">{t("land.hero2")}</span> in ${LANDING} — that span is the 286.8px-wide ` +
-      "Arabic run that made the ar document 323px wide",
+    `no <span className="…">{t("land.hero2")}</span> in ${LANDING} — that span is the second half of the ` +
+      "hero headline and carries its colour",
   );
   assert.ok(
     HERO_SUB,
-    `no <p className="…">{t("land.sub")}</p> in ${LANDING} — that paragraph is the 289.9px-wide ` +
-      "Tamil run that left the ta document 326px wide",
+    `no <p className="…">{t("land.sub")}</p> in ${LANDING} — that paragraph holds the 385px ta run that ` +
+      "panicked the document at 360 and 390",
   );
-  // The numbers below are measurements of these two labels; if the copy moves,
-  // the threshold has to be re-measured rather than silently inherited.
+  // The numbers below are measurements of these strings; if the copy moves, the
+  // guard and its measurements have to be re-taken rather than silently inherited.
   assert.equal(
-    dictValue("land.cta2", "ms"),
-    "Macam mana ia berfungsi",
-    `${DICT}: land.cta2.ms changed — the CTA row's 13.84em pair width was measured on this exact label ` +
-      `at 320px / a 24px root; re-measure the row and update the max-[…em] breakpoint and this test`,
+    dictValue("land.hero2", "ta"),
+    "CHIP மூலம் பணம் வசூலிக்கவும்",
+    `${DICT}: land.hero2.ta changed — the 372.6px run that panned ta by 89px at 320px / a 24px root ` +
+      "(Noto Sans Tamil) was measured on this exact string; re-measure the hero and update this test",
+  );
+  assert.equal(
+    dictValue("land.sub", "ta"),
+    "மலேசிய சமூக விற்பனையாளர்களுக்கான படிவங்கள், பணம், விற்பனை.",
+    `${DICT}: land.sub.ta changed — the 385px subtitle run whose right edge landed at 421 (pan 61 at 360px, ` +
+      "31 at 390px, 24px root) was measured on this exact string",
+  );
+  assert.equal(
+    dictValue("land.qrtitle", "ta"),
+    "உணவகங்களுக்கான QR ஆர்டர்",
+    `${DICT}: land.qrtitle.ta changed — the 341px unbreakable heading word that floored the QR card's column ` +
+      "and panned the document 10.5px at 320px / a 24px root was measured on this exact string",
   );
   assert.equal(
     dictValue("land.hero2", "ar"),
     "اقبل المدفوعات عبر CHIP",
     `${DICT}: land.hero2.ar changed — the 286.8px min-content run that pans ar by 3px was measured on ` +
-      "this exact string; re-measure the hero line and update this test",
+      "this exact string; the h1 guard has to keep covering it",
+  );
+  assert.equal(
+    dictValue("land.cta2", "ms"),
+    "Macam mana ia berfungsi",
+    `${DICT}: land.cta2.ms changed — the CTA pair width the wrap band is derived from was measured on this ` +
+      "exact label; re-measure the row and update the max-[…em] band and this test",
   );
 });
 
-test("the hero CTA row wraps into two rows, but only below 14.7em of viewport", () => {
+test("the hero CTA row wraps into two rows below 15.5em, and only below that band", () => {
   const cls = (CTA_ROW as RegExpMatchArray)[1];
   const scopedWrap = cls.match(/max-\[([0-9.]+)em\]:flex-wrap/);
 
@@ -145,13 +172,13 @@ test("the hero CTA row wraps into two rows, but only below 14.7em of viewport", 
   assert.ok(
     scopedWrap,
     `the hero CTA row has className "${cls}" with no em-scoped wrap — without it the two buttons ` +
-      "(350.1px of min-content in a 248px column at 320px / a 24px root) are pushed past the " +
-      "viewport edge: ms pans 15px, ta 7px (measured)",
+      "(371px of min-content in a 288px row at 360px / a 24px root with the phone's Tamil font) are pushed " +
+      "past the viewport edge: measured right -5.5 / right 365.5, a 5.5px pan",
   );
   // Unconditional wrap is a regression of its own: at 320px / a 16px root the
-  // row currently fits (112.05 + 147.95 + 12 = 272px in a 272px column), and
-  // `flex-wrap` reflows it there too, changing the 100%-text render on a page
-  // nobody reported.
+  // row currently fits on one line (measured en 126 + 134, ms 112 + 148,
+  // ar 109 + 124), and an unconditional `flex-wrap` puts that 100%-text render
+  // at the mercy of subpixel rounding.
   assert.doesNotMatch(
     cls,
     /(^|\s)flex-wrap(\s|$)/,
@@ -162,12 +189,13 @@ test("the hero CTA row wraps into two rows, but only below 14.7em of viewport", 
 
   const threshold = Number(scopedWrap?.[1]);
   assert.ok(
-    Number.isFinite(threshold) && threshold > PAIR_EM && threshold < ROOT16_VIEWPORT_EM,
+    Number.isFinite(threshold) && threshold > PHONE_PAIR_EM && threshold < ROOT16_VIEWPORT_EM,
     `the hero CTA row wraps below ${scopedWrap?.[1]}em, outside the only window that both fixes the pan ` +
-      `and leaves the 100% render alone: it must be above the ${PAIR_EM}em the two labels actually ` +
-      `need (otherwise ms still pans 15px at 320px / a 24px root) and below the ` +
-      `${ROOT16_VIEWPORT_EM}em that the same 320px viewport measures at a 16px root (otherwise the ` +
-      "two-button 100%-text row reflows)",
+      `and leaves the 100% render alone: it must be above the ${PHONE_PAIR_EM}em the two ta labels ` +
+      "actually need with the phone's Tamil font (" +
+      `${HOST_PAIR_EM}em was the HOST font's number, and a band derived from it is what left this row ` +
+      `5.5px over the edge at 360px / a 24px root) and below the ${ROOT16_VIEWPORT_EM}em that the same ` +
+      "320px viewport measures at a 16px root (otherwise the two-button 100%-text row reflows)",
   );
 
   // Wrapping must stay centred — the original row centred the pair, and a
@@ -181,82 +209,113 @@ test("the hero CTA row wraps into two rows, but only below 14.7em of viewport", 
   assert.match(
     cls,
     /(^|\s)gap-3(\s|$)/,
-    `the hero CTA row has className "${cls}" without gap-3 — once the row can wrap (below 14.7em) the ` +
-      "two rows need a vertical gap, which gap-3 already provides (measured row-gap 18px at a 24px root)",
+    `the hero CTA row has className "${cls}" without gap-3 — once the row can wrap the two rows need a ` +
+      "vertical gap, which gap-3 already provides (measured row-gap 18px at a 24px root)",
   );
 });
 
-test("the hero's second line may break inside a word, but only in RTL", () => {
-  const cls = (HERO2_SPAN as RegExpMatchArray)[1];
+test("the hero h1 (both lines) may break inside a word, unconditionally", () => {
+  const cls = (HERO_H1 as RegExpMatchArray)[1];
 
   assert.match(
     cls,
-    /\brtl:\[overflow-wrap:anywhere\]/,
-    `the hero2 <span> has className "${cls}" without rtl:[overflow-wrap:anywhere] — one Arabic word ` +
-      "is 286.8px wide in the 248px hero column at a 24px root and drags the whole document to 323px " +
-      "(an ar pan of 3px; the span measured left -0.8 / right 286)",
+    /\[overflow-wrap:anywhere\]/,
+    `the hero <h1> has className "${cls}" without [overflow-wrap:anywhere] — at a 24px root the ta hero ` +
+      "lays out as a 370.6px run (hero1) and a 372.6px run (hero2) in a 248px column, so the document " +
+      "measures scrollWidth 409 / clientWidth 320 and scrolls 89px sideways at 320px, 61px at 360px and " +
+      "31px at 390px with the phone's Tamil font",
   );
-  // Unscoped, the guard also breaks ms "tempahan" (254.4px line in a 248px
-  // column at 320px/24px) — a line that does not pan, because the 36px padding
-  // absorbs the 6.4px overhang.
-  const unscoped = cls.replace(/\brtl:\[overflow-wrap:anywhere\]/g, "");
-  assert.doesNotMatch(
-    unscoped,
-    BREAK_GUARD,
-    `the hero2 <span> has className "${cls}" with an UNSCOPED break guard — that also re-breaks the ` +
-      'ms line ("tempahan" is 254.4px in a 248px column at 320px / a 24px root) and moves a line that ' +
-      "does not pan. Keep the guard on the rtl: variant",
+  // The whole point of the rework: a guard scoped by direction (or by an em band)
+  // cannot key on the condition that actually pans — ta is LTR, and at a 24px
+  // root it pans at 320/360/390, above the old 14.7em band.
+  const scoped = cls.match(SCOPED_GUARD);
+  assert.equal(
+    scoped,
+    null,
+    `the hero <h1> has className "${cls}" with a SCOPED break guard (${scoped?.[0]}) — that is the shape ` +
+      "that let ta through: the previous fix used rtl:[overflow-wrap:anywhere], ta is LTR, so it kept " +
+      "overflow-wrap: normal and panned. Keep the guard unconditional: `anywhere` only breaks a word " +
+      "that does not fit, so it is inert where nothing overflows",
   );
-  // The scoped utility compiles to `&:where(:dir(rtl), [dir="rtl"], [dir="rtl"] *)`,
-  // so it only fires because the provider sets the attribute on the document
-  // element; if that moves, the guard stops matching and this test says so.
+  // Scoped to the h1, both hero lines are covered. The span stays the coloured
+  // half of the headline and must not carry its own narrower guard.
   assert.match(
-    cls,
+    (HERO2_SPAN as RegExpMatchArray)[1],
     /text-\[var\(--jf-primary\)\]/,
-    `the hero2 <span> has className "${cls}" and lost its primary colour — the span is the second ` +
-      "half of the hero headline; if the site is restyled, keep the rtl guard on whatever class the " +
-      "span ends up carrying",
+    `the hero2 <span> has className "${(HERO2_SPAN as RegExpMatchArray)[1]}" and lost its primary colour — ` +
+      "the span is the second half of the hero headline",
+  );
+  assert.doesNotMatch(
+    (HERO2_SPAN as RegExpMatchArray)[1],
+    BREAK_GUARD,
+    `the hero2 <span> carries its own break guard ("${(HERO2_SPAN as RegExpMatchArray)[1]}") instead of ` +
+      "the h1 carrying one for both lines — a guard on the span leaves land.hero1 unguarded, and hero1 is " +
+      "also wider than the column at a 24px root (370.6px)",
   );
 });
 
-test("the hero subtitle breaks inside a word, but only in the narrow/raised-text band", () => {
+test("the hero subtitle may break inside a word, unconditionally", () => {
   const cls = (HERO_SUB as RegExpMatchArray)[1];
+
+  assert.match(
+    cls,
+    /\[overflow-wrap:anywhere\]/,
+    `the hero subtitle has className "${cls}" without [overflow-wrap:anywhere] — in ta at a 24px root one ` +
+      "run of land.sub is 385px wide and lays out from the paragraph's start edge, so its right edge is " +
+      "36 + 385 = 421: the document measured scrollWidth 421 at BOTH 360 and 390 (pan 61 and 31)",
+  );
+  const scoped = cls.match(SCOPED_GUARD);
+  assert.equal(
+    scoped,
+    null,
+    `the hero subtitle has className "${cls}" with a SCOPED break guard (${scoped?.[0]}) — the previous fix ` +
+      "banded it at max-[14.7em], which is 352.8px at a 24px root, so the guard was off at exactly 360 and " +
+      "390 where the 385px run panics the document. Key it on the run not fitting, not on the viewport",
+  );
+  // The measurement is of the 1.125rem subtitle at a 24px root; if the type
+  // scale moves, the 385px run has to be re-measured.
+  assert.match(
+    cls,
+    /(^|\s)text-lg(\s|$)/,
+    `the hero subtitle has className "${cls}" without text-lg — the 385px Tamil run was measured at this ` +
+      "type step (1.125rem = 27px at a 24px root); re-measure before changing it",
+  );
+});
+
+test("the page's narrow columns may break inside a word below 17em, but not at the 100% render", () => {
+  const cls = (MAIN as RegExpMatchArray)[1];
   const band = cls.match(/max-\[([0-9.]+)em\]:\[overflow-wrap:anywhere\]/);
 
   assert.ok(
     band,
-    `the hero subtitle has className "${cls}" with no em-scoped break guard — in ta one run of ` +
-      `land.sub is 289.9px wide at a 24px root, 5.9px past the 320px viewport, so the document ` +
-      "measures scrollWidth 326 / innerWidth 326 (a 6px pan)",
+    `the landing <main> has className "${cls}" with no em-scoped break guard — at 320px / a 24px root the ` +
+      "QR card's land.qrtitle is one 341px unbreakable Tamil word in a 152px column, so its shrink-to-fit " +
+      "column measures 341px (left -10.5, right 330.5) and the document pans 10.5px even with the hero " +
+      "lines fixed",
   );
-  // Band, not unconditional: at 360px / a 24px root the same Tamil run is
-  // 289.9px in a 288px column — it overflows the column by 1.9px but the 36px
-  // padding absorbs it and the page does not pan, so breaking there would move
-  // a line nobody reported.
-  const unscoped = cls.replace(/max-\[[0-9.]+em\]:\[overflow-wrap:anywhere\]/g, "");
   assert.doesNotMatch(
-    unscoped,
-    BREAK_GUARD,
-    `the hero subtitle has className "${cls}" with an UNSCOPED break guard — that also re-breaks the ` +
-      "ta subtitle at 360px / a 24px root, where the run overflows the 288px column by 1.9px but the " +
-      "padding absorbs it and nothing pans",
-  );
-  // One band, one reason: the subtitle and the CTA row overflow at the same
-  // em-scaled viewport widths, so they must agree on the breakpoint.
-  const ctaBand = (CTA_ROW as RegExpMatchArray)[1].match(/max-\[([0-9.]+)em\]:flex-wrap/);
-  assert.equal(
-    band?.[1],
-    ctaBand?.[1],
-    `the hero subtitle breaks below ${band?.[1]}em but the CTA row wraps below ${ctaBand?.[1]}em — ` +
-      "both are the same raised-text overflow, so they share one band (and one re-measurement when " +
-      "the copy changes)",
-  );
-  // The measurement is of the 1.125rem subtitle at a 24px root; if the type
-  // scale moves, the 289.9px run and its band have to be re-measured.
-  assert.match(
     cls,
-    /(^|\s)text-lg(\s|$)/,
-    `the hero subtitle has className "${cls}" without text-lg — the 289.9px Tamil run was measured at ` +
-      "this type step (1.125rem = 27px at a 24px root); re-measure before changing it",
+    /(^|\s)\[overflow-wrap:anywhere\](\s|$)/,
+    `the landing <main> has className "${cls}" with an UNCONDITIONAL break guard — that would also break ` +
+      "the cards' headings at a 16px root, where the same Tamil word already sticks out of its padding " +
+      "box but does not pan. Band it instead",
+  );
+
+  const threshold = Number(band?.[1]);
+  assert.ok(
+    Number.isFinite(threshold) && threshold > CARD_RUN_EM && threshold < ROOT16_VIEWPORT_EM,
+    `the landing <main> breaks words below ${band?.[1]}em, outside the only window that both fixes the ` +
+      `card pan and leaves the 100% render alone: it must be above the ${CARD_RUN_EM}em (341px at a 24px ` +
+      `root) the widest card word needs to be allowed to break, and below the ${ROOT16_VIEWPORT_EM}em a ` +
+      "320px viewport measures at a 16px root",
+  );
+  // The band is a safety net for the page's NARROW columns; the hero lines have
+  // their own font-independent guards. It must reach the widest such run (the
+  // 341px card heading = 14.21em) with margin for a wider phone font, while
+  // staying clear of the 20em a 320px viewport measures at a 16px root.
+  assert.ok(
+    threshold - CARD_RUN_EM > 1,
+    `the landing <main> band is ${band?.[1]}em, less than 1em above the ${CARD_RUN_EM}em card run it ` +
+      "exists for — a phone font a little wider than Noto Sans Tamil would pan again just above the band",
   );
 });

@@ -43,8 +43,8 @@ import (
 )
 
 type submitFeedbackIn struct {
-	Subject string `json:"subject,omitempty" jsonschema:"Tajuk ringkas (maksimum 200 aksara). Kosong dibenarkan — thread tanpa tajuk dipaparkan dengan petikan isinya."`
-	Body    string `json:"body" jsonschema:"Isi maklum balas atau permintaan ciri (minimum 10 aksara, maksimum 5000). Tulis apa yang pengguna laporkan."`
+	Subject string `json:"subject,omitempty" jsonschema:"Short title (maximum 200 characters). Empty is allowed — a thread without a title is displayed with a quote of its content."`
+	Body    string `json:"body" jsonschema:"Feedback content or feature request (minimum 10 characters, maximum 5000). Write what the user reported."`
 }
 
 type submitFeedbackOut struct {

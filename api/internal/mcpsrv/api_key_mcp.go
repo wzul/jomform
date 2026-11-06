@@ -54,7 +54,7 @@ func (s *Server) listAPIKeys(
 // ── create_api_key ───────────────────────────────────────────────────────────
 
 type createAPIKeyIn struct {
-	Name   string   `json:"name" jsonschema:"Nama untuk key ini"`
+	Name   string   `json:"name" jsonschema:"Name for this key"`
 	Scopes []string `json:"scopes,omitempty" jsonschema:"readonly|readwrite (default: readonly)"`
 }
 
@@ -95,8 +95,8 @@ func (s *Server) createAPIKey(
 // ── revoke_api_key ───────────────────────────────────────────────────────────
 
 type revokeAPIKeyIn struct {
-	ID      string `json:"id" jsonschema:"ID key (dari list_api_keys)"`
-	Confirm bool   `json:"confirm,omitempty" jsonschema:"Set true untuk sahkan revoke key yang sedang digunakan sekarang"`
+	ID      string `json:"id" jsonschema:"Key ID (from list_api_keys)"`
+	Confirm bool   `json:"confirm,omitempty" jsonschema:"Set true to confirm revoking the key that is currently in use"`
 }
 
 // revokeAPIKey permanently revokes an account API key. Ownership is checked

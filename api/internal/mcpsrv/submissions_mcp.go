@@ -17,9 +17,9 @@ type submissionOut struct {
 }
 
 type listFormSubmissionsIn struct {
-	FormID string `json:"form_id" jsonschema:"ID borang (dari list_forms/get_form)"`
-	Page   int    `json:"page,omitempty" jsonschema:"Optional — muka surat (mulai 1)"`
-	Limit  int    `json:"limit,omitempty" jsonschema:"Optional — had setiap muka (1-100, lalai 20)"`
+	FormID string `json:"form_id" jsonschema:"Form ID (from list_forms/get_form)"`
+	Page   int    `json:"page,omitempty" jsonschema:"Optional — page (starting at 1)"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"Optional — limit per page (1-100, default 20)"`
 }
 
 // listFormSubmissions returns one page of response-only submissions for a

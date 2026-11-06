@@ -77,9 +77,9 @@ func (s *Server) requireWorkspaceAdminWrite(ctx context.Context, workspaceID str
 // ── invite_workspace_member ─────────────────────────────────────────────────────
 
 type inviteWorkspaceMemberIn struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"ID workspace (dari list_workspaces)"`
-	Email       string `json:"email" jsonschema:"Emel ahli yang dijemput"`
-	Role        string `json:"role,omitempty" jsonschema:"Peranan: read_only|manage|admin (lalai read_only)"`
+	WorkspaceID string `json:"workspace_id" jsonschema:"Workspace ID (from list_workspaces)"`
+	Email       string `json:"email" jsonschema:"Email of the invited member"`
+	Role        string `json:"role,omitempty" jsonschema:"Role: read_only|manage|admin (default read_only)"`
 }
 
 func (s *Server) inviteWorkspaceMember(
@@ -126,7 +126,7 @@ func (s *Server) inviteWorkspaceMember(
 // ── list_workspace_members ──────────────────────────────────────────────────────
 
 type listWorkspaceMembersIn struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"ID workspace (dari list_workspaces)"`
+	WorkspaceID string `json:"workspace_id" jsonschema:"Workspace ID (from list_workspaces)"`
 }
 
 type workspaceMemberOut struct {
@@ -160,9 +160,9 @@ func (s *Server) listWorkspaceMembers(
 // ── update_workspace_member_role ────────────────────────────────────────────────
 
 type updateWorkspaceMemberRoleIn struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"ID workspace (dari list_workspaces)"`
-	UserID      string `json:"user_id" jsonschema:"ID ahli (dari list_workspace_members)"`
-	Role        string `json:"role" jsonschema:"Peranan baharu: read_only|manage|admin"`
+	WorkspaceID string `json:"workspace_id" jsonschema:"Workspace ID (from list_workspaces)"`
+	UserID      string `json:"user_id" jsonschema:"Member ID (from list_workspace_members)"`
+	Role        string `json:"role" jsonschema:"New role: read_only|manage|admin"`
 }
 
 func (s *Server) updateWorkspaceMemberRole(
@@ -191,8 +191,8 @@ func (s *Server) updateWorkspaceMemberRole(
 // ── cancel_workspace_invite ─────────────────────────────────────────────────────
 
 type cancelWorkspaceInviteIn struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"ID workspace (dari list_workspaces)"`
-	InviteID    string `json:"invite_id" jsonschema:"ID jemputan (dari list_workspace_invites)"`
+	WorkspaceID string `json:"workspace_id" jsonschema:"Workspace ID (from list_workspaces)"`
+	InviteID    string `json:"invite_id" jsonschema:"Invite ID (from list_workspace_invites)"`
 }
 
 func (s *Server) cancelWorkspaceInvite(
@@ -218,7 +218,7 @@ func (s *Server) cancelWorkspaceInvite(
 // ── list_workspace_invites ──────────────────────────────────────────────────────
 
 type listWorkspaceInvitesIn struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"ID workspace (dari list_workspaces)"`
+	WorkspaceID string `json:"workspace_id" jsonschema:"Workspace ID (from list_workspaces)"`
 }
 
 type workspaceInviteOut struct {
@@ -252,8 +252,8 @@ func (s *Server) listWorkspaceInvites(
 // ── remove_workspace_member ─────────────────────────────────────────────────────
 
 type removeWorkspaceMemberIn struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"ID workspace (dari list_workspaces)"`
-	UserID      string `json:"user_id" jsonschema:"ID ahli (dari list_workspace_members)"`
+	WorkspaceID string `json:"workspace_id" jsonschema:"Workspace ID (from list_workspaces)"`
+	UserID      string `json:"user_id" jsonschema:"Member ID (from list_workspace_members)"`
 }
 
 func (s *Server) removeWorkspaceMember(

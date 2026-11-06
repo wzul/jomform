@@ -65,9 +65,9 @@ func (s *Server) listTemplatesMCP(
 }
 
 type useTemplateIn struct {
-	Slug       string `json:"slug,omitempty" jsonschema:"Slug template (dari list_templates)"`
-	TemplateID string `json:"template_id,omitempty" jsonschema:"ID template anda sendiri (dari list_own_templates) — alternatif kepada slug"`
-	Name       string `json:"name,omitempty" jsonschema:"Nama borang baharu (optional; lalai = tajuk template)"`
+	Slug       string `json:"slug,omitempty" jsonschema:"Template slug (from list_templates)"`
+	TemplateID string `json:"template_id,omitempty" jsonschema:"Your own template ID (from list_own_templates) — an alternative to slug"`
+	Name       string `json:"name,omitempty" jsonschema:"New form name (optional; default = template title)"`
 }
 
 // refuseBlockedCustomJS answers the same sentence (`custom_js ditolak:
@@ -216,10 +216,10 @@ func (s *Server) listOwnTemplatesMCP(
 }
 
 type createTemplateIn struct {
-	FormID string         `json:"form_id,omitempty" jsonschema:"ID borang sedia ada untuk disimpan sebagai template (dari list_forms)"`
-	Title  string         `json:"title,omitempty" jsonschema:"Tajuk template (wajib bila tiada form_id)"`
-	Config map[string]any `json:"config,omitempty" jsonschema:"Block config template (pilihan; guna bila tiada form_id)"`
-	Theme  map[string]any `json:"theme,omitempty" jsonschema:"Gaya/branding template (pilihan)"`
+	FormID string         `json:"form_id,omitempty" jsonschema:"Existing form ID to save as a template (from list_forms)"`
+	Title  string         `json:"title,omitempty" jsonschema:"Template title (required when there is no form_id)"`
+	Config map[string]any `json:"config,omitempty" jsonschema:"Template block config (optional; use when there is no form_id)"`
+	Theme  map[string]any `json:"theme,omitempty" jsonschema:"Template style/branding (optional)"`
 }
 
 // createTemplateMCP saves an existing form (form_id) — or a fresh config — as
@@ -306,10 +306,10 @@ func (s *Server) createTemplateMCP(
 }
 
 type updateTemplateIn struct {
-	TemplateID string         `json:"template_id" jsonschema:"ID template anda (dari list_own_templates)"`
-	Title      string         `json:"title,omitempty" jsonschema:"Tajuk baharu (optional)"`
-	Config     map[string]any `json:"config,omitempty" jsonschema:"Block config baharu (optional; omit = tak berubah)"`
-	Theme      map[string]any `json:"theme,omitempty" jsonschema:"Gaya/branding baharu (optional; omit = tak berubah)"`
+	TemplateID string         `json:"template_id" jsonschema:"Your template ID (from list_own_templates)"`
+	Title      string         `json:"title,omitempty" jsonschema:"New title (optional)"`
+	Config     map[string]any `json:"config,omitempty" jsonschema:"New block config (optional; omit = unchanged)"`
+	Theme      map[string]any `json:"theme,omitempty" jsonschema:"New style/branding (optional; omit = unchanged)"`
 }
 
 // updateTemplateMCP edits one of the caller's own templates (issue #457).
@@ -373,7 +373,7 @@ func (s *Server) updateTemplateMCP(
 }
 
 type templateIDIn struct {
-	TemplateID string `json:"template_id" jsonschema:"ID template anda (dari list_own_templates)"`
+	TemplateID string `json:"template_id" jsonschema:"Your template ID (from list_own_templates)"`
 }
 
 // deleteTemplateMCP soft-deletes one of the caller's own templates (#457).

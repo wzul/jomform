@@ -19,7 +19,7 @@ import (
 type purgeUnverifiedIn struct {
 	// Days is the age threshold (default 7). Accounts created before
 	// now-Days that are still unverified are counted.
-	Days int `json:"days,omitempty" jsonschema:"Umur minimum (hari) akaun belum disahkan untuk dikira. Default 7."`
+	Days int `json:"days,omitempty" jsonschema:"Minimum age (days) of an unverified account to be counted. Default 7."`
 }
 
 // purgeUnverifiedAccounts reports how many unverified accounts are older than

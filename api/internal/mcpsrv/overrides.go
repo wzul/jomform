@@ -14,15 +14,15 @@ import (
 )
 
 type formOverrideIn struct {
-	FormID          string   `json:"form_id" jsonschema:"ID borang"`
-	BrandID         string   `json:"brand_id" jsonschema:"CHIP Brand ID untuk borang ini"`
-	SecretKey       string   `json:"secret_key" jsonschema:"CHIP Secret Key (akan dienkripsi)"`
-	EmailFallback   string   `json:"email_fallback,omitempty" jsonschema:"Fallback emel bila buyer tak bagi emel (one-time saja)"`
-	MethodWhitelist []string `json:"payment_method_whitelist,omitempty" jsonschema:"Senarai kaedah bayaran, kosong = semua"`
+	FormID          string   `json:"form_id" jsonschema:"Form ID"`
+	BrandID         string   `json:"brand_id" jsonschema:"CHIP Brand ID for this form"`
+	SecretKey       string   `json:"secret_key" jsonschema:"CHIP Secret Key (will be encrypted)"`
+	EmailFallback   string   `json:"email_fallback,omitempty" jsonschema:"Fallback email when the buyer does not provide an email (one-time only)"`
+	MethodWhitelist []string `json:"payment_method_whitelist,omitempty" jsonschema:"List of payment methods, empty = all"`
 }
 
 type formRefIn struct {
-	FormID string `json:"form_id" jsonschema:"ID borang"`
+	FormID string `json:"form_id" jsonschema:"Form ID"`
 }
 
 // purgeFormIn confirms a permanent form delete. The confirmation is the form's
@@ -36,13 +36,13 @@ type formRefIn struct {
 // error instead of this tool's own message naming what to type. Same shape as
 // api_key_mcp.go's Confirm.
 type purgeFormIn struct {
-	FormID      string `json:"form_id" jsonschema:"ID borang (mesti dalam tong sampah)"`
-	ConfirmSlug string `json:"confirm_slug,omitempty" jsonschema:"Slug borang itu sendiri, untuk sahkan pemadaman kekal. Salah/tiada = ditolak."`
+	FormID      string `json:"form_id" jsonschema:"Form ID (must be in trash)"`
+	ConfirmSlug string `json:"confirm_slug,omitempty" jsonschema:"The form's own slug, to confirm the permanent delete. Wrong/absent = rejected."`
 }
 
 type saleRefIn struct {
-	RefCode   string `json:"ref_code" jsonschema:"Kod rujukan jualan (JF-...)"`
-	AmountSen *int64 `json:"amount_sen,omitempty" jsonschema:"Optional: jumlah penuh dalam sen untuk partial capture"`
+	RefCode   string `json:"ref_code" jsonschema:"Sale reference code (JF-...)"`
+	AmountSen *int64 `json:"amount_sen,omitempty" jsonschema:"Optional: full amount in sen for partial capture"`
 }
 
 func (s *Server) setFormChipOverride(

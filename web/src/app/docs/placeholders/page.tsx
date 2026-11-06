@@ -147,13 +147,15 @@ export default function PlaceholdersPage() {
         tabIndex={0}
         className="mt-3 overflow-x-auto rounded-lg bg-slate-900 p-4 text-xs leading-relaxed text-slate-100"
       >
-{`Subject: Jualan baharu — {{ref_code}}
+{`Subject: New sale — {{ref_code}}
 Body:
-  Rujukan : {{ref_code}}
-  Jumlah  : RM {{amount}}
-  Item    : {{items}}
-  Pembeli : {{buyer_name}}
-  Borang  : {{form_url}}`}
+  New sale received!
+
+  Reference : {{ref_code}}
+  Amount    : RM {{amount}}
+  Item      : {{items}}
+  Buyer     : {{buyer_name}}
+  Form      : {{form_url}}`}
       </pre>
       <p className="mt-3 text-sm leading-relaxed text-slate-600">
         A <strong>response form</strong> gets a different default notification, because a response

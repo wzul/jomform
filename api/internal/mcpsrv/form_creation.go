@@ -27,29 +27,29 @@ import (
 
 // setFormThemeIn is the input for set_form_theme.
 type setFormThemeIn struct {
-	FormID string `json:"form_id" jsonschema:"ID borang"`
+	FormID string `json:"form_id" jsonschema:"Form ID"`
 	// Theme keys are all optional; omitted keys keep their current value.
 	// Pass an explicit empty string to clear a key.
-	Primary          string `json:"primary,omitempty" jsonschema:"Warna utama (butang/aksen), cth #5e6ad2"`
-	Background       string `json:"background,omitempty" jsonschema:"Warna latar halaman, cth #f7f8f8"`
-	Text             string `json:"text,omitempty" jsonschema:"Warna teks, cth #17181c"`
-	CardBackground   string `json:"card_background,omitempty" jsonschema:"Warna latar kad borang, cth #ffffff"`
-	CardBorderRadius string `json:"card_border_radius,omitempty" jsonschema:"Jejari sudut kad, cth 16px"`
-	FontFamily       string `json:"font_family,omitempty" jsonschema:"Stack fon, cth 'Inter, system-ui, sans-serif'"`
-	LogoURL          string `json:"logo_url,omitempty" jsonschema:"URL logo (branding)"`
-	Layout           string `json:"layout,omitempty" jsonschema:"Susun atur: centered (lalai) | full_width | split"`
-	Spacing          string `json:"spacing,omitempty" jsonschema:"Jarak: compact | comfortable (lalai) | spacious"`
+	Primary          string `json:"primary,omitempty" jsonschema:"Primary color (buttons/accent), e.g. #5e6ad2"`
+	Background       string `json:"background,omitempty" jsonschema:"Page background color, e.g. #f7f8f8"`
+	Text             string `json:"text,omitempty" jsonschema:"Text color, e.g. #17181c"`
+	CardBackground   string `json:"card_background,omitempty" jsonschema:"Form card background colour, e.g. #ffffff"`
+	CardBorderRadius string `json:"card_border_radius,omitempty" jsonschema:"Card corner radius, e.g. 16px"`
+	FontFamily       string `json:"font_family,omitempty" jsonschema:"Font stack, e.g. 'Inter, system-ui, sans-serif'"`
+	LogoURL          string `json:"logo_url,omitempty" jsonschema:"Logo URL (branding)"`
+	Layout           string `json:"layout,omitempty" jsonschema:"Layout: centered (default) | full_width | split"`
+	Spacing          string `json:"spacing,omitempty" jsonschema:"Spacing: compact | comfortable (default) | spacious"`
 	// Issue #471: product image size + layout on the buyer's form.
-	ProductImageSize   string `json:"product_image_size,omitempty" jsonschema:"Saiz imej produk: small (52px, lalai) | medium (96px) | large (160px) | hidden. Guna medium/large untuk menu restoran; hidden menyembunyikan imej."`
-	ProductImageLayout string `json:"product_image_layout,omitempty" jsonschema:"Susun atur imej produk: thumbnail-left (lalai, imej di kiri nama) | image-top (kad menu: imej penuh di atas nama)."`
+	ProductImageSize   string `json:"product_image_size,omitempty" jsonschema:"Product image size: small (52px, default) | medium (96px) | large (160px) | hidden. Use medium/large for restaurant menus; hidden hides the image."`
+	ProductImageLayout string `json:"product_image_layout,omitempty" jsonschema:"Product image layout: thumbnail-left (default, image to the left of the name) | image-top (menu card: full image above the name)."`
 	// CustomCSS is arbitrary CSS injected into the rendered page. It is
 	// HTML-escaped so a </style> cannot break out of the style block. The
 	// agent controls look-and-feel only — never prices or payment logic.
-	CustomCSS string `json:"custom_css,omitempty" jsonschema:"CSS tersuai (bebas) — guna untuk gaya/branding/layout"`
+	CustomCSS string `json:"custom_css,omitempty" jsonschema:"Custom CSS (free-form) — use for styling/branding/layout"`
 	// CustomJS is arbitrary JS injected into the rendered page (issue #388).
 	// Owner-gated and scanned with the deterministic code-asset scan (#364) so
 	// obviously malicious JS is never served on the buyer's page.
-	CustomJS string `json:"custom_js,omitempty" jsonschema:"JS tersuai (kuasa pengguna) — guna untuk tingkah laku borang. Dikawal pemilik + diimbas."`
+	CustomJS string `json:"custom_js,omitempty" jsonschema:"Custom JS (user power) — use for form behaviour. Owner-controlled + scanned."`
 }
 
 // setFormTheme stores a form's custom styling/theme (issue #254). The theme
@@ -168,8 +168,8 @@ func validProductImageLayout(v string) bool {
 
 // registerFormFieldsIn is the input for register_form_fields.
 type registerFormFieldsIn struct {
-	FormID string             `json:"form_id" jsonschema:"ID borang"`
-	Fields []formfields.Field `json:"fields" jsonschema:"Senarai medan input berdaftar: {field_id, type, label, required, validation?, product_id?}. Ganti semua medan sedia ada."`
+	FormID string             `json:"form_id" jsonschema:"Form ID"`
+	Fields []formfields.Field `json:"fields" jsonschema:"List of registered input fields: {field_id, type, label, required, validation?, product_id?}. Replaces all existing fields."`
 }
 
 // registerFormFields validates and stores a form's registered input fields

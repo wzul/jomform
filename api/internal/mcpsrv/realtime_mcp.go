@@ -65,6 +65,6 @@ func (s *Server) setRealtimeSound(
 }
 
 type setRealtimeSoundIn struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"ID workspace (dari list_workspaces)"`
-	Enabled     bool   `json:"enabled" jsonschema:"true = mainkan bunyi beep pada dashboard bila jualan/respon baharu tiba; false = senyap"`
+	WorkspaceID string `json:"workspace_id" jsonschema:"Workspace ID (from list_workspaces)"`
+	Enabled     bool   `json:"enabled" jsonschema:"true = play a beep on the dashboard when a new sale/response arrives; false = silent"`
 }

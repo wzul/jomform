@@ -10,7 +10,7 @@ import (
 
 // getFormConfirmationsIn is the input for get_form_confirmations.
 type getFormConfirmationsIn struct {
-	FormID string `json:"form_id" jsonschema:"ID borang"`
+	FormID string `json:"form_id" jsonschema:"Form ID"`
 }
 
 // confirmationOut mirrors dbstore.Confirmation for the MCP response.
@@ -61,22 +61,22 @@ func (s *Server) getFormConfirmations(
 // setFormConfirmationsIn replaces a form's confirmations (issue #179). The
 // default confirmation is always preserved server-side.
 type setFormConfirmationsIn struct {
-	FormID        string           `json:"form_id" jsonschema:"ID borang"`
-	Confirmations []confirmationIn `json:"confirmations" jsonschema:"Senarai pengesahan (ganti semua; lalai sentiasa dikekalkan)"`
+	FormID        string           `json:"form_id" jsonschema:"Form ID"`
+	Confirmations []confirmationIn `json:"confirmations" jsonschema:"List of confirmations (replaces all; the default is always kept)"`
 }
 
 // confirmationIn is one confirmation to save.
 type confirmationIn struct {
 	ID          string `json:"id,omitempty"`
-	Name        string `json:"name" jsonschema:"Nama pengesahan"`
+	Name        string `json:"name" jsonschema:"Confirmation name"`
 	Type        string `json:"type" jsonschema:"message | redirect"`
-	Message     string `json:"message,omitempty" jsonschema:"Mesej HTML (disanitasi, tiada XSS) bila type=message; kosong = mesej lalai terbina, dipaparkan ikut bahasa pembeli"`
-	RedirectURL string `json:"redirect_url,omitempty" jsonschema:"URL https:// bila type=redirect"`
+	Message     string `json:"message,omitempty" jsonschema:"HTML message (sanitised, no XSS) when type=message; empty = built-in default message, displayed in the buyer's language"`
+	RedirectURL string `json:"redirect_url,omitempty" jsonschema:"https:// URL when type=redirect"`
 	Condition   *struct {
 		FieldID string `json:"field_id"`
 		Op      string `json:"op"`
 		Value   string `json:"value"`
-	} `json:"condition,omitempty" jsonschema:"Logik bersyarat (kosong = sentiasa padan)"`
+	} `json:"condition,omitempty" jsonschema:"Conditional logic (empty = always matches)"`
 	IsDefault bool `json:"is_default,omitempty"`
 }
 

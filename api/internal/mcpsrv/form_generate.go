@@ -19,7 +19,7 @@ import (
 
 // generateFormIn is the input for generate_form.
 type generateFormIn struct {
-	Prompt string `json:"prompt" jsonschema:"Arahan semula jadi untuk bina borang, cth 'a booking form for a hair salon with name, phone, date, service dropdown'"`
+	Prompt string `json:"prompt" jsonschema:"Natural-language instruction to build a form, e.g. 'a booking form for a hair salon with name, phone, date, service dropdown'"`
 }
 
 // generateForm drafts a validated form config from a natural-language prompt

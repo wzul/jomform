@@ -85,8 +85,8 @@ func (s *Server) feedbackStore() (*dbstore.FeedbackThreadStore, error) {
 
 type listFeedbackIn struct {
 	Status string `json:"status,omitempty" jsonschema:"Optional — open|in_progress|resolved|closed"`
-	Page   int    `json:"page,omitempty" jsonschema:"Optional — muka surat (mulai 1)"`
-	Limit  int    `json:"limit,omitempty" jsonschema:"Optional — had setiap muka (1-100, lalai 20)"`
+	Page   int    `json:"page,omitempty" jsonschema:"Optional — page (starting at 1)"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"Optional — per-page limit (1-100, default 20)"`
 }
 
 type feedbackThreadOut struct {
@@ -161,12 +161,12 @@ func (s *Server) listFeedback(ctx context.Context, _ *mcp.CallToolRequest, in li
 // ── get_feedback_thread ─────────────────────────────────────────────────────
 
 type getFeedbackThreadIn struct {
-	ThreadID string `json:"thread_id" jsonschema:"ID thread maklum balas (dari list_feedback)"`
+	ThreadID string `json:"thread_id" jsonschema:"Feedback thread ID (from list_feedback)"`
 }
 
 type feedbackMessageOut struct {
 	ID          string `json:"id"`
-	AuthorKind  string `json:"author_kind" jsonschema:"user atau admin"`
+	AuthorKind  string `json:"author_kind" jsonschema:"user or admin"`
 	AuthorEmail string `json:"author_email,omitempty"`
 	Body        string `json:"body"`
 	CreatedAt   string `json:"created_at"`
@@ -238,8 +238,8 @@ func (s *Server) getFeedbackThread(ctx context.Context, _ *mcp.CallToolRequest, 
 // ── reply_feedback ──────────────────────────────────────────────────────────
 
 type replyFeedbackIn struct {
-	ThreadID string `json:"thread_id" jsonschema:"ID thread maklum balas"`
-	Body     string `json:"body" jsonschema:"Isi mesej (minimum 10 aksara)"`
+	ThreadID string `json:"thread_id" jsonschema:"Feedback thread ID"`
+	Body     string `json:"body" jsonschema:"Message body (minimum 10 characters)"`
 }
 
 // replyFeedback appends a message to a thread. The author kind is derived from
@@ -306,7 +306,7 @@ func (s *Server) replyFeedback(ctx context.Context, _ *mcp.CallToolRequest, in r
 // ── retry_feedback_notify ───────────────────────────────────────────────────
 
 type retryFeedbackNotifyIn struct {
-	ThreadID string `json:"thread_id" jsonschema:"ID thread maklum balas (dari list_feedback)"`
+	ThreadID string `json:"thread_id" jsonschema:"Feedback thread ID (from list_feedback)"`
 }
 
 type retryFeedbackNotifyOut struct {
@@ -368,7 +368,7 @@ func (s *Server) retryFeedbackNotify(ctx context.Context, _ *mcp.CallToolRequest
 // ── set_feedback_status ─────────────────────────────────────────────────────
 
 type setFeedbackStatusIn struct {
-	ThreadID string `json:"thread_id" jsonschema:"ID thread maklum balas"`
+	ThreadID string `json:"thread_id" jsonschema:"Feedback thread ID"`
 	Status   string `json:"status" jsonschema:"open|in_progress|resolved|closed"`
 }
 

@@ -94,7 +94,7 @@ func (s *Server) listDomains(ctx context.Context, _ *mcp.CallToolRequest, _ empt
 }
 
 type addDomainIn struct {
-	Domain string `json:"domain" jsonschema:"Nama domain (cth: kedai.com). Jangan sertakan https:// atau slash."`
+	Domain string `json:"domain" jsonschema:"Domain name (e.g. kedai.com). Do not include https:// or a slash."`
 }
 
 func (s *Server) addDomain(ctx context.Context, _ *mcp.CallToolRequest, in addDomainIn) (*mcp.CallToolResult, map[string]any, error) {
@@ -120,7 +120,7 @@ func (s *Server) addDomain(ctx context.Context, _ *mcp.CallToolRequest, in addDo
 }
 
 type domainIDIn struct {
-	DomainID string `json:"domain_id" jsonschema:"ID domain (dari list_domains)"`
+	DomainID string `json:"domain_id" jsonschema:"Domain ID (from list_domains)"`
 }
 
 func (s *Server) verifyDomain(ctx context.Context, _ *mcp.CallToolRequest, in domainIDIn) (*mcp.CallToolResult, map[string]any, error) {
@@ -211,8 +211,8 @@ func (s *Server) setDomainTLSModeMCP(ctx context.Context, _ *mcp.CallToolRequest
 }
 
 type domainTLSModeIn struct {
-	DomainID string `json:"domain_id" jsonschema:"ID domain (dari list_domains)"`
-	Mode     string `json:"mode" jsonschema:"Mode TLS: auto (Let's Encrypt, default) atau custom (bring-your-own-cert)"`
+	DomainID string `json:"domain_id" jsonschema:"Domain ID (from list_domains)"`
+	Mode     string `json:"mode" jsonschema:"TLS mode: auto (Let's Encrypt, default) or custom (bring-your-own-cert)"`
 }
 
 // getDomainTLSEmailMCP (issue #398): read the per-domain ACME/Let's Encrypt
@@ -235,8 +235,8 @@ func (s *Server) getDomainTLSEmailMCP(ctx context.Context, _ *mcp.CallToolReques
 }
 
 type domainTLSEmailIn struct {
-	DomainID string `json:"domain_id" jsonschema:"ID domain (dari list_domains)"`
-	Email    string `json:"email" jsonschema:"Emel ACME/Let's Encrypt untuk domain. Kosong = kembali ke emel akaun, kemudian ACME_EMAIL global."`
+	DomainID string `json:"domain_id" jsonschema:"Domain ID (from list_domains)"`
+	Email    string `json:"email" jsonschema:"ACME/Let's Encrypt email for the domain. Empty = fall back to the account email, then the global ACME_EMAIL."`
 }
 
 // setDomainTLSEmailMCP (issue #398): set the per-domain ACME/Let's Encrypt
@@ -306,9 +306,9 @@ func (s *Server) setDomainCustomCertMCP(ctx context.Context, _ *mcp.CallToolRequ
 }
 
 type domainCustomCertIn struct {
-	DomainID string `json:"domain_id" jsonschema:"ID domain (dari list_domains)"`
-	Cert     string `json:"cert" jsonschema:"PEM sijil (chain) untuk domain"`
-	Key      string `json:"key" jsonschema:"PEM kunci peribadi yang sepadan"`
+	DomainID string `json:"domain_id" jsonschema:"Domain ID (from list_domains)"`
+	Cert     string `json:"cert" jsonschema:"Certificate PEM (chain) for the domain"`
+	Key      string `json:"key" jsonschema:"Matching private key PEM"`
 }
 
 // normalizeDomainMCP strips scheme/slash and lowercases (mirror of the REST
@@ -373,7 +373,7 @@ func (s *Server) getTracking(ctx context.Context, _ *mcp.CallToolRequest, _ empt
 }
 
 type setTrackingIn struct {
-	Head string `json:"head" jsonschema:"Skrip <head> (Google Analytics, Facebook Pixel, dll). Hanya <script src=https://...>, <meta> dan komen dibenarkan."`
+	Head string `json:"head" jsonschema:"<head> script (Google Analytics, Facebook Pixel, etc.). Only <script src=https://...>, <meta> and comments are allowed."`
 }
 
 func (s *Server) setTracking(ctx context.Context, _ *mcp.CallToolRequest, in setTrackingIn) (*mcp.CallToolResult, map[string]string, error) {
@@ -423,11 +423,11 @@ func (s *Server) getChipSettings(ctx context.Context, _ *mcp.CallToolRequest, _ 
 }
 
 type setChipSettingsIn struct {
-	BrandID         string   `json:"brand_id" jsonschema:"CHIP Brand ID (wajib)"`
-	SecretKey       string   `json:"secret_key,omitempty" jsonschema:"CHIP Secret Key. Kosong = kekalkan kunci sedia ada."`
-	Mode            string   `json:"mode,omitempty" jsonschema:"test|live (auto-derive dari prefix sk_test_/sk_live_ bila kosong)"`
-	EmailFallback   string   `json:"email_fallback,omitempty" jsonschema:"Fallback emel bila buyer tak bagi emel"`
-	MethodWhitelist []string `json:"payment_method_whitelist,omitempty" jsonschema:"Senarai kaedah bayaran, kosong = semua"`
+	BrandID         string   `json:"brand_id" jsonschema:"CHIP Brand ID (required)"`
+	SecretKey       string   `json:"secret_key,omitempty" jsonschema:"CHIP Secret Key. Empty = keep the existing key."`
+	Mode            string   `json:"mode,omitempty" jsonschema:"test|live (auto-derived from the sk_test_/sk_live_ prefix when empty)"`
+	EmailFallback   string   `json:"email_fallback,omitempty" jsonschema:"Fallback email when the buyer does not provide an email"`
+	MethodWhitelist []string `json:"payment_method_whitelist,omitempty" jsonschema:"List of payment methods, empty = all"`
 }
 
 func (s *Server) setChipSettings(ctx context.Context, _ *mcp.CallToolRequest, in setChipSettingsIn) (*mcp.CallToolResult, map[string]any, error) {
@@ -497,7 +497,7 @@ func (s *Server) clearChipSettings(ctx context.Context, _ *mcp.CallToolRequest, 
 // ─── Profile avatar (issue #396) ──────────────────────────────────────────
 
 type updateAvatarIn struct {
-	AvatarURL string `json:"avatar_url" jsonschema:"URL avatar (mesti imej yang dihoskan JomForm dari upload bucket). Kosong = buang avatar."`
+	AvatarURL string `json:"avatar_url" jsonschema:"Avatar URL (must be an image hosted by JomForm from the upload bucket). Empty = remove avatar."`
 }
 
 func (s *Server) updateProfileAvatar(ctx context.Context, _ *mcp.CallToolRequest, in updateAvatarIn) (*mcp.CallToolResult, map[string]string, error) {
@@ -558,7 +558,7 @@ func (s *Server) listPasskeys(ctx context.Context, _ *mcp.CallToolRequest, _ emp
 }
 
 type deletePasskeyIn struct {
-	PasskeyID string `json:"passkey_id" jsonschema:"ID passkey (dari list_passkeys)"`
+	PasskeyID string `json:"passkey_id" jsonschema:"Passkey ID (from list_passkeys)"`
 }
 
 func (s *Server) deletePasskey(ctx context.Context, _ *mcp.CallToolRequest, in deletePasskeyIn) (*mcp.CallToolResult, map[string]string, error) {
@@ -617,7 +617,7 @@ func (s *Server) listSocialAccounts(ctx context.Context, _ *mcp.CallToolRequest,
 }
 
 type unlinkSocialIn struct {
-	Provider string `json:"provider" jsonschema:"Pembekal sosial (google|azure_ad|github|cloudflare)"`
+	Provider string `json:"provider" jsonschema:"Social provider (google|azure_ad|github|cloudflare)"`
 }
 
 func (s *Server) unlinkSocialAccount(ctx context.Context, _ *mcp.CallToolRequest, in unlinkSocialIn) (*mcp.CallToolResult, map[string]string, error) {
@@ -697,7 +697,7 @@ func (s *Server) setupTwoFA(ctx context.Context, _ *mcp.CallToolRequest, _ empty
 }
 
 type enableTwoFAIn struct {
-	Code string `json:"code" jsonschema:"Kod 6-digit dari aplikasi authenticator (selepas setup_2fa)"`
+	Code string `json:"code" jsonschema:"6-digit code from the authenticator app (after setup_2fa)"`
 }
 
 func (s *Server) enableTwoFA(ctx context.Context, _ *mcp.CallToolRequest, in enableTwoFAIn) (*mcp.CallToolResult, map[string]string, error) {
@@ -740,12 +740,12 @@ func (s *Server) enableTwoFA(ctx context.Context, _ *mcp.CallToolRequest, in ena
 // that enforces it before a handler ever runs.
 type disableTwoFAIn struct {
 	// Password is the account password — the baseline confirmation.
-	Password string `json:"password,omitempty" jsonschema:"Kata laluan akaun untuk pengesahan"`
+	Password string `json:"password,omitempty" jsonschema:"Account password for verification"`
 	// TOTPCode is a CURRENT code from the authenticator app. It is not a second
 	// factor on top of the password: MCP has no session at all and an API key is
 	// a credential, not a second factor, so the code *replaces* the password as
 	// the proof that the caller really holds this account.
-	TOTPCode string `json:"totp_code,omitempty" jsonschema:"Kod 2FA semasa (6 digit) daripada aplikasi authenticator. Menggantikan kata laluan sebagai bukti, bukan menambah faktor kedua — MCP tiada sesi dan kunci API bukan faktor kedua."`
+	TOTPCode string `json:"totp_code,omitempty" jsonschema:"Current 2FA code (6 digits) from the authenticator app. Replaces the password as proof, not an added second factor — MCP has no session and the API key is not a second factor."`
 }
 
 // disable2FATool is the registered definition of `disable_2fa`.
@@ -778,26 +778,26 @@ func disable2FATool() *mcp.Tool {
 	}
 	return &mcp.Tool{
 		Name: "disable_2fa",
-		Description: "Matikan 2FA akaun anda. Bukti yang diterima — TEPAT SATU daripada dua, bukan " +
-			"kedua-duanya: kod 2FA semasa dalam totp_code (kod 6 digit dari aplikasi authenticator, " +
-			"disahkan sekali sahaja dan tidak memerlukan kata laluan) ATAU kata laluan akaun dalam " +
-			"password (untuk akaun yang menyertai melalui pautan emel dan tidak mempunyai kata laluan " +
-			"yang boleh digunakan). Menghantar kedua-duanya ditolak oleh skema, dan tanpa kedua-duanya " +
-			"panggilan ditolak. Kunci API sahaja tidak pernah memadai untuk mematikan faktor kedua. " +
-			"(Borang di dashboard (Profil → Keselamatan) meminta kod 2FA semasa.) " +
+		Description: "Disable 2FA on your account. Accepted proof — EXACTLY ONE of the two, not " +
+			"both: the current 2FA code in totp_code (a 6-digit code from the authenticator " +
+			"app, checked once only and not requiring a password) OR the account password in " +
+			"password (for accounts that joined through an email link and have no usable " +
+			"password). Sending both is rejected by the schema, and without either the call is " +
+			"rejected. An API key alone is never enough to turn off the second factor. " +
+			"(The dashboard form (Profile → Security) asks for the current 2FA code.) " +
 			// Issue #63/#713: this sentence arrived on main from PR 713, which
 			// changed the tool's plain Description. This tool's definition was
 			// written before that landed (the branch was cut from #686's head),
 			// so the union has to carry the clause here too — otherwise the
 			// revocation behaviour is undocumented while it still happens.
-			"Mematikan 2FA juga membatalkan SEMUA peranti dipercayai akaun — peranti yang " +
-			"melangkau faktor yang kini dibuang tidak boleh kekal dikecualikan (sama seperti REST dan " +
-			"borang profil dashboard; guna list_trusted_devices untuk semak baki peranti).",
+			"Turning off 2FA also revokes EVERY trusted device on the account — a device that " +
+			"skipped the factor that has now been removed cannot stay exempt (same as REST and " +
+			"the dashboard profile form; use list_trusted_devices to review the remaining devices).",
 		InputSchema: &jsonschema.Schema{
 			Type: "object",
 			Properties: map[string]*jsonschema.Schema{
-				"password":  str("Kata laluan akaun untuk pengesahan"),
-				"totp_code": str("Kod 2FA semasa (6 digit) daripada aplikasi authenticator. Menggantikan kata laluan sebagai bukti, bukan menambah faktor kedua."),
+				"password":  str("Account password, for verification"),
+				"totp_code": str("Current 2FA code (6 digits) from the authenticator app. Replaces the password as proof, it does not add a second factor."),
 			},
 			// No unknown fields: the declared set is the whole contract, so a
 			// typo is a refusal rather than a silently ignored argument.
@@ -942,7 +942,7 @@ func (s *Server) listTrustedDevices(ctx context.Context, _ *mcp.CallToolRequest,
 }
 
 type revokeTrustedDeviceIn struct {
-	DeviceID string `json:"device_id" jsonschema:"ID peranti dipercayai (dari list_trusted_devices)"`
+	DeviceID string `json:"device_id" jsonschema:"Trusted device ID (from list_trusted_devices)"`
 }
 
 // revokeTrustedDevice (issue #454): revoke ONE trusted device by id. The next
@@ -1011,8 +1011,8 @@ func (s *Server) getSystemSettings(ctx context.Context, _ *mcp.CallToolRequest, 
 }
 
 type setSystemSettingIn struct {
-	Key   string `json:"key" jsonschema:"Kunci tetapan (mesti bermula site_ atau landing_)"`
-	Value string `json:"value" jsonschema:"Nilai tetapan"`
+	Key   string `json:"key" jsonschema:"Settings key (must start with site_ or landing_)"`
+	Value string `json:"value" jsonschema:"Settings value"`
 }
 
 func (s *Server) setSystemSetting(ctx context.Context, _ *mcp.CallToolRequest, in setSystemSettingIn) (*mcp.CallToolResult, map[string]string, error) {
@@ -1042,11 +1042,11 @@ func (s *Server) setSystemSetting(ctx context.Context, _ *mcp.CallToolRequest, i
 // page) shows — an export that ignored the filters produced a different data set
 // from the list it mirrors.
 type exportSalesIn struct {
-	FormID   string `json:"form_id,omitempty" jsonschema:"Optional — hadkan eksport kepada jualan borang ini"`
-	Status   string `json:"status,omitempty" jsonschema:"Optional — hadkan kepada status: pending|paid|confirmed|failed|cancelled"`
-	DateFrom string `json:"date_from,omitempty" jsonschema:"Optional — YYYY-MM-DD, termasuk hari itu"`
-	DateTo   string `json:"date_to,omitempty" jsonschema:"Optional — YYYY-MM-DD, termasuk hari itu"`
-	Q        string `json:"q,omitempty" jsonschema:"Optional — cari pada kod rujukan/nama pembeli (jualan) atau nilai jawapan (respons)"`
+	FormID   string `json:"form_id,omitempty" jsonschema:"Optional — limit the export to sales of this form"`
+	Status   string `json:"status,omitempty" jsonschema:"Optional — limit to status: pending|paid|confirmed|failed|cancelled"`
+	DateFrom string `json:"date_from,omitempty" jsonschema:"Optional — YYYY-MM-DD, including that day"`
+	DateTo   string `json:"date_to,omitempty" jsonschema:"Optional — YYYY-MM-DD, including that day"`
+	Q        string `json:"q,omitempty" jsonschema:"Optional — search on reference code/buyer name (sales) or answer value (responses)"`
 }
 
 func (s *Server) exportSalesCSV(ctx context.Context, _ *mcp.CallToolRequest, in exportSalesIn) (*mcp.CallToolResult, map[string]string, error) {
@@ -1263,9 +1263,9 @@ func (s *Server) getCloudflareStatus(ctx context.Context, _ *mcp.CallToolRequest
 }
 
 type connectCFAPITokenIn struct {
-	AccountEmail string `json:"account_email" jsonschema:"Emel akaun Cloudflare"`
-	APIToken     string `json:"api_token" jsonschema:"API token Cloudflare (disahkan serta-merta, disimpan terenkripsi)"`
-	AccountName  string `json:"account_name,omitempty" jsonschema:"Label pilihan"`
+	AccountEmail string `json:"account_email" jsonschema:"Cloudflare account email"`
+	APIToken     string `json:"api_token" jsonschema:"Cloudflare API token (verified immediately, stored encrypted)"`
+	AccountName  string `json:"account_name,omitempty" jsonschema:"Optional label"`
 }
 
 func (s *Server) connectCloudflareAPIToken(ctx context.Context, _ *mcp.CallToolRequest, in connectCFAPITokenIn) (*mcp.CallToolResult, map[string]bool, error) {
@@ -1293,9 +1293,9 @@ func (s *Server) connectCloudflareAPIToken(ctx context.Context, _ *mcp.CallToolR
 }
 
 type connectCFGlobalKeyIn struct {
-	AccountEmail string `json:"account_email" jsonschema:"Emel akaun Cloudflare"`
-	APIKey       string `json:"api_key" jsonschema:"Global API key Cloudflare (disahkan serta-merta, disimpan terenkripsi)"`
-	AccountName  string `json:"account_name,omitempty" jsonschema:"Label pilihan"`
+	AccountEmail string `json:"account_email" jsonschema:"Cloudflare account email"`
+	APIKey       string `json:"api_key" jsonschema:"Cloudflare Global API key (verified immediately, stored encrypted)"`
+	AccountName  string `json:"account_name,omitempty" jsonschema:"Optional label"`
 }
 
 func (s *Server) connectCloudflareGlobalKey(ctx context.Context, _ *mcp.CallToolRequest, in connectCFGlobalKeyIn) (*mcp.CallToolResult, map[string]bool, error) {

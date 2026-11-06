@@ -39,10 +39,10 @@ type mediaOut struct {
 }
 
 type listMediaIn struct {
-	FormID string `json:"form_id,omitempty" jsonschema:"Optional — tapis media mengikut borang (id dari list_forms)"`
-	Source string `json:"source,omitempty" jsonschema:"Optional — merchant|customer (lalai: semua)"`
-	Page   int    `json:"page,omitempty" jsonschema:"Optional — muka surat (mulai 1)"`
-	Limit  int    `json:"limit,omitempty" jsonschema:"Optional — had setiap muka (1-100, lalai 20)"`
+	FormID string `json:"form_id,omitempty" jsonschema:"Optional — filter media by form (id from list_forms)"`
+	Source string `json:"source,omitempty" jsonschema:"Optional — merchant|customer (default: all)"`
+	Page   int    `json:"page,omitempty" jsonschema:"Optional — page (starting at 1)"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"Optional — per-page limit (1-100, default 20)"`
 }
 
 // listMedia returns one page of the user's uploaded media, newest first,
@@ -96,8 +96,8 @@ func (s *Server) listMedia(ctx context.Context, _ *mcp.CallToolRequest, in listM
 // the background scan to flip them to 'ok' before they render.
 
 type uploadMediaIn struct {
-	Kind string `json:"kind" jsonschema:"Jenis fail: 'image' (png/jpeg/webp/gif — dioptimumkan, EXIF dibuang; imej legap jadi JPEG, imej berlatar lutsinar kekal PNG supaya latar lutsinarnya tidak hilang; GIF animasi jadi imej pegun, bingkai pertama sahaja; setiap imej dapat saiz thumbnail/medium/full), 'asset' (css/js/html/svg/woff2 — disimpan asli, scan-gated) atau 'pdf' (disimpan asli)"`
-	Data string `json:"data" jsonschema:"Fail content base64-encoded. Imej ≤20MB input / ≤2MB stored; asset ≤20MB input / ≤2MB stored; pdf ≤20MB input / ≤2MB stored."`
+	Kind string `json:"kind" jsonschema:"File type: 'image' (png/jpeg/webp/gif — optimised, EXIF stripped; opaque images become JPEG, images on a transparent background stay PNG so their transparency is not lost; animated GIFs become a still image, first frame only; every image gets thumbnail/medium/full sizes), 'asset' (css/js/html/svg/woff2 — stored as-is, scan-gated) or 'pdf' (stored as-is)"`
+	Data string `json:"data" jsonschema:"File content, base64-encoded. image ≤20MB input / ≤2MB stored; asset ≤20MB input / ≤2MB stored; pdf ≤20MB input / ≤2MB stored."`
 }
 
 func (s *Server) uploadMedia(
@@ -506,7 +506,7 @@ type trashedMediaOut struct {
 func (s *Server) deleteMediaMCP(
 	ctx context.Context, _ *mcp.CallToolRequest,
 	in struct {
-		MediaID string `json:"media_id" jsonschema:"ID media (dari list_media)"`
+		MediaID string `json:"media_id" jsonschema:"Media ID (from list_media)"`
 	},
 ) (*mcp.CallToolResult, map[string]any, error) {
 	if in.MediaID == "" {
@@ -579,7 +579,7 @@ func (s *Server) listDeletedMedia(
 func (s *Server) restoreMediaMCP(
 	ctx context.Context, _ *mcp.CallToolRequest,
 	in struct {
-		MediaID string `json:"media_id" jsonschema:"ID media dalam tong sampah (dari list_deleted_media)"`
+		MediaID string `json:"media_id" jsonschema:"Media ID in trash (from list_deleted_media)"`
 	},
 ) (*mcp.CallToolResult, map[string]any, error) {
 	if in.MediaID == "" {
@@ -642,7 +642,7 @@ func (s *Server) restoreMediaMCP(
 func (s *Server) purgeMediaMCP(
 	ctx context.Context, _ *mcp.CallToolRequest,
 	in struct {
-		MediaID string `json:"media_id" jsonschema:"ID media dalam tong sampah (dari list_deleted_media)"`
+		MediaID string `json:"media_id" jsonschema:"Media ID in trash (from list_deleted_media)"`
 	},
 ) (*mcp.CallToolResult, map[string]any, error) {
 	if in.MediaID == "" {

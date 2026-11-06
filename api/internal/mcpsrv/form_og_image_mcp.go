@@ -12,7 +12,7 @@ import (
 
 // getFormOGImageIn is the input for get_form_og_image.
 type getFormOGImageIn struct {
-	FormID string `json:"form_id" jsonschema:"ID borang"`
+	FormID string `json:"form_id" jsonschema:"Form ID"`
 }
 
 // getFormOGImage reads a form's custom Open Graph image (issue #411). When
@@ -39,10 +39,10 @@ func (s *Server) getFormOGImage(
 
 // setFormOGImageIn is the input for set_form_og_image.
 type setFormOGImageIn struct {
-	FormID string `json:"form_id" jsonschema:"ID borang"`
+	FormID string `json:"form_id" jsonschema:"Form ID"`
 	// ImageURL is the custom Open Graph image (must be https://). Empty =
 	// clear the custom image and fall back to the generated default.
-	ImageURL string `json:"image_url" jsonschema:"URL imej OG tersuai (mesti https://). Kosong = guna lalai janaan."`
+	ImageURL string `json:"image_url" jsonschema:"Custom OG image URL (must be https://). Empty = use generated default."`
 }
 
 // setFormOGImage saves a form's custom Open Graph image (issue #411). The

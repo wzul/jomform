@@ -34,10 +34,10 @@ var errPaymentFeeAckRequired = errors.New("tick pengakuan pendedahan sebelum men
 
 // feeRateIn is one method's rate: basis points (100 = 1%) and integer sen.
 type feeRateIn struct {
-	Method    string `json:"method" jsonschema:"Kaedah CHIP: fpx, card, ewallet atau duitnow_qr"`
-	Enabled   bool   `json:"fee_enabled" jsonschema:"Aktifkan caj untuk kaedah ini (pembayar tanggung caj)"`
-	FixedSen  int64  `json:"fee_fixed_sen,omitempty" jsonschema:"Caj tetap dalam SEN (RM1.00 = 100). 0 = tiada caj tetap"`
-	PercentBP int64  `json:"fee_percent_bp,omitempty" jsonschema:"Caj peratus dalam BASIS POINT (100 = 1%). Mesti kurang 10000 (99.99%)"`
+	Method    string `json:"method" jsonschema:"CHIP method: fpx, card, ewallet or duitnow_qr"`
+	Enabled   bool   `json:"fee_enabled" jsonschema:"Enable the fee for this method (payer bears the fee)"`
+	FixedSen  int64  `json:"fee_fixed_sen,omitempty" jsonschema:"Fixed fee in SEN (RM1.00 = 100). 0 = no fixed fee"`
+	PercentBP int64  `json:"fee_percent_bp,omitempty" jsonschema:"Percentage fee in BASIS POINTS (100 = 1%). Must be less than 10000 (99.99%)"`
 }
 
 // feeRateOut is the read shape for one method.
@@ -60,7 +60,7 @@ type paymentFeesOut struct {
 }
 
 type getPaymentFeesIn struct {
-	WorkspaceID string `json:"workspace_id,omitempty" jsonschema:"ID workspace (dari list_workspaces). Kosong = akaun anda sendiri"`
+	WorkspaceID string `json:"workspace_id,omitempty" jsonschema:"Workspace ID (from list_workspaces). Empty = your own account"`
 }
 
 // getPaymentFees reads every method's stored rate plus the acknowledgement.
@@ -82,11 +82,11 @@ func (s *Server) getPaymentFees(
 }
 
 type setPaymentFeesIn struct {
-	WorkspaceID string `json:"workspace_id,omitempty" jsonschema:"ID workspace (dari list_workspaces). WAJIB: tool tulis ini menolak workspace_id kosong — panggil list_workspaces dahulu"`
+	WorkspaceID string `json:"workspace_id,omitempty" jsonschema:"Workspace ID (from list_workspaces). REQUIRED: this write tool rejects an empty workspace_id — call list_workspaces first"`
 	// Acknowledged is the merchant's acceptance of the pass-on disclosure. It is
 	// REQUIRED when any method is enabled: without it no fee may reach a buyer.
-	Acknowledged bool        `json:"acknowledged" jsonschema:"Pengakuan pemilik akaun bahawa caj ini dipindahkan kepada pembayar dan tertakluk kepada peraturan acquirer. WAJIB bila mengaktifkan caj"`
-	Rates        []feeRateIn `json:"rates" jsonschema:"SEMUA kaedah yang mahu disimpan. Kaedah yang tiada di sini akan DIPADAM"`
+	Acknowledged bool        `json:"acknowledged" jsonschema:"The account owner's acknowledgement that this fee is passed on to the payer and is subject to acquirer rules. REQUIRED when enabling a fee"`
+	Rates        []feeRateIn `json:"rates" jsonschema:"ALL methods to keep. Methods absent here will be DELETED"`
 }
 
 // setPaymentFees replaces the workspace's rate set.

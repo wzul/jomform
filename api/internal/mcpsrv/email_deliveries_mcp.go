@@ -16,11 +16,11 @@ import (
 )
 
 type listEmailDeliveriesIn struct {
-	FormID    string `json:"form_id,omitempty" jsonschema:"Optional — hadkan kepada jualan satu borang (id borang)"`
-	SaleRef   string `json:"sale_ref,omitempty" jsonschema:"Optional — hadkan kepada satu jualan (ref_code)"`
+	FormID    string `json:"form_id,omitempty" jsonschema:"Optional — limit to sales of one form (form id)"`
+	SaleRef   string `json:"sale_ref,omitempty" jsonschema:"Optional — limit to a single sale (ref_code)"`
 	EventType string `json:"event_type,omitempty" jsonschema:"Optional — delivered | bounce | complaint | open | click"`
-	Page      int    `json:"page,omitempty" jsonschema:"Muka surat (1-based, default 1)"`
-	Limit     int    `json:"limit,omitempty" jsonschema:"Bilangan per muka (default 20, maks 100)"`
+	Page      int    `json:"page,omitempty" jsonschema:"Page (1-based, default 1)"`
+	Limit     int    `json:"limit,omitempty" jsonschema:"Items per page (default 20, max 100)"`
 }
 
 type emailDeliveryOut struct {

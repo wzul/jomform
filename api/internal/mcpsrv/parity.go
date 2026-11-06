@@ -31,20 +31,20 @@ var slugUnsafe = regexp.MustCompile(`[^a-z0-9-]+`)
 // ── Products update ──────────────────────────────────────────────────────
 
 type updateProductIn struct {
-	ProductID           string        `json:"product_id" jsonschema:"ID produk"`
-	Name                string        `json:"name,omitempty" jsonschema:"Nama baharu (optional)"`
-	Description         string        `json:"description,omitempty" jsonschema:"Penerangan baharu (optional)"`
-	PriceSen            *int64        `json:"price_sen,omitempty" jsonschema:"Harga baharu dalam sen (optional)"`
-	Images              []string      `json:"images,omitempty" jsonschema:"Gambar (URL) — set penuh; kosong = kosongkan" `
-	Stock               *int          `json:"stock,omitempty" jsonschema:"Stok baharu (optional); omit = tak berubah" `
-	Active              *bool         `json:"active,omitempty" jsonschema:"Aktifkan/Nyahaktif"`
-	Type                string        `json:"type,omitempty" jsonschema:"one_time atau subscription (optional)"`
-	BillingPeriod       string        `json:"billing_period,omitempty" jsonschema:"month atau year untuk subscription (optional)"`
-	TrialDays           *int          `json:"trial_days,omitempty" jsonschema:"Hari percubaan (subscription; optional)"`
-	Variations          []variationIn `json:"variations,omitempty" jsonschema:"Set penuh variasi (name, price_sen, stock, images, sort_order). Kosong = produk simple; omit = tak berubah."`
-	SubscriptionCharges **int         `json:"subscription_charges,omitempty" jsonschema:"Bilangan caj (subscription; omit = tak berubah, null = infinite, N = caj N kali)"`
+	ProductID           string        `json:"product_id" jsonschema:"Product ID"`
+	Name                string        `json:"name,omitempty" jsonschema:"New name (optional)"`
+	Description         string        `json:"description,omitempty" jsonschema:"New description (optional)"`
+	PriceSen            *int64        `json:"price_sen,omitempty" jsonschema:"New price in sen (optional)"`
+	Images              []string      `json:"images,omitempty" jsonschema:"Images (URL) — full set; empty = clear" `
+	Stock               *int          `json:"stock,omitempty" jsonschema:"New stock (optional); omit = unchanged" `
+	Active              *bool         `json:"active,omitempty" jsonschema:"Enable/disable"`
+	Type                string        `json:"type,omitempty" jsonschema:"one_time or subscription (optional)"`
+	BillingPeriod       string        `json:"billing_period,omitempty" jsonschema:"month or year for subscription (optional)"`
+	TrialDays           *int          `json:"trial_days,omitempty" jsonschema:"Trial days (subscription; optional)"`
+	Variations          []variationIn `json:"variations,omitempty" jsonschema:"Full set of variations (name, price_sen, stock, images, sort_order). Empty = simple product; omit = unchanged."`
+	SubscriptionCharges **int         `json:"subscription_charges,omitempty" jsonschema:"Number of charges (subscription; omit = unchanged, null = infinite, N = charge N times)"`
 	// round 13c: next-charge date policy after a SUCCESSFUL charge.
-	ScheduleMode *string `json:"schedule_mode,omitempty" jsonschema:"Polisi tarikh caj seterusnya: from_payment (dari saat berjaya, lalai) | catch_up (ikut tarikh asal; period tertinggal tetap dicaj) | skip_missed (ikut tarikh asal; period tertinggal dilangkau)"`
+	ScheduleMode *string `json:"schedule_mode,omitempty" jsonschema:"Next-charge-date policy: from_payment (from the moment it succeeds; default) | catch_up (follow the original date; missed periods are still charged) | skip_missed (follow the original date; missed periods are skipped)"`
 }
 
 func (s *Server) updateProduct(
@@ -125,7 +125,7 @@ func (s *Server) updateProduct(
 
 // listProductVariationsIn is the input for the list_product_variations tool.
 type listProductVariationsIn struct {
-	ProductID string `json:"product_id" jsonschema:"ID produk"`
+	ProductID string `json:"product_id" jsonschema:"Product ID"`
 }
 
 // listProductVariations returns a product's variations (per-variation
@@ -171,7 +171,7 @@ func (s *Server) listProductVariations(
 
 // createVariationIn is the input for create_product_variation.
 type createVariationIn struct {
-	ProductID string `json:"product_id" jsonschema:"ID produk"`
+	ProductID string `json:"product_id" jsonschema:"Product ID"`
 	variationIn
 }
 
@@ -204,20 +204,20 @@ func (s *Server) createProductVariation(
 // to "not set", which is what makes the variation inherit the product again —
 // without them a cleared field could never be told apart from a set one.
 type updateVariationIn struct {
-	ProductID   string    `json:"product_id" jsonschema:"ID produk"`
-	VariationID string    `json:"variation_id" jsonschema:"ID variasi"`
-	Name        *string   `json:"name,omitempty" jsonschema:"Nama baharu (optional)"`
-	PriceSen    *int64    `json:"price_sen,omitempty" jsonschema:"Harga baharu dalam SEN (optional)"`
-	Stock       *int      `json:"stock,omitempty" jsonschema:"Stok baharu (optional)"`
-	Images      *[]string `json:"images,omitempty" jsonschema:"Gambar (URL mesti https://) — set penuh; kosong = kosongkan"`
+	ProductID   string    `json:"product_id" jsonschema:"Product ID"`
+	VariationID string    `json:"variation_id" jsonschema:"Variation ID"`
+	Name        *string   `json:"name,omitempty" jsonschema:"New name (optional)"`
+	PriceSen    *int64    `json:"price_sen,omitempty" jsonschema:"New price in SEN (optional)"`
+	Stock       *int      `json:"stock,omitempty" jsonschema:"New stock (optional)"`
+	Images      *[]string `json:"images,omitempty" jsonschema:"Images (URL must be https://) — full set; empty = clear"`
 
 	// Issue #623: the variation's own subscription cycle.
-	BillingPeriod            *string `json:"billing_period,omitempty" jsonschema:"month | year. Kosongkan dengan clear_billing_period=true untuk warisi produk semula."`
-	TrialDays                *int    `json:"trial_days,omitempty" jsonschema:"Hari percubaan. Kosongkan dengan clear_trial_days=true."`
-	SubscriptionCharges      *int    `json:"subscription_charges,omitempty" jsonschema:"Bilangan caj. Kosongkan dengan clear_subscription_charges=true."`
-	ClearBillingPeriod       bool    `json:"clear_billing_period,omitempty" jsonschema:"true = buang kitaran variasi ini supaya ia warisi produk semula"`
-	ClearTrialDays           bool    `json:"clear_trial_days,omitempty" jsonschema:"true = buang hari percubaan variasi supaya ia warisi produk semula"`
-	ClearSubscriptionCharges bool    `json:"clear_subscription_charges,omitempty" jsonschema:"true = buang bilangan caj variasi supaya ia warisi produk semula"`
+	BillingPeriod            *string `json:"billing_period,omitempty" jsonschema:"month | year. Clear with clear_billing_period=true to inherit from the product again."`
+	TrialDays                *int    `json:"trial_days,omitempty" jsonschema:"Trial days. Clear with clear_trial_days=true."`
+	SubscriptionCharges      *int    `json:"subscription_charges,omitempty" jsonschema:"Number of charges. Clear with clear_subscription_charges=true."`
+	ClearBillingPeriod       bool    `json:"clear_billing_period,omitempty" jsonschema:"true = remove this variation's billing cycle so it inherits from the product again"`
+	ClearTrialDays           bool    `json:"clear_trial_days,omitempty" jsonschema:"true = remove the variation's trial days so it inherits from the product again"`
+	ClearSubscriptionCharges bool    `json:"clear_subscription_charges,omitempty" jsonschema:"true = remove the variation's number of charges so it inherits from the product again"`
 }
 
 // updateProductVariation edits ONE variation (issue #623). A cleared cycle field
@@ -276,8 +276,8 @@ func (s *Server) updateProductVariation(
 
 // deleteVariationIn is the input for delete_product_variation.
 type deleteVariationIn struct {
-	ProductID   string `json:"product_id" jsonschema:"ID produk"`
-	VariationID string `json:"variation_id" jsonschema:"ID variasi"`
+	ProductID   string `json:"product_id" jsonschema:"Product ID"`
+	VariationID string `json:"variation_id" jsonschema:"Variation ID"`
 }
 
 // deleteProductVariation removes ONE variation from a product (issue #623),
@@ -372,7 +372,7 @@ func chipMappingFromConfig(f *dbstore.Form) map[string]string {
 
 // getFormChipMappingIn is the input for get_form_chip_mapping (issue #186).
 type getFormChipMappingIn struct {
-	FormID string `json:"form_id" jsonschema:"ID borang"`
+	FormID string `json:"form_id" jsonschema:"Form ID"`
 }
 
 // getFormChipMapping returns the form's merchant-configured CHIP field
@@ -405,8 +405,8 @@ func (s *Server) getFormChipMapping(
 
 // setFormChipMappingIn is the input for set_form_chip_mapping (issue #186).
 type setFormChipMappingIn struct {
-	FormID  string            `json:"form_id" jsonschema:"ID borang"`
-	Mapping map[string]string `json:"mapping" jsonschema:"Peta medan CHIP → id blok borang, cth {\"full_name\":\"block_abc\",\"email\":\"block_def\"}. Kosong = guna lalai (name→full_name, email→email, phone→phone)."`
+	FormID  string            `json:"form_id" jsonschema:"Form ID"`
+	Mapping map[string]string `json:"mapping" jsonschema:"Map of CHIP fields → form block ids, e.g. {\"full_name\":\"block_abc\",\"email\":\"block_def\"}. Empty = use defaults (name→full_name, email→email, phone→phone)."`
 }
 
 // setFormChipMapping stores the form's CHIP field mapping in its config
@@ -438,7 +438,7 @@ func (s *Server) setFormChipMapping(
 }
 
 type upsertFormIn struct {
-	FormID string `json:"form_id,omitempty" jsonschema:"Kosong = borang baru; isi = kemaskini"`
+	FormID string `json:"form_id,omitempty" jsonschema:"Empty = new form; filled = update"`
 	// Card t_186b675c: slug MUST carry `omitempty`. The schema generator treats
 	// every field without it as a REQUIRED property, and the schema is enforced
 	// BEFORE the handler runs — so `json:"slug"` made the tool's own description
@@ -450,36 +450,36 @@ type upsertFormIn struct {
 	// description promises — an omitted slug auto-generates one on create
 	// (issue #176) and keeps the stored one on update — so the three now agree.
 	// Pinned in both directions by upsert_form_slug_optional_test.go.
-	Slug   string         `json:"slug,omitempty" jsonschema:"Slug URL unik (pilihan): kosong = jana automatik pada cipta, kekalkan slug sedia ada pada kemaskini. a-z, 0-9, sengkang; 1-40 aksara."`
-	Title  string         `json:"title" jsonschema:"Tajuk borang"`
-	Config map[string]any `json:"config,omitempty" jsonschema:"Block config — ambil contoh dari get_form"`
+	Slug   string         `json:"slug,omitempty" jsonschema:"Unique URL slug (optional): empty = generate automatically on create, keep the existing slug on update. a-z, 0-9, hyphens; 1-40 characters."`
+	Title  string         `json:"title" jsonschema:"Form title"`
+	Config map[string]any `json:"config,omitempty" jsonschema:"Block config — take an example from get_form"`
 	// Issue #254: optional custom styling/theme (colors, fonts, logo, layout,
 	// spacing, custom_css, custom_js). Omit to leave unchanged; pass {} to clear.
-	Theme map[string]any `json:"theme,omitempty" jsonschema:"Gaya/branding tersuai (pilihan): primary, background, text, card_background, card_border_radius, font_family, logo_url, layout, spacing, custom_css, custom_js (JS tersuai — dikawal pemilik + diimbas)"`
+	Theme map[string]any `json:"theme,omitempty" jsonschema:"Custom style/branding (optional): primary, background, text, card_background, card_border_radius, font_family, logo_url, layout, spacing, custom_css, custom_js (custom JS — owner-controlled + scanned)"`
 	// Issue #207: form restrictions (schedule + entry limit). Omit to leave
 	// unchanged; pass explicit nulls to clear.
-	StartAt        *time.Time `json:"start_at,omitempty" jsonschema:"Masa mula jadual (kosong = tiada)"`
-	EndAt          *time.Time `json:"end_at,omitempty" jsonschema:"Masa tamat jadual (kosong = tiada)"`
-	EntryLimit     *int       `json:"entry_limit,omitempty" jsonschema:"Had penyertaan (kosong = tiada)"`
-	PendingMessage string     `json:"pending_message,omitempty" jsonschema:"Mesej sebelum mula (kosong = lalai)"`
-	ExpiredMessage string     `json:"expired_message,omitempty" jsonschema:"Mesej selepas tamat (kosong = lalai)"`
-	LimitMessage   string     `json:"limit_message,omitempty" jsonschema:"Mesej had tercapai (kosong = lalai)"`
+	StartAt        *time.Time `json:"start_at,omitempty" jsonschema:"Schedule start time (empty = none)"`
+	EndAt          *time.Time `json:"end_at,omitempty" jsonschema:"Schedule end time (empty = none)"`
+	EntryLimit     *int       `json:"entry_limit,omitempty" jsonschema:"Entry limit (empty = none)"`
+	PendingMessage string     `json:"pending_message,omitempty" jsonschema:"Message before start (empty = default)"`
+	ExpiredMessage string     `json:"expired_message,omitempty" jsonschema:"Message after end (empty = default)"`
+	LimitMessage   string     `json:"limit_message,omitempty" jsonschema:"Limit-reached message (empty = default)"`
 	// Issue #208: per-form CHIP feeds (multiple, with conditional logic).
 	// Omit to leave unchanged; pass an empty array to clear all feeds.
-	ChipFeeds []chipFeedIn `json:"chip_feeds,omitempty" jsonschema:"Senarai feed CHIP borang. Feed tanpa condition = lalai (sentiasa padan). Feed pertama yang padan dipakai."`
+	ChipFeeds []chipFeedIn `json:"chip_feeds,omitempty" jsonschema:"List of form CHIP feeds. A feed without a condition = default (always matches). The first matching feed is used."`
 	// Issue #193: per-form notification rules. Omit to leave unchanged; pass
 	// an explicit list to replace the form's notifications wholesale.
-	Notifications []notificationIn `json:"notifications,omitempty" jsonschema:"Peraturan notifikasi emel (ganti semua bila diisi)"`
+	Notifications []notificationIn `json:"notifications,omitempty" jsonschema:"Email notification rules (replace all when provided)"`
 	// Issue #179: form confirmations (Gravity-Forms-style). Omit to leave
 	// unchanged; pass an empty array to reset to just the default.
-	Confirmations []confirmationIn `json:"confirmations,omitempty" jsonschema:"Pengesahan borang (ganti semua; lalai sentiasa dikekalkan)"`
+	Confirmations []confirmationIn `json:"confirmations,omitempty" jsonschema:"Form validation (replace all; defaults are always kept)"`
 	// Issue #255: fully-custom HTML response-only form. When set, the form
 	// becomes a response-mode custom form: the agent-authored HTML body is
 	// rendered in a sandboxed iframe (CSP + sanitized) and only the
 	// registered custom_fields are recorded on submit. Omit to leave
 	// unchanged; pass an empty string to clear the custom form.
-	CustomHTML   string             `json:"custom_html,omitempty" jsonschema:"HTML badan borang tersuai (response-only, sandboxed iframe). Kosong = buang mod tersuai."`
-	CustomFields []customform.Field `json:"custom_fields,omitempty" jsonschema:"Kontrak pendaftaran medan: [{field_id, type, label, required, validation}]. Input HTML mesti bawa field_id sebagai name. type=url menerima mana-mana URL mutlak yang diterima input[type=url] pelayar (https://, ftp://, mailto:), bukan http(s) sahaja; skema skrip (javascript:, data:, vbscript:) ditolak."`
+	CustomHTML   string             `json:"custom_html,omitempty" jsonschema:"Custom form body HTML (response-only, sandboxed iframe). Empty = remove custom mode."`
+	CustomFields []customform.Field `json:"custom_fields,omitempty" jsonschema:"Field registration contract: [{field_id, type, label, required, validation}]. The HTML input must carry field_id as its name. type=url accepts any absolute URL the browser's input[type=url] accepts (https://, ftp://, mailto:), not http(s) only; script schemes (javascript:, data:, vbscript:) are rejected."`
 }
 
 func (s *Server) upsertForm(
@@ -927,13 +927,13 @@ const errPublishNeedsAck = "Borang bayaran ini tiada produk — ia tidak boleh m
 // publishFormIn extends publish_form for the private status (issue #176):
 // status=private requires a password; status=published/draft/unlisted clears it.
 type publishFormIn struct {
-	FormID   string `json:"form_id" jsonschema:"ID borang"`
-	Status   string `json:"status,omitempty" jsonschema:"published (lalai) | private | draft | unlisted"`
-	Password string `json:"password,omitempty" jsonschema:"Kata laluan akses (wajib bila status=private)"`
+	FormID   string `json:"form_id" jsonschema:"Form ID"`
+	Status   string `json:"status,omitempty" jsonschema:"published (default) | private | draft | unlisted"`
+	Password string `json:"password,omitempty" jsonschema:"Access password (required when status=private)"`
 	// Acknowledge accepts the "payment form with nothing to sell" warning. An
 	// agent reading the tool error sees exactly the same refusal the dashboard
 	// does, and re-calls with acknowledge=true to proceed.
-	Acknowledge bool `json:"acknowledge,omitempty" jsonschema:"Sahkan amaran: borang bayaran tanpa produk tetap diterbitkan"`
+	Acknowledge bool `json:"acknowledge,omitempty" jsonschema:"Confirm warning: a payment form without products is still published"`
 }
 
 func (s *Server) publishFormMCP(
@@ -1014,8 +1014,8 @@ func (s *Server) publishFormMCP(
 
 // setFormPasswordIn is the input for set_form_password (issue #176).
 type setFormPasswordIn struct {
-	FormID   string `json:"form_id" jsonschema:"ID borang"`
-	Password string `json:"password" jsonschema:"Kata laluan akses baharu (kosong = buang kata laluan)"`
+	FormID   string `json:"form_id" jsonschema:"Form ID"`
+	Password string `json:"password" jsonschema:"New access password (empty = remove password)"`
 }
 
 // setFormPassword stores (or clears) a private form's access password without
@@ -1105,11 +1105,11 @@ const BulkGallerySkippedReason = "template perlu category dan satu blok descript
 // many ids in one call (dedup, ≤500), returning how many actually changed.
 type bulkFormsIn struct {
 	Action string   `json:"action" jsonschema:"publish | draft | delete"`
-	IDs    []string `json:"ids" jsonschema:"Senarai form id (maks 500)"`
+	IDs    []string `json:"ids" jsonschema:"List of form ids (max 500)"`
 	// Acknowledge accepts the "payment form with nothing to sell" warning for a
 	// bulk publish (see publish_form / dbstore.PublishNeedsAck). Without it the
 	// ids that cannot take money are withheld and reported instead.
-	Acknowledge bool `json:"acknowledge,omitempty" jsonschema:"Sahkan amaran: borang bayaran tanpa produk tetap diterbitkan"`
+	Acknowledge bool `json:"acknowledge,omitempty" jsonschema:"Confirm warning: a payment form without products is still published"`
 }
 
 func (s *Server) bulkFormsMCP(
@@ -1301,7 +1301,7 @@ func (s *Server) bulkFormsMCP(
 // delete product alias to archive
 func (s *Server) archiveProductMCP(
 	ctx context.Context, _ *mcp.CallToolRequest, in struct {
-		ProductID string `json:"product_id" jsonschema:"ID produk"`
+		ProductID string `json:"product_id" jsonschema:"Product ID"`
 	},
 ) (*mcp.CallToolResult, map[string]string, error) {
 	// Issue #307: resolve + RBAC-gate the owning account across the user's workspaces.
@@ -1494,7 +1494,7 @@ func (s *Server) purgeProductMCP(
 // POST /v1/rest/products/bulk). Issue #307: spans the user's workspaces (up to the
 // caller's role per workspace).
 type bulkProductsIn struct {
-	IDs []string `json:"ids" jsonschema:"Senarai produk id (maks 500)"`
+	IDs []string `json:"ids" jsonschema:"List of product ids (max 500)"`
 }
 
 func (s *Server) bulkProductsMCP(
@@ -1584,13 +1584,13 @@ func (s *Server) getFormRestrictions(
 
 // setFormRestrictionsIn is the input for set_form_restrictions.
 type setFormRestrictionsIn struct {
-	FormID         string     `json:"form_id" jsonschema:"ID borang"`
-	StartAt        *time.Time `json:"start_at,omitempty" jsonschema:"Masa mula (kosong = tiada had mula)"`
-	EndAt          *time.Time `json:"end_at,omitempty" jsonschema:"Masa tamat (kosong = tiada had tamat)"`
-	EntryLimit     *int       `json:"entry_limit,omitempty" jsonschema:"Had penyertaan (kosong = tiada had)"`
-	PendingMessage string     `json:"pending_message,omitempty" jsonschema:"Mesej sebelum mula (kosong = lalai)"`
-	ExpiredMessage string     `json:"expired_message,omitempty" jsonschema:"Mesej selepas tamat (kosong = lalai)"`
-	LimitMessage   string     `json:"limit_message,omitempty" jsonschema:"Mesej had tercapai (kosong = lalai)"`
+	FormID         string     `json:"form_id" jsonschema:"Form ID"`
+	StartAt        *time.Time `json:"start_at,omitempty" jsonschema:"Start time (empty = no start limit)"`
+	EndAt          *time.Time `json:"end_at,omitempty" jsonschema:"End time (empty = no end limit)"`
+	EntryLimit     *int       `json:"entry_limit,omitempty" jsonschema:"Entry limit (empty = no limit)"`
+	PendingMessage string     `json:"pending_message,omitempty" jsonschema:"Message before start (empty = default)"`
+	ExpiredMessage string     `json:"expired_message,omitempty" jsonschema:"Message after end (empty = default)"`
+	LimitMessage   string     `json:"limit_message,omitempty" jsonschema:"Limit-reached message (empty = default)"`
 }
 
 // setFormRestrictions saves a form's schedule + entry limit (issue #207).

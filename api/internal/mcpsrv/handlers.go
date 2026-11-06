@@ -24,8 +24,8 @@ type productOut struct {
 	Type                string   `json:"type"`
 	BillingPeriod       string   `json:"billing_period,omitempty"`
 	TrialDays           int      `json:"trial_days"`
-	SubscriptionCharges *int     `json:"subscription_charges,omitempty"`                          // nil = infinite
-	ScheduleMode        string   `json:"schedule_mode" jsonschema:"polisi tarikh caj seterusnya"` // round 13c
+	SubscriptionCharges *int     `json:"subscription_charges,omitempty"`                     // nil = infinite
+	ScheduleMode        string   `json:"schedule_mode" jsonschema:"next-charge-date policy"` // round 13c
 	Active              bool     `json:"active"`
 	Stock               *int     `json:"stock,omitempty"`
 	// Issue #153: variations for variable products (empty for simple products).
@@ -66,17 +66,17 @@ func (s *Server) listProducts(ctx context.Context, _ *mcp.CallToolRequest, _ emp
 }
 
 type createProductIn struct {
-	Name                string        `json:"name" jsonschema:"nama produk"`
-	Description         string        `json:"description,omitempty" jsonschema:"penerangan produk"`
-	PriceSen            *int64        `json:"price_sen" jsonschema:"harga dalam SEN (RM25.00 = 2500)"`
-	Type                string        `json:"type" jsonschema:"one_time atau subscription"`
-	BillingPeriod       string        `json:"billing_period,omitempty" jsonschema:"month atau year (subscription sahaja)"`
-	TrialDays           int           `json:"trial_days,omitempty" jsonschema:"hari percubaan (subscription)"`
-	Stock               *int          `json:"stock,omitempty" jsonschema:"stok (omit = unlimited)"`
-	Images              []string      `json:"images,omitempty" jsonschema:"gambar (URL mesti https:// — issue #501)"`
-	Variations          []variationIn `json:"variations,omitempty" jsonschema:"variasi produk (name, price_sen, stock, images, sort_order) — kosong = produk simple"`
-	SubscriptionCharges *int          `json:"subscription_charges,omitempty" jsonschema:"bilangan caj (subscription; omit/null = infinite, N = caj N kali)"`
-	ScheduleMode        *string       `json:"schedule_mode,omitempty" jsonschema:"from_payment (lalai) | catch_up | skip_missed"`
+	Name                string        `json:"name" jsonschema:"product name"`
+	Description         string        `json:"description,omitempty" jsonschema:"product description"`
+	PriceSen            *int64        `json:"price_sen" jsonschema:"price in SEN (RM25.00 = 2500)"`
+	Type                string        `json:"type" jsonschema:"one_time or subscription"`
+	BillingPeriod       string        `json:"billing_period,omitempty" jsonschema:"month or year (subscription only)"`
+	TrialDays           int           `json:"trial_days,omitempty" jsonschema:"trial days (subscription)"`
+	Stock               *int          `json:"stock,omitempty" jsonschema:"stock (omit = unlimited)"`
+	Images              []string      `json:"images,omitempty" jsonschema:"image (URL must be https:// — issue #501)"`
+	Variations          []variationIn `json:"variations,omitempty" jsonschema:"product variations (name, price_sen, stock, images, sort_order) — empty = simple product"`
+	SubscriptionCharges *int          `json:"subscription_charges,omitempty" jsonschema:"number of charges (subscription; omit/null = infinite, N = charge N times)"`
+	ScheduleMode        *string       `json:"schedule_mode,omitempty" jsonschema:"from_payment (default) | catch_up | skip_missed"`
 }
 
 // variationIn is the MCP input shape for one product variation.
@@ -87,16 +87,16 @@ type createProductIn struct {
 // value" and must stay so (pre-filling would silently make the product-level
 // cycle inert for that variation).
 type variationIn struct {
-	Name      string   `json:"name" jsonschema:"nama variasi (cth: Saiz M, Merah)"`
-	PriceSen  *int64   `json:"price_sen" jsonschema:"harga variasi dalam SEN"`
-	Stock     *int     `json:"stock,omitempty" jsonschema:"stok variasi (omit = unlimited)"`
-	Images    []string `json:"images,omitempty" jsonschema:"gambar variasi (URL mesti https:// — issue #501)"`
-	SortOrder int      `json:"sort_order,omitempty" jsonschema:"urutan (0 = ikut senarai)"`
+	Name      string   `json:"name" jsonschema:"variation name (e.g.: Size M, Red)"`
+	PriceSen  *int64   `json:"price_sen" jsonschema:"variation price in SEN"`
+	Stock     *int     `json:"stock,omitempty" jsonschema:"variation stock (omit = unlimited)"`
+	Images    []string `json:"images,omitempty" jsonschema:"variation image (URL must be https:// — issue #501)"`
+	SortOrder int      `json:"sort_order,omitempty" jsonschema:"sort order (0 = follow the list)"`
 	// Issue #623: the variation's own subscription cycle. Omit = inherit the
 	// product's for that field.
-	BillingPeriod       *string `json:"billing_period,omitempty" jsonschema:"kitaran variasi ini: month | year. Omit = ikut produk."`
-	TrialDays           *int    `json:"trial_days,omitempty" jsonschema:"hari percubaan variasi. Omit = ikut produk."`
-	SubscriptionCharges *int    `json:"subscription_charges,omitempty" jsonschema:"bilangan caj variasi (N = caj N kali). Omit = ikut produk."`
+	BillingPeriod       *string `json:"billing_period,omitempty" jsonschema:"billing cycle for this variation: month | year. Omit = follow product."`
+	TrialDays           *int    `json:"trial_days,omitempty" jsonschema:"trial days for the variation. Omit = follow product."`
+	SubscriptionCharges *int    `json:"subscription_charges,omitempty" jsonschema:"number of charges for the variation (N = charge N times). Omit = follow product."`
 }
 
 // validateVariationIn validates one MCP variation (money stays integer sen;
@@ -233,15 +233,15 @@ func (s *Server) createProduct(ctx context.Context, _ *mcp.CallToolRequest, in c
 }
 
 type archiveProductIn struct {
-	ProductID string `json:"product_id" jsonschema:"ID produk"`
+	ProductID string `json:"product_id" jsonschema:"Product ID"`
 }
 
 // purgeProductIn confirms a PERMANENT delete of a trashed product. The
 // identifier is the product's NAME, not a slug: products have no slug, so the
 // name is what the caller can name back.
 type purgeProductIn struct {
-	ProductID   string `json:"product_id" jsonschema:"ID produk (mesti dalam tong sampah)"`
-	ConfirmName string `json:"confirm_name,omitempty" jsonschema:"Nama produk itu sendiri, untuk sahkan pemadaman kekal. Salah/tiada = ditolak."`
+	ProductID   string `json:"product_id" jsonschema:"Product ID (must be in trash)"`
+	ConfirmName string `json:"confirm_name,omitempty" jsonschema:"The product's own name, to confirm permanent deletion. Wrong/absent = rejected."`
 }
 
 func (s *Server) archiveProduct(ctx context.Context, _ *mcp.CallToolRequest, in archiveProductIn) (*mcp.CallToolResult, map[string]string, error) {
@@ -298,8 +298,8 @@ type saleOut struct {
 }
 
 type listSalesIn struct {
-	FormID string `json:"form_id,omitempty" jsonschema:"Optional — hadkan kepada jualan borang ini (id dari list_forms/get_form)"`
-	Status string `json:"status,omitempty" jsonschema:"Optional — hadkan kepada status: pending|paid|confirmed|failed|cancelled"`
+	FormID string `json:"form_id,omitempty" jsonschema:"Optional — limit to this form's sales (id from list_forms/get_form)"`
+	Status string `json:"status,omitempty" jsonschema:"Optional — limit to status: pending|paid|confirmed|failed|cancelled"`
 }
 
 // recordScope resolves the ONE sales-read decision for this MCP call: which
@@ -460,7 +460,7 @@ func (s *Server) salesSummary(ctx context.Context, _ *mcp.CallToolRequest, _ emp
 }
 
 type confirmSaleIn struct {
-	RefCode string `json:"ref_code" jsonschema:"kod rujukan jualan"`
+	RefCode string `json:"ref_code" jsonschema:"sale reference code"`
 }
 
 func (s *Server) confirmSale(ctx context.Context, _ *mcp.CallToolRequest, in confirmSaleIn) (*mcp.CallToolResult, map[string]string, error) {
@@ -481,7 +481,7 @@ func (s *Server) confirmSale(ctx context.Context, _ *mcp.CallToolRequest, in con
 // ─── Per-sale email status (issue #106) ────────────────────────────────────
 
 type saleEmailStatusIn struct {
-	RefCode string `json:"ref_code" jsonschema:"kod rujukan jualan (dari list_sales)"`
+	RefCode string `json:"ref_code" jsonschema:"sale reference code (from list_sales)"`
 }
 
 type saleEmailEventOut struct {
@@ -542,9 +542,9 @@ type subscriptionOut struct {
 }
 
 type listSubscriptionsIn struct {
-	Status string `json:"status,omitempty" jsonschema:"Optional — tapis mengikut status: active|past_due|cancelled"`
-	Page   int    `json:"page,omitempty" jsonschema:"Optional — muka surat (mulai 1)"`
-	Limit  int    `json:"limit,omitempty" jsonschema:"Optional — had setiap muka (1-100, lalai 20)"`
+	Status string `json:"status,omitempty" jsonschema:"Optional — filter by status: active|past_due|cancelled"`
+	Page   int    `json:"page,omitempty" jsonschema:"Optional — page (starting at 1)"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"Optional — limit per page (1-100, default 20)"`
 }
 
 func (s *Server) listSubscriptions(ctx context.Context, _ *mcp.CallToolRequest, in listSubscriptionsIn) (*mcp.CallToolResult, *listOutput[subscriptionOut], error) {
@@ -589,7 +589,7 @@ func (s *Server) listSubscriptions(ctx context.Context, _ *mcp.CallToolRequest, 
 }
 
 type cancelSubIn struct {
-	Email string `json:"email" jsonschema:"emel pelanggan yang ada langganan"`
+	Email string `json:"email" jsonschema:"email of a customer with a subscription"`
 }
 
 func (s *Server) cancelSubscription(ctx context.Context, _ *mcp.CallToolRequest, in cancelSubIn) (*mcp.CallToolResult, map[string]string, error) {

@@ -64,7 +64,7 @@ import (
 // ownAccountFallbackPromise is the exact sentence the write schemas used to carry.
 // It is spelled out HERE, not read from the source, so deleting it from the schema
 // cannot also delete the guard's ability to notice it coming back.
-const ownAccountFallbackPromise = "Kosong = akaun anda sendiri"
+const ownAccountFallbackPromise = "Empty = your own account"
 
 // workspaceWriteGateFunc is the gate whose presence makes the promise a lie: it
 // refuses an empty workspace id by construction.

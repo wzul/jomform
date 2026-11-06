@@ -10,7 +10,7 @@ import (
 
 // getFormFailureMessageIn is the input for get_form_failure_message.
 type getFormFailureMessageIn struct {
-	FormID string `json:"form_id" jsonschema:"ID borang"`
+	FormID string `json:"form_id" jsonschema:"Form ID"`
 }
 
 // getFormFailureMessage reads a form's payment-failed message (issue #393).
@@ -34,10 +34,10 @@ func (s *Server) getFormFailureMessage(
 
 // setFormFailureMessageIn is the input for set_form_failure_message.
 type setFormFailureMessageIn struct {
-	FormID string `json:"form_id" jsonschema:"ID borang"`
+	FormID string `json:"form_id" jsonschema:"Form ID"`
 	// Message is the HTML shown to a buyer when a payment fails. It is
 	// sanitized on render (no XSS). Empty = fall back to the default.
-	Message string `json:"message" jsonschema:"Mesej HTML (disanitasi, tiada XSS) bila pembayaran gagal. Kosong = guna lalai."`
+	Message string `json:"message" jsonschema:"HTML message (sanitised, no XSS) when payment fails. Empty = use default."`
 }
 
 // setFormFailureMessage saves a form's payment-failed message (issue #393).

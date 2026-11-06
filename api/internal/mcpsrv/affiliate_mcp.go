@@ -32,11 +32,11 @@ func (s *Server) salesStore() (*dbstore.SaleStore, error) {
 // ── create_affiliate ────────────────────────────────────────────────────────────
 
 type createAffiliateIn struct {
-	WorkspaceID   string  `json:"workspace_id" jsonschema:"ID workspace (dari list_workspaces)"`
-	Code          string  `json:"code" jsonschema:"Kod affiliate (cth: ALI, KAKAK)"`
-	Name          string  `json:"name,omitempty" jsonschema:"Nama affiliate (pilihan)"`
-	Email         string  `json:"email,omitempty" jsonschema:"Emel affiliate (pilihan)"`
-	CommissionPct float64 `json:"commission_pct" jsonschema:"Kadar komisen %% (cth: 10 = 10%%)"`
+	WorkspaceID   string  `json:"workspace_id" jsonschema:"Workspace ID (from list_workspaces)"`
+	Code          string  `json:"code" jsonschema:"Affiliate code (e.g. ALI, KAKAK)"`
+	Name          string  `json:"name,omitempty" jsonschema:"Affiliate name (optional)"`
+	Email         string  `json:"email,omitempty" jsonschema:"Affiliate email (optional)"`
+	CommissionPct float64 `json:"commission_pct" jsonschema:"Commission rate %% (e.g. 10 = 10%%)"`
 }
 
 type affiliateOut struct {
@@ -83,7 +83,7 @@ func (s *Server) createAffiliate(
 // ── list_affiliates ──────────────────────────────────────────────────────────────
 
 type listAffiliatesIn struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"ID workspace (dari list_workspaces)"`
+	WorkspaceID string `json:"workspace_id" jsonschema:"Workspace ID (from list_workspaces)"`
 }
 
 func (s *Server) listAffiliates(
@@ -111,8 +111,8 @@ func (s *Server) listAffiliates(
 // ── get_affiliate_sales ─────────────────────────────────────────────────────────
 
 type getAffiliateSalesIn struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"ID workspace (dari list_workspaces)"`
-	AffiliateID string `json:"affiliate_id" jsonschema:"ID affiliate (dari list_affiliates)"`
+	WorkspaceID string `json:"workspace_id" jsonschema:"Workspace ID (from list_workspaces)"`
+	AffiliateID string `json:"affiliate_id" jsonschema:"Affiliate ID (from list_affiliates)"`
 }
 
 type affiliateSaleOut struct {
@@ -158,9 +158,9 @@ func (s *Server) getAffiliateSales(
 // ── set_affiliate_commission ─────────────────────────────────────────────────────
 
 type setAffiliateCommissionIn struct {
-	WorkspaceID   string  `json:"workspace_id" jsonschema:"ID workspace (dari list_workspaces)"`
-	AffiliateID   string  `json:"affiliate_id" jsonschema:"ID affiliate (dari list_affiliates)"`
-	CommissionPct float64 `json:"commission_pct" jsonschema:"Kadar komisen %% (cth: 10 = 10%%)"`
+	WorkspaceID   string  `json:"workspace_id" jsonschema:"Workspace ID (from list_workspaces)"`
+	AffiliateID   string  `json:"affiliate_id" jsonschema:"Affiliate ID (from list_affiliates)"`
+	CommissionPct float64 `json:"commission_pct" jsonschema:"Commission rate %% (e.g. 10 = 10%%)"`
 }
 
 // setAffiliateCommission sets an affiliate's commission rate (issue #444).

@@ -39,10 +39,10 @@ type purgeTestAccountsIn struct {
 	// Confirm is the destructive switch. Absent/false = DRY RUN (the default):
 	// report exactly what would be removed and commit nothing. The tool deletes
 	// nothing unless the caller explicitly says confirm=true.
-	Confirm bool `json:"confirm,omitempty" jsonschema:"Lalai false = DRY RUN: laporkan apa yang AKAN dipadam, tiada apa dipadam. Set true untuk benar-benar memadam."`
+	Confirm bool `json:"confirm,omitempty" jsonschema:"Default false = DRY RUN: report what WILL be deleted, nothing is deleted. Set true to actually delete."`
 	// Email scopes the run to ONE account. An account that is not marked as a
 	// test account is REFUSED, not silently skipped.
-	Email string `json:"email,omitempty" jsonschema:"Pilihan — hadkan kepada SATU akaun (emel). Akaun yang tidak bertanda is_test akan DITOLAK."`
+	Email string `json:"email,omitempty" jsonschema:"Optional — limit to ONE account (email). An account not marked is_test will be REJECTED."`
 }
 
 // purgeTestAccountOut names one account the run removed (or, in a dry run,

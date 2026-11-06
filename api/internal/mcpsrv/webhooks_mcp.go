@@ -54,8 +54,8 @@ func validateWebhookEvents(events []string) error {
 // ── e-Invoice settings ──────────────────────────────────────────────────────
 
 type setEinvoiceIn struct {
-	TIN  string `json:"tin" jsonschema:"Nombor TIN LHDN (kosong = clear)"`
-	MSIC string `json:"msic" jsonschema:"Kod MSIC 5 digit"`
+	TIN  string `json:"tin" jsonschema:"LHDN TIN number (empty = clear)"`
+	MSIC string `json:"msic" jsonschema:"5-digit MSIC code"`
 }
 
 func (s *Server) setEinvoice(
@@ -95,7 +95,7 @@ type webhookIn struct {
 	Events []string `json:"events,omitempty" jsonschema:"sale.paid|sale.failed|subscription.charged|*"`
 	// Issue #196: optional form_id scopes the webhook to one form (fires only
 	// for that form's events). Empty = workspace/account-wide.
-	FormID string `json:"form_id,omitempty" jsonschema:"ID borang (pilihan). Set = webhook hanya untuk borang ini; kosong = seluruh workspace/akaun."`
+	FormID string `json:"form_id,omitempty" jsonschema:"Form ID (optional). Set = webhook for this form only; empty = whole workspace/account."`
 }
 
 func (s *Server) createWebhookMCP(
@@ -147,7 +147,7 @@ type webhookListOut struct {
 type webhookListIn struct {
 	// Issue #196: optional form_id narrows to that form's webhooks; empty =
 	// workspace/account-wide webhooks.
-	FormID string `json:"form_id,omitempty" jsonschema:"ID borang (pilihan). Set = senarai webhook borang ini sahaja; kosong = webhook seluruh workspace/akaun."`
+	FormID string `json:"form_id,omitempty" jsonschema:"Form ID (optional). Set = list only this form's webhooks; empty = workspace/account-wide webhooks."`
 }
 
 func (s *Server) listWebhooksMCP(
@@ -198,9 +198,9 @@ func (s *Server) deleteWebhookMCP(
 }
 
 type webhookUpdateIn struct {
-	ID     string   `json:"id" jsonschema:"ID webhook (dari list_webhooks)"`
-	URL    string   `json:"url" jsonschema:"URL endpoint baharu (https)"`
-	Secret string   `json:"secret,omitempty" jsonschema:"Rahsia baharu; kosong = kekal sedia ada (min 8 char jika diisi)"`
+	ID     string   `json:"id" jsonschema:"Webhook ID (from list_webhooks)"`
+	URL    string   `json:"url" jsonschema:"New endpoint URL (https)"`
+	Secret string   `json:"secret,omitempty" jsonschema:"New secret; empty = keep existing (min 8 char if provided)"`
 	Events []string `json:"events,omitempty" jsonschema:"sale.paid|sale.failed|subscription.charged|*"`
 }
 
@@ -267,8 +267,8 @@ func (s *Server) webhookDeliveriesMCP(
 
 // retryWebhookDeliveryIn is the input for retry_webhook_delivery.
 type retryWebhookDeliveryIn struct {
-	WebhookID  string `json:"webhook_id" jsonschema:"ID webhook (dari list_webhooks)"`
-	DeliveryID string `json:"delivery_id" jsonschema:"ID penghantaran yang gagal (dari webhook_deliveries)"`
+	WebhookID  string `json:"webhook_id" jsonschema:"Webhook ID (from list_webhooks)"`
+	DeliveryID string `json:"delivery_id" jsonschema:"Failed delivery ID (from webhook_deliveries)"`
 }
 
 // retryWebhookDeliveryMCP re-enqueues a failed webhook delivery immediately

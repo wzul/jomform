@@ -242,7 +242,7 @@ const DESTINATION_FACTS: Record<string, string[]> = {
     "sandboxed iframe",
     "validation is a hint",
     "required-only",
-    "medan wajib tiada dalam HTML",
+    "the name attributes it could not find",
     "an unregistered name never becomes a field of its own",
     "full_name, email and phone",
     "its value is stored as full_name",

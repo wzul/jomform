@@ -33,7 +33,7 @@ func (s *Server) runDueCharges(
 // checkout_url the merchant should send to the customer. The old token is
 // retained in CHIP (Wan rule) but no longer used once the new card is paid.
 type updateSubCardIn struct {
-	Email string `json:"email" jsonschema:"emel pelanggan yang ada langganan"`
+	Email string `json:"email" jsonschema:"email of the customer who has a subscription"`
 }
 
 func (s *Server) updateSubscriptionCard(
@@ -71,8 +71,8 @@ func (s *Server) updateSubscriptionCard(
 // retrySubscriptionIn identifies the subscription to revive by email (the same
 // addressing update_subscription_card uses) or by id.
 type retrySubscriptionIn struct {
-	SubscriptionID string `json:"subscription_id,omitempty" jsonschema:"ID langganan (pilihan; guna email kalau kosong)"`
-	Email          string `json:"email,omitempty" jsonschema:"Emel pelanggan yang ada langganan (pilihan)"`
+	SubscriptionID string `json:"subscription_id,omitempty" jsonschema:"Subscription ID (optional; use email if empty)"`
+	Email          string `json:"email,omitempty" jsonschema:"Email of the customer who has a subscription (optional)"`
 }
 
 // retrySubscription revives a past_due subscription so the recurring engine

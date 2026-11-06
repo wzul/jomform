@@ -38,9 +38,9 @@ func (s *Server) getCurrencyRates(
 // ── convert_currency ─────────────────────────────────────────────────────────
 
 type convertCurrencyIn struct {
-	From        string `json:"from" jsonschema:"Kod ISO 4217 mata wang asal (cth JPY, USD, MYR)"`
-	To          string `json:"to" jsonschema:"Kod ISO 4217 mata wang sasaran (cth MYR, USD)"`
-	AmountMinor int64  `json:"amount_minor" jsonschema:"Amaun dalam unit terkecil (ratusan) mata wang asal: 10000 = 100.00. Integer, bukan perpuluhan."`
+	From        string `json:"from" jsonschema:"ISO 4217 code of the source currency (e.g. JPY, USD, MYR)"`
+	To          string `json:"to" jsonschema:"ISO 4217 code of the target currency (e.g. MYR, USD)"`
+	AmountMinor int64  `json:"amount_minor" jsonschema:"Amount in the currency's smallest unit (hundredths): 10000 = 100.00. Integer, not a decimal."`
 }
 
 // normalizeCurrencyCode upper-cases an ISO 4217 code and rejects anything that is
@@ -99,8 +99,8 @@ func (s *Server) convertCurrency(
 // ── set_workspace_currency ──────────────────────────────────────────────────────
 
 type setWorkspaceCurrencyIn struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"ID workspace (dari list_workspaces)"`
-	Currency    string `json:"currency" jsonschema:"Kod mata wang, cth MYR, USD, SGD (default MYR)"`
+	WorkspaceID string `json:"workspace_id" jsonschema:"Workspace ID (from list_workspaces)"`
+	Currency    string `json:"currency" jsonschema:"Currency code, e.g. MYR, USD, SGD (default MYR)"`
 }
 
 // setWorkspaceCurrency sets a workspace's settlement currency. The change applies to

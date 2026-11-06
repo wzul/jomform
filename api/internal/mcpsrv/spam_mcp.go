@@ -33,8 +33,8 @@ type spamSaleOut struct {
 }
 
 type listSpamIn struct {
-	Page  int `json:"page,omitempty" jsonschema:"Optional — muka surat (mulai 1)"`
-	Limit int `json:"limit,omitempty" jsonschema:"Optional — had setiap muka (1-100, lalai 20)"`
+	Page  int `json:"page,omitempty" jsonschema:"Optional — page (starting at 1)"`
+	Limit int `json:"limit,omitempty" jsonschema:"Optional — limit per page (1-100, default 20)"`
 }
 
 // listSpamSubmissions returns one page of spam-flagged response submissions,
@@ -79,7 +79,7 @@ func (s *Server) listSpamSubmissions(ctx context.Context, _ *mcp.CallToolRequest
 }
 
 type unspamSubmissionIn struct {
-	ID string `json:"id" jsonschema:"ID submission (dari list_spam_submissions)"`
+	ID string `json:"id" jsonschema:"Submission ID (from list_spam_submissions)"`
 }
 
 // unspamSubmission clears the spam flag on a false-positive submission.
@@ -156,7 +156,7 @@ func (s *Server) listSpamSales(ctx context.Context, _ *mcp.CallToolRequest, in l
 }
 
 type unspamSaleIn struct {
-	RefCode string `json:"ref_code" jsonschema:"Rujukan jualan (dari list_spam_sales)"`
+	RefCode string `json:"ref_code" jsonschema:"Sale reference (from list_spam_sales)"`
 }
 
 // unspamSale clears the spam flag on a false-positive sale. Write tool

@@ -1428,6 +1428,19 @@ var blockTmpl = template.Must(template.New("blocks").
   }
   function upd(){
     var base=itemsSubtotal()+shipPrice();
+    // Card t_c19c095f: an EMPTY cart is not a zero-priced order. The gross-up
+    // below mirrors payments.GrossUp, which deliberately returns the FIXED
+    // charge for a zero asking amount (a genuinely free item still costs the
+    // buyer the acquirer's fixed fee). On a page whose cart is merely NOT YET
+    // FILLED that rule painted the fixed part as "Total RM0.50" before the
+    // buyer chose anything. So the fee is priced only once the buyer has put
+    // something in the cart — a checked product, a chosen option add-on or a
+    // chosen shipping rate. A zero-priced SELECTION still grosses up, because
+    // that is exactly what the server charges for it.
+    var hasSelection=false;
+    boxes.forEach(function(b){if(b.checked)hasSelection=true;});
+    opts.forEach(function(s){if(s.value)hasSelection=true;});
+    ships.forEach(function(s){if(s.value)hasSelection=true;});
     // Card t_135c3c72: the buyer bears the CHIP processing fee for the method
     // they picked. The page MUST show the grossed-up total BEFORE the buyer
     // commits (a price shown is the price paid), and it must agree with the
@@ -1440,7 +1453,7 @@ var blockTmpl = template.Must(template.New("blocks").
     var bp=fr?Number(fr.dataset.bp||0):0;
     function feeOf(v){return fx+Math.floor((v*bp+5000)/10000);}
     var total=base;
-    if(fx>0||bp>0){
+    if((fx>0||bp>0)&&hasSelection){
       var f=Math.ceil((base+fx)*10000/Math.max(1,10000-bp));
       if(!isFinite(f)||f<base)f=base;
       while(f-feeOf(f)<base)f++;

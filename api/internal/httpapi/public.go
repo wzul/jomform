@@ -1435,7 +1435,15 @@ function update() {
   const fx = fr ? Number(fr.dataset.fixed || 0) : 0;
   const bp = fr ? Number(fr.dataset.bp || 0) : 0;
   const feeOf = v => fx + Math.floor((v*bp + 5000)/10000);
-  if (fx > 0 || bp > 0) {
+  // Card t_c19c095f: an EMPTY cart is not a zero-priced order. The server
+  // charges the FIXED part of the fee on a zero asking amount (deliberate for a
+  // genuinely free item), but a page whose cart is merely NOT YET FILLED must
+  // not paint that fixed part as a total before the buyer has chosen anything.
+  // Price the fee only once at least one product is ticked; a zero-priced
+  // selection still grosses up, because that is what the server charges.
+  let hasSelection = false;
+  boxes.forEach(b => { if (b.checked) hasSelection = true; });
+  if ((fx > 0 || bp > 0) && hasSelection) {
     let f = Math.ceil((base + fx) * 10000 / Math.max(1, 10000 - bp));
     if (!isFinite(f) || f < base) f = base;
     while (f - feeOf(f) < base) f++;

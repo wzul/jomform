@@ -28,8 +28,18 @@ export default function Landing() {
 
   return (
     <main className="min-h-screen bg-white">
-      {/* nav */}
-      <nav className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
+      {/* nav
+          `flex-wrap` + `gap-y-2` (card t_68456ead): a nav row is three items —
+          the wordmark, the language switch and Log in — and every one of them
+          grows with the browser's default font size while the 320px viewport
+          does not. At a 24px root the three needed ~317px of a 260px content
+          box, so the row could not shrink (each item's min-content is its own
+          text) and the Log in button was pushed 26.7px past the right edge,
+          clipped on screen and dragging the whole page into a 64px sideways
+          pan. Wrapping moves it to a second row instead of off the page; at
+          100% text size the three items still fit on one row, so nothing
+          changes there (measured: pan 0 at 16px, both before and after). */}
+      <nav className="flex flex-wrap items-center justify-between gap-y-2 border-b border-slate-100 px-5 py-3">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--jf-primary)] text-sm font-bold text-white">
             JF
@@ -44,7 +54,11 @@ export default function Landing() {
           </a>
           <LangButtons />
         </div>
-        <a href="/login" className="rounded-lg bg-[var(--jf-primary)] px-4 py-2 text-sm font-medium text-white hover:opacity-90">
+        {/* `whitespace-nowrap` (card t_68456ead): at a raised root font the
+            label used to break to two lines inside the button ("Log" / "in"),
+            because the button was the item the flex row squeezed last. The
+            label is one unit; the row wraps instead of the words. */}
+        <a href="/login" className="whitespace-nowrap rounded-lg bg-[var(--jf-primary)] px-4 py-2 text-sm font-medium text-white hover:opacity-90">
           {t("land.login")}
         </a>
       </nav>
@@ -416,7 +430,20 @@ export default function Landing() {
 
       {/* footer */}
       <footer className="border-t border-slate-100 px-6 py-8 text-center text-xs text-slate-500">
-        <div className="flex justify-center gap-6 pb-4 text-xs text-slate-500">
+        {/* `flex-wrap` + `gap-y-1` (card t_68456ead): the five links are
+            min-content ("Brand" cannot break at all) plus four gaps that scale
+            with the root font; at a 24px root they need 394px inside a 248px
+            footer, and a `nowrap` row SHRINKS its items, so the row overflowed
+            on both sides of `justify-center` and dragged the page 64px sideways
+            with it. At 100% text the same squeeze was already visible: the row
+            is 272px wide and the five intact labels plus four 24px gaps need
+            354px, so `nowrap` compressed "Privacy Policy" into a 49.7px box and
+            "Terms of Service" into 60.5px, breaking each label onto two lines
+            inside its own link. Wrapping gives every link its natural width on
+            one line and puts the overflow on a second row, which is the honest
+            shape at 320px: pan stays 0, the footer grows 4px (201 -> 205) for
+            the row gap, and no label is broken. */}
+        <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 pb-4 text-xs text-slate-500">
           <a href="/legal/privacy" className="hover:underline">Privacy Policy</a>
           <a href="/legal/terms" className="hover:underline">Terms of Service</a>
           <a href="/docs" className="hover:underline">Docs</a>

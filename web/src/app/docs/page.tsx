@@ -498,7 +498,19 @@ export default function DocsIndexPage() {
           f.q !== undefined ? (
             <section key={f.q}>
               <h3 className="text-sm font-semibold text-slate-900">{f.q}</h3>
-              <p className="mt-1 text-sm leading-relaxed text-slate-600">{f.a}</p>
+              {/* `[overflow-wrap:anywhere]` (card t_68456ead): an FAQ answer is
+                  prose that carries tokens — the MCP answer has a bare
+                  https://mcp.jomform.com/mcp — and a URL has no whitespace to
+                  break at. At a 24px browser root on a 320px viewport that one
+                  token painted to right 344.95 and panned the whole page 25px
+                  (no element rect exceeded the viewport: it was text-node INK
+                  overflow). `anywhere` — not `break-word` — because it also
+                  drops the token's min-content width, so the answer can shrink
+                  inside the column. It only opens a break when the line would
+                  otherwise overflow, so at 100% text size the layout is
+                  unchanged (measured: pan 0 at 16px both before and after).
+                  Pinned by src/lib/docsFaqProseWrap.test.ts. */}
+              <p className="mt-1 text-sm leading-relaxed text-slate-600 [overflow-wrap:anywhere]">{f.a}</p>
             </section>
           ) : (
             <section key={f.title} id={f.slug} className="scroll-mt-24">

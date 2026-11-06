@@ -49,12 +49,12 @@
 #              a11y       cd web && npm run a11y    (axe-core family only)
 #              e2e        cd web && npm run e2e     (the feature specs under web/e2e)
 #              speccounts scripts/spec-counts.sh   (RE-READS the two spec counts the
-#                         `a11y`/`e2e` rows of GATE-INVENTORY.md quote: it runs each
-#                         project's `--list` on THIS tree and reds when a row's
-#                         current figure is not what the tree runs — ~5s, no build.
-#                         It exists because those rows carried bare typed numbers
-#                         that rotted repeatedly while every gate passed; see the
-#                         gate's own header)
+#                         `a11y`/`e2e` gates' detail files (gate-inventory/<gate>.md)
+#                         quote: it runs each project's `--list` on THIS tree and reds
+#                         when a detail file's current figure is not what the tree
+#                         runs — ~5s, no build. It exists because those figures
+#                         carried bare typed numbers that rotted repeatedly while
+#                         every gate passed; see the gate's own header)
 #              npmaudit   cd web && npm audit --audit-level=high
 #   lint       web        cd web && npm run lint    (eslint 9 + eslint-config-next
 #                         flat config — the compiler-diagnostic rules that have no
@@ -575,13 +575,15 @@ pw_declared() {
   case "$1" in
     build|vet|test|govuln) printf '%s\n' 'api/*' ;;
     web|a11y|e2e|lint)    printf '%s\n' 'web/*' ;;
-    # `speccounts` reads the two spec FAMILIES (it enumerates them) and the table
-    # that quotes their sizes. Both directions matter: a new spec file must select
-    # it (that is the change that rots a count), and so must an edit to
-    # GATE-INVENTORY.md (that is the change that can get the number wrong). Its OWN
-    # source is in the claim too: the checker is what enforces those figures, and a
-    # diff to it that does not run it is how a checker stops enforcing anything.
-    speccounts)            printf '%s\n' 'web/e2e/*' 'web/playwright.config.ts' 'GATE-INVENTORY.md' 'scripts/spec-counts.sh' ;;
+    # `speccounts` reads the two spec FAMILIES (it enumerates them) and the
+    # per-gate detail files that quote their sizes. All of it matters: a new spec
+    # file must select it (that is the change that rots a count), and so must an
+    # edit to the figure's home, `gate-inventory/<gate>.md` (that is the change that
+    # can get the number wrong — the figures live there, not in the table rows, so
+    # that two gates' edits cannot conflict; card t_d6ce3d60). Its OWN source is in
+    # the claim too: the checker is what enforces those figures, and a diff to it
+    # that does not run it is how a checker stops enforcing anything.
+    speccounts)            printf '%s\n' 'web/e2e/*' 'web/playwright.config.ts' 'GATE-INVENTORY.md' 'gate-inventory/*' 'scripts/spec-counts.sh' ;;
     npmaudit)              printf '%s\n' 'web/package.json' 'web/package-lock.json' 'web/npm-audit-exceptions.json' 'web/scripts/npm-audit-gate.mjs' ;;
     monitor|tmpkey|backup|host|prunewt|refguard) printf '%s\n' 'deploy/*' 'scripts/*' ;;
     # The self-host path is what a stranger runs, so its own artifacts AND the
@@ -596,7 +598,7 @@ pw_declared() {
     design)                printf '%s\n' 'web/src/*' 'scripts/design-guard.py' 'scripts/design-guard_test.sh' ;;
     prunesync)             printf '%s\n' 'deploy/worktrees/*' ;;
     prunehost)             printf '%s\n' 'deploy/host/*' ;;
-    selftest)              printf '%s\n' 'scripts/*' 'GATE-INVENTORY.md' ;;
+    selftest)              printf '%s\n' 'scripts/*' 'GATE-INVENTORY.md' 'gate-inventory/*' ;;
     gitleaks)              printf '%s\n' '*' ;;
     *)                     printf '%s\n' '*' ;;
   esac
@@ -3095,23 +3097,30 @@ webserver_lock_release() {
   fi
   PREFLIGHT_WEBSERVER_LOCK_FD=""
 }
-# ---- web/speccounts: the a11y/e2e spec counts this table QUOTES --------------
+# ---- web/speccounts: the a11y/e2e spec counts a gate's DETAIL FILE quotes -----
 #
-# WHY THIS GATE EXISTS (card t_74e52a43). The `a11y` and `e2e` rows of
-# GATE-INVENTORY.md each carry a typed count of the specs their gate runs, and
-# both rows instruct the reader to re-measure it when the family grows. That
-# instruction was the only enforcement, so the number rotted — nine cards paid a
-# lane run to correct one figure each (t_9500edf3, t_df0857c6, t_07eb69c8,
-# t_44c9a306, t_769a5cb9, t_c33effe4, t_212be8da, t_3839995c, t_c5c7f37a), and it
-# had rotted AGAIN in both rows when this gate was written: on origin/main
-# 0aa385c0 the rows claimed 147 tests in 16 files and 274 in 54 while the
-# enumeration read 159 in 17 and 276 in 55 — with every gate in the set passing.
+# WHERE THE FIGURE LIVES (card t_d6ce3d60): `gate-inventory/<gate>.md`, the gate's own
+# detail file — not the table row. The rows are one physical line each and the
+# `a11y`/`e2e` rows are adjacent, so every count edit used to touch the same merge
+# region as its neighbour's count edit: thirteen rework cards, each a lane run whose
+# only product was a one-line splice. One file per gate means two gates' figures are
+# never in one diff.
+#
+# WHY THIS GATE EXISTS (card t_74e52a43). The `a11y` and `e2e` rows used to carry a
+# typed count of the specs their gate runs, and both rows instructed the reader to
+# re-measure it when the family grows. That instruction was the only enforcement, so
+# the number rotted — nine cards paid a lane run to correct one figure each
+# (t_9500edf3, t_df0857c6, t_07eb69c8, t_44c9a306, t_769a5cb9, t_c33effe4,
+# t_212be8da, t_3839995c, t_c5c7f37a), and it had rotted AGAIN in both rows when this
+# gate was written: on origin/main 0aa385c0 the rows claimed 147 tests in 16 files and
+# 274 in 54 while the enumeration read 159 in 17 and 276 in 55 — with every gate in
+# the set passing.
 #
 # THE GAP IT CLOSES is exactly that: `selftest` parses the table for gate NAMES
 # only, so a row can say any number at all and stay green. Nothing in the set
 # re-read the figures. This gate does, on the tree under test, using the same
 # enumeration each gate runs (`playwright test --project=… --list` — no build, no
-# server, no browser, ~5s), and it FAILS CLOSED: a missing row, a row with no
+# server, no browser, ~5s), and it FAILS CLOSED: a missing row, a detail file with no
 # parseable figure, a missing playwright binary, or `--list` output without its
 # `Total:` line are all RED, never a skip.
 #
@@ -3712,7 +3721,7 @@ selftest_run() {
   bash "$REPO_ROOT/scripts/preflight_test.sh"
 }
 run selftest "gate-runner self-test (empty run refused, missing prereq fails, no gate inventory drift)" \
-  hcached selftest "scripts/*.sh" "scripts/*.md" "GATE-INVENTORY.md" "deploy/monitoring/*" "docs/PREFLIGHT-REUSE.md" "AGENTS.md" \
+  hcached selftest "scripts/*.sh" "scripts/*.md" "GATE-INVENTORY.md" "gate-inventory/*" "deploy/monitoring/*" "docs/PREFLIGHT-REUSE.md" "AGENTS.md" \
   -- selftest_run
 
 # The run reached the END of its inventory: this is the one write that says so.

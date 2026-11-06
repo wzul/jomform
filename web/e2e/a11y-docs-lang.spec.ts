@@ -50,18 +50,20 @@ import { test, expect, type Page } from "@playwright/test";
 import { DICT } from "../src/components/i18nDict";
 import { OPERATOR_KEY, operatorParts } from "../src/lib/operator";
 
-// The two English-only prose trees, as the routes a reader really lands on.
+// The three English-only prose trees, as the routes a reader really lands on.
 // /docs/embed and /legal/privacy are the two the card measured; /docs (the
 // index, whose chrome LABELS are translated but whose prose is English) and
-// /legal/terms are the rest of the shape. The second field is the English text
-// that must be ON the page before its declaration is judged — on /docs it is the
-// translated-in-arabic chrome label's ENGLISH value, which only appears once the
-// page has hydrated.
+// /legal/terms are the rest of that shape; /brand is the public brand-assets
+// page card t_4d3691b9 measured declaring the visitor's locale over English
+// prose. The second field is the English text that must be ON the page before
+// its declaration is judged — on /docs it is the translated-in-arabic chrome
+// label's ENGLISH value, which only appears once the page has hydrated.
 const PROSE_ROUTES: { path: string; english: string }[] = [
   { path: "/docs", english: DICT["docs.title"].en },
   { path: "/docs/embed", english: "Embed a form on your site" },
   { path: "/legal/privacy", english: "Privacy Policy" },
   { path: "/legal/terms", english: "Terms of Service" },
+  { path: "/brand", english: "Brand assets" },
 ];
 
 // A translated surface that needs no session: the landing page the docs tree
@@ -153,6 +155,18 @@ test.describe("the document declaration matches the prose (WCAG 3.1.1)", () => {
 
     await page.goto("/legal/terms", { waitUntil: "networkidle" });
     await expectEnglishProse(page, "/legal/terms", "Terms of Service");
+
+    // The brand-assets page (card t_4d3691b9): its prose is English and its
+    // headings stay English in every locale, so the document must be declared
+    // English even though the reader's dashboard locale is Arabic. `dir` is
+    // written only by the provider's effect after hydration, so asserting it is
+    // also what proves this page really ran the effect.
+    await page.goto("/brand", { waitUntil: "networkidle" });
+    await expectEnglishProse(page, "/brand", "Brand assets");
+    await expect(
+      page.getByRole("heading", { name: "Logo mark" }),
+      "/brand renders its English section headings in every locale",
+    ).toBeVisible();
 
     // The index is the interesting one: its chrome LABELS really are translated,
     // so the head proves the locale WAS applied (and the page hydrated) while

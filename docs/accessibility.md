@@ -218,20 +218,32 @@ right-to-left. Measured live on jomform.com v1.18.0 (fresh browser state) by car
 over English prose (h1 "Embed a form on your site", every nav label English), and
 `/legal/privacy` the same.
 
-The rule now lives in **one place**, `web/src/lib/proseSurfaces.ts`: `/docs` and
-`/legal` are the English-only prose surfaces and keep `lang="en"` and LTR
-whatever the visitor's locale is, while every other surface — the Arabic
+The rule now lives in **one place**, `web/src/lib/proseSurfaces.ts`: `/docs`,
+`/legal` and `/brand` are the English-only prose surfaces and keep `lang="en"`
+and LTR whatever the visitor's locale is, while every other surface — the Arabic
 dashboard included — still follows the locale and keeps its RTL. The match is on
 a **segment boundary**, so a future `/docsomething` is not swept in.
+
+`/brand` is the third surface (card `t_4d3691b9`). The public brand-assets page is
+static English prose — h1 "Brand assets", the "Logo mark" / "Downloads" / "Colors"
+/ "Banner" / "Usage" headings, the asset notes, the usage list and the contact
+line — but it was not in the list, so with `jf_lang=ar` the document declared
+Arabic and mirrored right-to-left over that English text. Measured live on a
+production build: pre-fix `lang="ar"` / `dir="rtl"` with the English headings;
+after the fix `lang="en"` / `dir="ltr"` in every state measured (default, `ar`,
+`ms`, `zh`, `ta`), while `/mcp` and `/landing` with `jf_lang=ar` still read
+`lang="ar"` / `dir="rtl"`. The page was declared English rather than translated
+because its prose is English today and a translation is a product decision, not
+a declaration fix.
 
 Two guards hold it, and both were driven RED on the mutation they exist for:
 
 - `web/src/lib/docsA11y.test.ts` walks the routes **on disk** under
-  `src/app/docs` and `src/app/legal` and fails when one of them is not matched by
-  the rule (a new /legal page or a nested docs route is covered the day it
-  lands), and reads the provider to check the write really is gated on the rule
-  and on the ROUTE — a client-side navigation out of the docs tree must move the
-  declaration back.
+  `src/app/docs`, `src/app/legal` and `src/app/brand` and fails when one of them
+  is not matched by the rule (a new /legal page, a nested docs route or a second
+  /brand page is covered the day it lands), and reads the provider to check the
+  write really is gated on the rule and on the ROUTE — a client-side navigation
+  out of the prose tree must move the declaration back.
 - `web/e2e/a11y-docs-lang.spec.ts` (in the `a11y` gate) drives both states in a
   real browser — fresh, and `jf_lang=ar` — and reads `html` `lang` / `dir` plus
   the computed `direction` out of the live DOM. `dir` is written **only** by that

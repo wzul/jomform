@@ -12,6 +12,7 @@ the installer below does, and it is idempotent.
 | `install-host-container-prune.sh` | the installer: places it, arms the cron line, verifies the sha256 |
 | `jomform-container-prune_test.sh` | the decoy suite — the per-merge gate `prunehost` |
 | `jomform-container-prune_bite.sh` | the sabotage proof (on demand, not a gate) |
+| `jomform-container-prune_leak_bite.sh` | the SIGKILL leak proof for the LIVE event window (on demand, not a gate) |
 
 ## Why the guard exists
 
@@ -316,10 +317,10 @@ Requirements: **root** (a private `dockerd` cannot run unprivileged), the
 and no host image is borrowed), `unshare`/`nsenter` (util-linux), and a reachable
 host docker daemon. It fails loudly without them; it never skips.
 
-### The bite proof (on demand, ~12 minutes)
+### The bite proof (on demand; each case is a whole suite run)
 
 ```bash
-bash deploy/host/jomform-container-prune_bite.sh      # 12 sabotages, one behaviour each
+bash deploy/host/jomform-container-prune_bite.sh      # 14 sabotages, one behaviour each
 ```
 
 It copies the guard, the installer and the suite into a throwaway directory,
@@ -327,11 +328,34 @@ removes ONE gate or the installer's idempotency check in the copy, and requires
 the suite to go RED **on the assertion that names that gate** — baseline green
 first, every mutation verified to have landed and to still parse, and the three
 committed files' sha256 re-checked at the end. A red for an unrelated reason is
-not credited, and a green is printed as `DID NOT BITE`. Two of the twelve are
+not credited, and a green is printed as `DID NOT BITE`. Two of them are
 aimed at the suite's own HOST-DAEMON attribution rather than at the guard: the
 destroy-event lookup disabled, so the peer's removal becomes unattributable and
 the suite must red NAMING the container, and this run's own removal ledger
-disabled, so the classifier can never say `OURS` and its own self-test reds.
+disabled, so the classifier can never say `OURS` and its own self-test reds. The
+last one is the LIVE window's lock discipline: the closure of the inherited
+descriptors is removed, so the subscriber keeps this run's lock and the arm
+asserting it holds no such descriptor must red.
+
+### The SIGKILL leak proof (on demand, ~1 minute)
+
+```bash
+bash deploy/host/jomform-container-prune_leak_bite.sh
+```
+
+The suite's teardown closes the LIVE `docker events` subscriber, but `SIGKILL` —
+the signal a gate run actually dies of — never reaches a trap. Measured
+2026-11-05: a subscriber outlived its run by 40 minutes and held both
+`/var/lock/jomform-merge.lock` and a preflight slot through descriptors it had
+inherited, because `flock` is open-file-description scoped. This harness takes
+the merge lock at fd 200 (the merge lane's own shape), starts the suite, waits for
+its LIVE window, `SIGKILL`s it, and requires within a bounded time that no
+`docker … events` process from that run survives **and** that the lock is free
+once the harness drops its own descriptor. It runs the same shape against a
+control copy carrying the pre-fix subscriber and requires it to LEAK — a green on
+the fixed suite alone would be a tautology. It cleans up every probe, image and
+scratch tree it planted; the merge lock is a precondition (it refuses while
+another lane is merging).
 
 It is deliberately **not** a per-merge gate (each case costs a whole suite run),
 which is also why its row in `BITE-HARNESSES.md` says so; the register is checked

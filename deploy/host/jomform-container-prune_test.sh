@@ -130,6 +130,22 @@ INSTALLER="${JF_PRUNE_INSTALLER:-$HERE/install-host-container-prune.sh}"
 # A loss found in neither is recorded with both counts and the daemon id, and it is
 # not allowed to red the gate on a tree that removed nothing.
 #
+# AND THE SUBSCRIBER'S LIFETIME IS BOUNDED FROM THE INSIDE (card `t_1dd033e7`). A bare
+# `docker events --since <t>` stream has no natural end, and the teardown trap is
+# unreachable on the signal that actually kills a gate run: SIGKILL, a killed slot, a
+# torn-down card container. Measured 2026-11-05: the subscriber of such a run was still
+# reading the host daemon 40 minutes after the run ended, reparented to
+# `systemd --user`, and it held the MERGE lock (`/var/lock/jomform-merge.lock`) and a
+# preflight slot through descriptors it had inherited from the run above it — `flock`
+# is open-file-description scoped, so one surviving child keeps the lock held for a
+# pid that is long dead. So every `docker events` invocation is `--until`-bounded, a
+# supervisor stops it as soon as THIS RUN's pid is gone, and the supervisor closes the
+# descriptors it inherited before it starts any child. The run asserts both halves: a
+# stale subscriber left by a run that is GONE is reaped and named, the live child holds
+# no lock descriptor (a fixture this run takes at fd 200 makes that measurable on every
+# run), and nothing from this run's window survives it. The SIGKILL shape itself is
+# driven by `deploy/host/jomform-container-prune_leak_bite.sh`.
+#
 # WHAT MAKES "this run recorded no removal of it" SOUND: every call to the host
 # daemon goes through ONE docker primitive (`host_docker`). It is wrapped by a
 # read-only door (`host`, which refuses every destructive verb) and by three narrow
@@ -311,9 +327,17 @@ HOST_OWN_IMAGE_ID=""
 HOST_EVENTS_LOG=""       # the MERGED window the verdicts read (live + replay)
 HOST_EVENTS_LIVE=""      # the LIVE subscriber's file: written as each event happens
 HOST_EVENTS_REPLAY=""    # the end-of-run `--since/--until` replay (the fallback)
-HOST_EVENTS_PID=""       # the live subscriber, so a run that dies cannot leak it
+HOST_EVENTS_PID=""       # the live window's supervisor, so a run that dies cannot leak it
+HOST_EVENTS_SUP_PID=""   # (same process; named separately for the fd/lifetime checks)
 HOST_EVENTS_PID_SEEN=""  # its pid, kept for the teardown assertion
 HOST_EVENTS_FROM=""
+# Each `docker events` invocation inside the LIVE window is `--until`-bounded to this
+# many seconds (see host_events_spawn_subscriber): a stream with no `--until` has no
+# natural end, which is how a killed run leaked one onto the host for 40 minutes.
+HOST_EVENTS_WINDOW="${JF_PRUNE_EVENT_WINDOW_SECS:-5}"
+HOST_EVENTS_MAX_LIFETIME="${JF_PRUNE_EVENT_LIVE_MAX_SECS:-3600}"
+LIVE_LOCK_FIXTURE=""     # a lock THIS run takes itself, to prove no child inherits it
+LIVE_LOCK_FD=""          # the descriptor that lock is held on (allocated, never hardcoded)
 
 # host_docker — THE one raw call site. Everything else in this file goes through it,
 # and the self-check in "the HOST daemon was not touched" fails the run if a second
@@ -604,6 +628,235 @@ window_state() {
     "${merged:-0}" "${live:-0}" "${replay:-0}" "${HOST_ID_BEFORE:-?}" "${HOST_ID_AFTER:-?}"
 }
 
+# host_events_close_inherited_fds — close every descriptor above 2 (except bash's own
+# script descriptor) that this process inherited from the caller.
+#
+# WHY (card `t_1dd033e7`). `flock` is OPEN-FILE-DESCRIPTION scoped: the lock stays held
+# while ANY process keeps a descriptor on that open file description. The merge lane
+# takes `/var/lock/jomform-merge.lock` as `flock -w 3600 <lock> bash train.sh`, and the
+# gate's slot pool opens `/var/lock/jomform-preflight-gate.lock.slot<N>` — both are
+# inherited, as ordinary descriptors, by every process this suite starts. A long-lived
+# child that keeps one holds a lock this suite NEVER took. Measured 2026-11-05: an
+# orphaned `docker … events` subscriber whose run had ended 40 minutes earlier held the
+# MERGE lock the whole time, and the merger's `flock -w 3600` would have timed out.
+#
+# 255 is skipped deliberately: bash keeps this script on it, and closing it under a
+# running subshell can end the parse of the rest of this file.
+host_events_close_inherited_fds() {
+  local d fd
+  for d in /proc/self/fd/*; do
+    fd="${d##*/}"
+    case "$fd" in ''|*[!0-9]*) continue ;; esac
+    [ "$fd" -le 2 ] && continue
+    [ "$fd" -eq 255 ] && continue
+    eval "exec ${fd}>&-" 2>/dev/null || true
+  done
+}
+
+# host_events_reap_stale — kill a `docker … events` subscriber left behind by a run
+# whose scratch tree is already GONE, and NAME its pid.
+#
+# THIS VERSION cannot leak one (the window is bounded from the inside, see
+# host_events_spawn_subscriber), but a subscriber left by an OLDER run — the measured
+# 2026-11-05 leak of card `t_1dd033e7` — still can, and it still holds whatever lock
+# descriptors it inherited. It is reaped before this run opens its own window.
+#
+# The predicate is that measured shape and nothing broader: the process is a
+# `docker … events` stream AND its stdout/stderr still name a `jf-prune-bite.*` path
+# that is `(deleted)` — i.e. the run that created it has finished and its scratch tree
+# is gone. A CONCURRENT run's subscriber writes to a scratch dir that still exists, so
+# the two-slot gate pool cannot sweep a peer's window out from under it.
+host_events_reap_stale() {
+  local d pid cmd fd target reaped=""
+  for d in /proc/[0-9]*; do
+    pid="${d#/proc/}"
+    [ "$pid" = "$$" ] && continue
+    cmd="$(tr '\0' ' ' <"$d/cmdline" 2>/dev/null || true)"
+    case "$cmd" in
+      *docker*' events'*) ;;
+      *) continue ;;
+    esac
+    for fd in 1 2; do
+      target="$(readlink "$d/fd/$fd" 2>/dev/null || true)"
+      case "$target" in
+        *'/jf-prune-bite.'*' (deleted)') ;;
+        *) continue ;;
+      esac
+      if kill "$pid" 2>/dev/null; then reaped="$reaped $pid"; fi
+      break
+    done
+  done
+  if [ -n "$reaped" ]; then
+    say "window: REAPED stale docker-events subscriber(s) from a run that is GONE:$reaped (they hold any lock descriptors they inherited)"
+  fi
+}
+
+# host_events_reap_selftest — plant the shape the reaper exists for and require it
+# killed, so the arm is exercised on every run instead of only on the day a leak
+# happens to be present: a `docker … events` process whose stdout names a
+# `jf-prune-bite.*` path that is already `(deleted)`.
+host_events_reap_selftest() {
+  local log="$SB/reap-fixture.log" pid i=0
+  : >"$log"
+  bash -c 'exec -a "docker --host fixture events" sleep 30' >"$log" 2>&1 &
+  pid=$!
+  rm -f "$log"
+  while [ "$i" -lt 40 ]; do
+    case "$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null || true)" in
+      *'docker'*' events'*) break ;;
+    esac
+    sleep 0.05
+    i=$((i + 1))
+  done
+  host_events_reap_stale
+  if kill -0 "$pid" 2>/dev/null; then
+    bad "the stale-subscriber reaper did NOT kill a docker-events process left by a run that is GONE (pid $pid)"
+    kill -9 "$pid" 2>/dev/null || true
+  else
+    ok "the stale-subscriber reaper kills a docker-events process left behind by a run that is GONE, and names its pid"
+  fi
+  wait "$pid" 2>/dev/null || true
+}
+
+# host_events_lock_fixture — take a lock on a file in this run's scratch tree, on a
+# descriptor of its own, and leave it open for the duration of the run.
+#
+# This is the FIXTURE that makes the "no inherited lock descriptor" assertion below
+# bite on EVERY run: without it a suite started by hand (no gate above it) has no
+# inherited lock fd and the assertion would pass vacuously. The file is this run's own,
+# so holding it touches nothing the host cares about.
+#
+# The descriptor is allocated dynamically, NOT hardcoded to 200: the incident's fd WAS
+# 200 (the merge lane's wrapper), and a fixture that re-used that number would close
+# the very descriptor the harness is trying to pass down. The assertion compares the
+# child's descriptor TARGETS, so the number does not matter.
+host_events_lock_fixture() {
+  LIVE_LOCK_FIXTURE="$SB/inherited-lock-fixture.lock"
+  : >"$LIVE_LOCK_FIXTURE"
+  exec {LIVE_LOCK_FD}>>"$LIVE_LOCK_FIXTURE" || return 1
+  flock -n "$LIVE_LOCK_FD" || return 1
+  return 0
+}
+
+host_events_lock_fixture_release() {
+  [ -n "${LIVE_LOCK_FIXTURE:-}" ] || return 0
+  [ -n "${LIVE_LOCK_FD:-}" ] && eval "exec ${LIVE_LOCK_FD}>&-" 2>/dev/null || true
+  rm -f "$LIVE_LOCK_FIXTURE"
+  LIVE_LOCK_FIXTURE=""
+  LIVE_LOCK_FD=""
+}
+
+# host_events_fd_to <pid> <path> — the number of a descriptor of <pid> that points at
+# <path>, empty when it holds none. Used to prove a child did NOT inherit this run's
+# lock, which is the only way to check it while the run still holds the lock itself.
+host_events_fd_to() {
+  local pid="$1" want="$2" d
+  [ -d "/proc/$pid/fd" ] || return 0
+  for d in /proc/"$pid"/fd/*; do
+    if [ "$(readlink "$d" 2>/dev/null || true)" = "$want" ]; then printf '%s\n' "${d##*/}"; return 0; fi
+  done
+  return 0
+}
+
+# host_events_alive_pids — every `docker … events` process whose output descriptors
+# still point into THIS run's scratch tree. Those are the ones this run started (a
+# peer's subscriber writes to its own scratch dir), and after the window closes there
+# must be none.
+host_events_alive_pids() {
+  local d pid cmd fd target
+  for d in /proc/[0-9]*; do
+    pid="${d#/proc/}"
+    [ "$pid" = "$$" ] && continue
+    cmd="$(tr '\0' ' ' <"$d/cmdline" 2>/dev/null || true)"
+    case "$cmd" in *docker*' events'*) ;; *) continue ;; esac
+    for fd in 1 2; do
+      target="$(readlink "$d/fd/$fd" 2>/dev/null || true)"
+      case "$target" in
+        *"$SB"*) printf '%s\n' "$pid"; break ;;
+      esac
+    done
+  done
+}
+
+# host_events_spawn_subscriber — the LIVE half of the window with a lifetime that
+# cannot outlive this run (card `t_1dd033e7`).
+#
+# A bare `docker events --since <t>` stream has NO natural end, and `host_events_live_stop`
+# is unreachable on the signals that actually kill a gate run: SIGKILL (the runner's last
+# signal on a timeout), a killed slot, a torn-down card container. Measured 2026-11-05:
+# the subscriber of such a run was still reading the host daemon 40 minutes later,
+# reparented to `systemd --user`, holding the MERGE lock and a preflight slot through
+# the descriptors it had inherited from the run above it.
+#
+# So the lifetime is bounded from the INSIDE, three ways, and any one of them alone
+# ends it:
+#   1. every `docker events` invocation carries `--until` (HOST_EVENTS_WINDOW, 5s) and
+#      the supervisor opens the next window — a leaked child therefore dies by itself
+#      within one window even if nothing else works;
+#   2. the supervisor stops as soon as THIS RUN's pid is gone (a SIGKILLed run is
+#      reparented, not dead, so the check still sees it);
+#   3. a hard lifetime cap (HOST_EVENTS_MAX_LIFETIME) so a wedged supervisor cannot
+#      live forever either.
+# And it closes the descriptors it inherited BEFORE it starts any child, so a child of
+# this suite can never hold the merge lock the merge lane is waiting on.
+#
+# Each window is written to a scratch file and appended after the child exits, so the
+# LIVE log a verdict reads never holds a half-written line; the append is deduplicated
+# because consecutive windows share their boundary (`--since` is the previous `--until`).
+host_events_spawn_subscriber() {
+  local run_pid="$$"            # $$ is this RUN's pid, even inside the subshell
+  local i=0
+  rm -f "$SB/host-events-live.stop" "$SB/host-events-live.ready"
+  (
+    host_events_close_inherited_fds
+    # READY only after the descriptors are closed, so the parent's check measures a
+    # settled child instead of racing its startup.
+    : >"$SB/host-events-live.ready"
+    local from="$HOST_EVENTS_FROM" until_ts window="$SB/host-events-live.window"
+    local waited=0
+    while :; do
+      [ -e "$SB/host-events-live.stop" ] && break
+      kill -0 "$run_pid" 2>/dev/null || break
+      [ "$waited" -lt "$HOST_EVENTS_MAX_LIFETIME" ] || break
+      until_ts="$(date -u -d '@'$(( $(date +%s) + HOST_EVENTS_WINDOW )) +%Y-%m-%dT%H:%M:%S.%NZ)"
+      : >"$window"
+      host events --since "$from" --until "$until_ts" \
+        --filter type=container --filter type=image \
+        --filter event=destroy --filter event=delete --filter event=untag \
+        --format '{{.Time}}|{{.Type}}|{{.Action}}|{{.Actor.ID}}|{{.Actor.Attributes.name}}' \
+        >"$window" 2>>"$SB/host-events-live.err"
+      if [ -s "$window" ]; then
+        comm -13 <(sort -u "$HOST_EVENTS_LIVE") <(sort -u "$window") >>"$HOST_EVENTS_LIVE"
+      fi
+      from="$until_ts"
+      waited=$((waited + HOST_EVENTS_WINDOW))
+    done
+    rm -f "$window" "$SB/host-events-live.ready"
+  ) &
+  HOST_EVENTS_SUP_PID=$!
+  HOST_EVENTS_PID=$HOST_EVENTS_SUP_PID
+  HOST_EVENTS_PID_SEEN=$HOST_EVENTS_SUP_PID
+  while [ ! -e "$SB/host-events-live.ready" ] && [ "$i" -lt 100 ]; do
+    sleep 0.05
+    i=$((i + 1))
+  done
+}
+
+# host_events_check_no_inherited_lock — the in-run measurement of "a probe must not
+# hold a lock it never took": the long-lived child (the supervisor) must hold NO
+# descriptor of this run's lock fixture. The run itself keeps fd 200, so the check is
+# on the CHILD's descriptor table, not on whether the lock can be taken.
+host_events_check_no_inherited_lock() {
+  local fd
+  fd="$(host_events_fd_to "$HOST_EVENTS_SUP_PID" "$LIVE_LOCK_FIXTURE")"
+  if [ -z "$fd" ]; then
+    ok "the LIVE subscriber holds NO descriptor of this run's lock (the fd $LIVE_LOCK_FD this run took -> $(basename "$LIVE_LOCK_FIXTURE") was closed before the child started)"
+    return 0
+  fi
+  bad "the LIVE subscriber INHERITED this run's lock (fd $fd -> $(basename "$LIVE_LOCK_FIXTURE")): a child this suite starts must not hold a lock it never took — this is the 2026-11-05 merge-lock leak"
+  return 1
+}
+
 # host_events_live_start — open the LIVE half of the window (card `t_d243986f`).
 #
 # WHY A SUBSCRIBER AND NOT ONLY THE REPLAY. The daemon keeps its event record in a
@@ -613,30 +866,43 @@ window_state() {
 # means "whatever of the last 256 is still in the ring". A concurrent lane's docker
 # work fills that ring inside this suite's own window, and the peer probe's destroy
 # was evicted before the end-of-run replay asked for it (PR #1535's merge run). A
-# subscriber receives events as they are published and writes them to disk as it goes
-# (measured: the destroy was in the file while the stream was still open), so nothing
-# can be evicted from under it.
+# subscriber receives events as they are published and writes them to disk as it goes,
+# so nothing can be evicted from under it.
 #
 # It is started BEFORE the before-snapshot, so an event that happens between the
 # snapshot and the snapshot's own `docker ps` is still inside the window.
 host_events_live_start() {
   [ -n "$HOST_EVENTS_LIVE" ] || return 1
+  host_events_reap_selftest
+  host_events_reap_stale
+  host_events_lock_fixture || return 1
   : >"$HOST_EVENTS_LIVE"
-  host events --since "$HOST_EVENTS_FROM" \
-    --filter type=container --filter type=image \
-    --filter event=destroy --filter event=delete --filter event=untag \
-    --format '{{.Time}}|{{.Type}}|{{.Action}}|{{.Actor.ID}}|{{.Actor.Attributes.name}}' \
-    >>"$HOST_EVENTS_LIVE" 2>"$SB/host-events-live.err" &
-  HOST_EVENTS_PID=$!
-  HOST_EVENTS_PID_SEEN=$HOST_EVENTS_PID
+  : >"$SB/host-events-live.err"
+  host_events_spawn_subscriber
+  # A failure here is already recorded as a FAIL; the window itself opened, so the run
+  # continues and reports it in the summary rather than aborting the whole inventory.
+  host_events_check_no_inherited_lock || true
+  return 0
 }
 
 # host_events_live_stop — close it, and REQUIRE it to be gone: a stream this run
 # stopped tracking would be a process leaked onto the host for the rest of the day.
+#
+# The supervisor notices a stop only at a window boundary, so this waits at most ONE
+# window (plus slack) rather than signalling into a running `docker events` and leaving
+# it to write into the LIVE log while the log is being read.
 host_events_live_stop() {
-  [ -n "$HOST_EVENTS_PID" ] || return 0
-  kill "$HOST_EVENTS_PID" 2>/dev/null
-  wait "$HOST_EVENTS_PID" 2>/dev/null
+  local sup="${HOST_EVENTS_SUP_PID:-}" i=0
+  [ -n "$sup" ] || return 0
+  : >"$SB/host-events-live.stop"
+  while kill -0 "$sup" 2>/dev/null && [ "$i" -lt $(( (HOST_EVENTS_WINDOW + 10) * 4 )) ]; do
+    sleep 0.25
+    i=$((i + 1))
+  done
+  kill -9 "$sup" 2>/dev/null || true
+  wait "$sup" 2>/dev/null || true
+  rm -f "$SB/host-events-live.stop" "$SB/host-events-live.window"
+  HOST_EVENTS_SUP_PID=""
   HOST_EVENTS_PID=""
 }
 
@@ -796,6 +1062,9 @@ priv_stop() {
   # this run started, so a run that dies anywhere below must not leave it reading the
   # host daemon for the rest of the day.
   host_events_live_stop
+  # The lock fixture this run took (card `t_1dd033e7`): closing its descriptor is the
+  # release, and the file goes with the scratch tree.
+  host_events_lock_fixture_release
   # THE HOST PROBES FIRST, and unconditionally: they are the only objects this
   # suite ever wrote to the shared daemon, so they go even when the run died before
   # the attribution ran. Target-checked (host_own_remove refuses an id this run did
@@ -1468,6 +1737,16 @@ eq "$( [ "$(grep -cE '^[0-9]+\|' "$HOST_EVENTS_LIVE" 2>/dev/null || true)" -ge 1
    "…so the LIVE window is not empty (the subscriber ran and wrote to disk, rather than dying at start)"
 eq "$(kill -0 "${HOST_EVENTS_PID_SEEN:-0}" 2>/dev/null && echo alive || echo gone)" "gone" \
    "…and the subscriber this run started is gone once its window was closed (it is not left reading the host daemon)"
+
+# THE LEAK ARM (card `t_1dd033e7`): the subscriber's lifetime is bounded from the
+# INSIDE, so it is gone even when this run was SIGKILLed and never reached the
+# teardown trap — the exact shape that leaked a `docker events` child onto the host
+# for 40 minutes and held the merge lock the whole time. `host_events_alive_pids`
+# matches only processes whose output descriptors still point into THIS run's scratch
+# tree, so a peer run's window can never be counted here. The live-process check above
+# covers the supervisor; this one covers a `docker events` child it may have left.
+eq "$(host_events_alive_pids | wc -l | tr -d ' ')" "0" \
+   "no docker-events subscriber from this run survives its window (bounded from inside: a SIGKILLed run cannot leak one)"
 
 # THE SELF-CHECK the attribution rests on: one raw call site, and the read-only door
 # never issued a destructive verb (it refuses them, so this is a tripwire on the file

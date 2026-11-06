@@ -28,6 +28,13 @@ export const DICT = {
   "nav.forms": { en: "Forms", icon: undefined, ms: "Borang", zh: "表单", ta: "படிவங்கள்", ar: "النماذج" },
   "nav.settings": { en: "Settings", ms: "Tetapan", zh: "设置", ta: "அமைப்புகள்", ar: "الإعدادات" },
   "nav.signout": { en: "Sign out", ms: "Log keluar", zh: "退出登录", ta: "வெளியேறு", ar: "تسجيل الخروج" },
+  // Shell chrome only assistive tech reads (card t_b432c9ca): the mobile
+  // hamburger, the drawer landmark and its close button. An aria-label is
+  // announced in the user's language like any visible label, so it is a
+  // dictionary key and not a literal in the component.
+  "nav.openMenu": { en: "Open menu", ms: "Buka menu", zh: "打开菜单", ta: "மெனுவைத் திற", ar: "فتح القائمة" },
+  "nav.closeMenu": { en: "Close menu", ms: "Tutup menu", zh: "关闭菜单", ta: "மெனுவை மூடு", ar: "إغلاق القائمة" },
+  "nav.menu": { en: "Navigation menu", ms: "Menu navigasi", zh: "导航菜单", ta: "வழிசெலுத்தல் மெனு", ar: "قائمة التنقل" },
   // nav group labels (sidebar redesign): the destination list is grouped so a
   // user scanning for one destination reads four labelled sections instead of a
   // flat run of 13 rows. Rendered uppercase by CSS, so the values stay in
@@ -1306,6 +1313,9 @@ export const DICT = {
   "prof.stepUpConfirm": { en: "Confirm", ms: "Sahkan", zh: "确认", ta: "உறுதிப்படுத்து", ar: "تأكيد" },
   "prof.stepUpInvalid": { en: "Invalid or missing 2FA code.", ms: "Kod 2FA tidak sah atau tiada.", zh: "2FA 验证码无效或缺失。", ta: "2FA குறியீடு தவறானது அல்லது இல்லை.", ar: "رمز التحقق الثنائي غير صالح أو مفقود." },
   "prof.twoFaSetupTitle": { en: "Set up two-factor authentication", ms: "Sediakan pengesahan dua faktor", zh: "设置双因素认证", ta: "இரு-காரணி அங்கீகாரத்தை அமை", ar: "إعداد المصادقة الثنائية" },
+  // Alt text for the enrolment QR image (card t_b432c9ca): a screen reader
+  // announces it, so it is translated like the steps around it.
+  "prof.qrAlt": { en: "QR code", ms: "Kod QR", zh: "二维码", ta: "QR குறியீடு", ar: "رمز QR" },
   "prof.twoFaScan": { en: "1. Scan the QR code with your authenticator app", ms: "1. Imbas kod QR dengan aplikasi autentikator anda", zh: "1. 使用您的验证器应用扫描二维码", ta: "1. உங்கள் அங்கீகாரப் பயன்பாட்டில் QR குறியீட்டை ஸ்கேன் செய்யவும்", ar: "1. امسح رمز QR بتطبيق المصادقة الخاص بك" },
   "prof.twoFaManual": { en: "2. Or enter this code manually", ms: "2. Atau masukkan kod ini secara manual", zh: "2. 或手动输入此代码", ta: "2. அல்லது இந்தக் குறியீட்டை கைமுறையாக உள்ளிடவும்", ar: "2. أو أدخل هذا الرمز يدويًا" },
   "prof.twoFaCodeLabel": { en: "3. Enter the 6-digit code from your app", ms: "3. Masukkan kod 6 digit daripada aplikasi anda", zh: "3. 输入应用中的 6 位代码", ta: "3. உங்கள் பயன்பாட்டிலிருந்து 6-இலக்க குறியீட்டை உள்ளிடவும்", ar: "3. أدخل الرمز المكوّن من 6 أرقام من تطبيقك" },
@@ -1820,6 +1830,11 @@ export const DICT = {
   "fs.chipNotConfigured": { en: "Not configured — uses account defaults", ms: "Belum dikonfigurasi — guna lalai akaun", zh: "未配置 — 使用账户默认值", ta: "கட்டமைக்கப்படவில்லை — கணக்கு இயல்புநிலைகளைப் பயன்படுத்துகிறது", ar: "غير مهيأ — يستخدم افتراضيات الحساب" },
   "fs.chipBrand": { en: "Brand ID:", ms: "Brand ID:", zh: "Brand ID：", ta: "Brand ID:", ar: "معرف العلامة:" },
   "fs.chipBrandId": { en: "Brand ID", ms: "Brand ID", zh: "Brand ID", ta: "Brand ID", ar: "معرف العلامة" },
+  // The sample text INSIDE the two CHIP feed inputs (card t_b432c9ca) — a
+  // placeholder key of its own, like login.emailPh, so a locale can word the
+  // sample differently from the label above it.
+  "fs.chipBrandIdPh": { en: "Brand ID", ms: "ID jenama", zh: "品牌 ID", ta: "பிராண்ட் ID", ar: "معرف العلامة التجارية" },
+  "fs.emailFallbackPh": { en: "Email fallback (one-time forms)", ms: "Emel sandaran (borang sekali guna)", zh: "备用邮箱（一次性表单）", ta: "மாற்று மின்னஞ்சல் (ஒரு முறை படிவங்கள்)", ar: "بريد إلكتروني احتياطي (نماذج لمرة واحدة)" },
   "fs.chipSaved": { en: "CHIP feed saved ✓", ms: "Feed CHIP disimpan ✓", zh: "CHIP 配置已保存 ✓", ta: "CHIP ஃபீட் சேமிக்கப்பட்டது ✓", ar: "تم حفظ خلاصة CHIP ✓" },
   "fs.chipFail": { en: "Failed to save CHIP feed", ms: "Gagal simpan feed CHIP", zh: "保存 CHIP 配置失败", ta: "CHIP ஃபீட்டைச் சேமிக்க முடியவில்லை", ar: "فشل حفظ خلاصة CHIP" },
   "fs.chipCleared": { en: "CHIP feed cleared — account defaults apply", ms: "Feed CHIP dikosongkan — lalai akaun terpakai", zh: "CHIP 配置已清除 — 应用账户默认值", ta: "CHIP ஃபீட் அழிக்கப்பட்டது — கணக்கு இயல்புநிலைகள் பொருந்தும்", ar: "تم مسح خلاصة CHIP — تنطبق افتراضيات الحساب" },
@@ -2812,6 +2827,11 @@ export const DICT = {
   "afb.notifyRetryFail": { en: "We couldn't re-send the notification. Please try again.", ms: "Kami tidak dapat menghantar semula notifikasi itu. Sila cuba lagi.", zh: "无法重新发送通知。请重试。", ta: "அறிவிப்பை மீண்டும் அனுப்ப முடியவில்லை. மீண்டும் முயற்சிக்கவும்.", ar: "تعذّرت إعادة إرسال الإشعار. يرجى المحاولة مرة أخرى." },
   "afb.notifyRetrySkipped": { en: "Nothing was sent — there is no recipient configured for this notification, so no email was queued. Ask a platform admin to check the super-admin allowlist.", ms: "Tiada apa-apa dihantar — tiada penerima dikonfigurasikan untuk notifikasi ini, jadi tiada emel dimasukkan ke baris gilir. Minta pentadbir platform menyemak senarai super-admin.", zh: "未发送任何内容——此通知未配置收件人，因此没有邮件进入队列。请让平台管理员检查超级管理员名单。", ta: "எதுவும் அனுப்பப்படவில்லை — இந்த அறிவிப்புக்கு பெறுநர் யாரும் அமைக்கப்படவில்லை, எனவே எந்த மின்னஞ்சலும் வரிசையில் சேர்க்கப்படவில்லை. தள நிர்வாகி சூப்பர்-அட்மின் பட்டியலைச் சரிபார்க்கச் சொல்லுங்கள்.", ar: "لم يُرسل شيء — لا يوجد مستلم مُهيّأ لهذا الإشعار، لذا لم يُدرج أي بريد في قائمة الانتظار. اطلب من مسؤول المنصة التحقق من قائمة المشرفين الأعلى." },
   "afb.notifyRetryStillMarked": { en: "Re-sent — but the thread still records a failure, so it was not delivered to everyone. Check the banner below.", ms: "Dihantar semula — tetapi thread masih merekodkan kegagalan, jadi ia tidak sampai kepada semua pihak. Semak sepanduk di bawah.", zh: "已重新发送——但该对话仍记录有失败，因此并未送达所有人。请查看下方横幅。", ta: "மீண்டும் அனுப்பப்பட்டது — ஆனால் உரையாடலில் இன்னும் தோல்வி பதிவாகியுள்ளது, எனவே அனைவருக்கும் அது செல்லவில்லை. கீழே உள்ள பட்டியைப் பார்க்கவும்.", ar: "أُعيد الإرسال — لكن المحادثة لا تزال تسجّل فشلاً، لذا لم يصل الجميع. تحقق من الشريط أدناه." },
+  // Alt text on the public brand-assets page (card t_b432c9ca). The page's
+  // prose is English by design; the two images are announced through the
+  // viewer's own language setting, which is what alt text is for.
+  "brand.logoAlt": { en: "JomForm logo", ms: "Logo JomForm", zh: "JomForm 标志", ta: "JomForm சின்னம்", ar: "شعار JomForm" },
+  "brand.bannerAlt": { en: "JomForm banner", ms: "Sepanduk JomForm", zh: "JomForm 横幅", ta: "JomForm பேனர்", ar: "لافتة JomForm" },
   "afb.notifyRetryUnconfirmed": { en: "We couldn't confirm whether the notification was re-sent — check the banner below before assuming the filer was told.", ms: "Kami tidak dapat mengesahkan sama ada notifikasi itu dihantar semula — semak sepanduk di bawah sebelum menganggap penghantar telah dimaklumkan.", zh: "无法确认通知是否已重新发送——在假定提交者已获通知前，请查看下方横幅。", ta: "அறிவிப்பு மீண்டும் அனுப்பப்பட்டதா என்பதை உறுதிப்படுத்த முடியவில்லை — சமர்ப்பித்தவர் அறிவிக்கப்பட்டதாகக் கருதும் முன் கீழே உள்ள பட்டியைப் பாருங்கள்.", ar: "تعذّر تأكيد ما إذا أُعيد إرسال الإشعار — تحقق من الشريط أدناه قبل افتراض أن المُرسِل قد أُبلغ." },
   "afb.repliedNotifyFailed": { en: "Reply saved — but the filer could NOT be notified. Use the banner above to send it again.", ms: "Balasan disimpan — tetapi penghantar TIDAK dapat dimaklumkan. Guna sepanduk di atas untuk menghantarnya semula.", zh: "回复已保存——但未能通知提交者。请使用上方横幅重新发送。", ta: "பதில் சேமிக்கப்பட்டது — ஆனால் சமர்ப்பித்தவருக்கு அறிவிக்க முடியவில்லை. மீண்டும் அனுப்ப மேலே உள்ள பட்டியைப் பயன்படுத்தவும்.", ar: "تم حفظ الرد — لكن تعذّر إبلاغ المُرسِل. استخدم الشريط أعلاه لإعادة الإرسال." },
   "afb.repliedUnconfirmed": { en: "Reply saved. The delivery status of the notification was not confirmed — check the thread before assuming the filer was told.", ms: "Balasan disimpan. Status penghantaran notifikasi tidak disahkan — semak thread sebelum menganggap penghantar telah dimaklumkan.", zh: "回复已保存。通知的投递状态未确认——在假定提交者已获通知前请检查该对话。", ta: "பதில் சேமிக்கப்பட்டது. அறிவிப்பின் விநியோக நிலை உறுதிப்படுத்தப்படவில்லை — சமர்ப்பித்தவருக்கு தெரிவிக்கப்பட்டதாகக் கருதும் முன் உரையாடலைச் சரிபார்க்கவும்.", ar: "تم حفظ الرد. لم يتم تأكيد حالة تسليم الإشعار — تحقق من المحادثة قبل افتراض أن المُرسِل قد أُبلغ." },

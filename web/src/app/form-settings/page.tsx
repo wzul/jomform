@@ -3159,7 +3159,7 @@ function FormSettingsInner() {
                     <div className="mt-4 space-y-3">
                       <div>
                         <label className={labelCls} htmlFor="fs-chip-brand">{t("fs.chipBrandId")}</label>
-                        <input id="fs-chip-brand" value={ovBrand} onChange={(e) => setOvBrand(e.target.value)} placeholder="Brand ID" className={inputCls} />
+                        <input id="fs-chip-brand" value={ovBrand} onChange={(e) => setOvBrand(e.target.value)} placeholder={t("fs.chipBrandIdPh")} className={inputCls} />
                       </div>
                       <div>
                         <label className={labelCls} htmlFor="fs-chip-secret">{t("set.secretKey")}</label>
@@ -3167,7 +3167,7 @@ function FormSettingsInner() {
                       </div>
                       <div>
                         <label className={labelCls} htmlFor="fs-chip-fallback">{t("set.emailFallback")}</label>
-                        <input id="fs-chip-fallback" value={ovFallback} onChange={(e) => setOvFallback(e.target.value)} type="email" placeholder="Email fallback (one-time forms)" className={inputCls} />
+                        <input id="fs-chip-fallback" value={ovFallback} onChange={(e) => setOvFallback(e.target.value)} type="email" placeholder={t("fs.emailFallbackPh")} className={inputCls} />
                       </div>
                       <p className="text-jf-2xs text-[var(--jf-muted)]">{t("bld.emptyDefaults")}</p>
                       <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -3220,7 +3220,7 @@ function FormSettingsInner() {
                                   id={`fs-feed-${f.id}-brand`}
                                   value={f.brand_id}
                                   onChange={(e) => updateChipFeed(f.id, { brand_id: e.target.value })}
-                                  placeholder="Brand ID"
+                                  placeholder={t("fs.chipBrandIdPh")}
                                   className={inputCls}
                                 />
                               </div>
@@ -3245,7 +3245,7 @@ function FormSettingsInner() {
                                   value={f.email_fallback}
                                   onChange={(e) => updateChipFeed(f.id, { email_fallback: e.target.value })}
                                   type="email"
-                                  placeholder="Email fallback (one-time forms)"
+                                  placeholder={t("fs.emailFallbackPh")}
                                   className={inputCls}
                                 />
                               </div>

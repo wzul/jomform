@@ -566,14 +566,13 @@ function textAttrOffenders(fileName: string, text: string): TextAttrFinding[] {
  * Matched by FILE + LITERAL TEXT (never by line number), so an unrelated edit
  * above it cannot silently move the waiver onto a different string.
  *
- * The English chrome that also belongs to this class (Shell's a11y labels,
- * "Brand ID", "QR code", "Email fallback (one-time forms)", the brand alt text)
- * is tracked on card t_b432c9ca and listed below as `chrome`, so it cannot be
- * forgotten — but it is a translation job, not a Malay leak, and folding it into
- * this diff would make a language-discipline fix a five-locale translation of
- * nine unrelated strings.
+ * There is no `chrome` reason any more. The English chrome this list used to
+ * ratchet — Shell's a11y labels, "Brand ID", "Email fallback (one-time forms)",
+ * "QR code", the brand alt text — became dictionary keys in card t_b432c9ca, so
+ * a literal coming back now fails the PROSE rule above instead of needing a
+ * waiver here.
  */
-const KNOWN_TEXT_ATTR: { file: string; lit: string; why: "sample value" | "code sample" | "chrome"; tracked?: string }[] = [
+const KNOWN_TEXT_ATTR: { file: string; lit: string; why: "sample value" | "code sample" }[] = [
   // Sample values: an example of DATA the field accepts, not a sentence anyone
   // wrote for the merchant to read. The same string on every locale is correct.
   { file: "app/settings/page.tsx", lit: "e.g. 5f2b…-uuid", why: "sample value" },
@@ -588,15 +587,6 @@ const KNOWN_TEXT_ATTR: { file: string; lit: string; why: "sample value" | "code 
   // Code samples: the value is a snippet the merchant copies, not a sentence.
   { file: "app/settings/page.tsx", lit: '<script src="https://www.googletagmanager.com/gtag/js?id=G-XXXX"></-script>', why: "code sample" },
   { file: "app/form-settings/page.tsx", lit: "// e.g. document.querySelector('#of').addEventListener('submit', ...)", why: "code sample" },
-  // English chrome — real, separate, tracked (t_b432c9ca).
-  { file: "components/Shell.tsx", lit: "Open menu", why: "chrome", tracked: "t_b432c9ca" },
-  { file: "components/Shell.tsx", lit: "Close menu", why: "chrome", tracked: "t_b432c9ca" },
-  { file: "components/Shell.tsx", lit: "Navigation menu", why: "chrome", tracked: "t_b432c9ca" },
-  { file: "app/form-settings/page.tsx", lit: "Brand ID", why: "chrome", tracked: "t_b432c9ca" },
-  { file: "app/form-settings/page.tsx", lit: "Email fallback (one-time forms)", why: "chrome", tracked: "t_b432c9ca" },
-  { file: "app/profile/page.tsx", lit: "QR code", why: "chrome", tracked: "t_b432c9ca" },
-  { file: "app/brand/brand-client.tsx", lit: "JomForm logo", why: "chrome", tracked: "t_b432c9ca" },
-  { file: "app/brand/brand-client.tsx", lit: "JomForm banner", why: "chrome", tracked: "t_b432c9ca" },
 ];
 
 test("the text-attribute scanner sees the shapes that shipped (self-test)", () => {
@@ -721,6 +711,28 @@ test("no text attribute hands the user un-translated prose without a recorded re
       "reads the author's language — add a dictionary key and call t(\"that.key\"); if the " +
       "string is a sample VALUE or a code sample, add it to KNOWN_TEXT_ATTR with its reason",
   );
+});
+
+test("the nine English text attributes are dictionary keys, not deleted or literal", () => {
+  // t_b432c9ca removed the `chrome` waivers, which leaves the PROSE rule as the
+  // only automated guard — and that rule cannot see an attribute someone
+  // DELETED. An image with no alt and a drawer with no label are worse for a
+  // screen reader than an English label, so the call sites are pinned by name:
+  // the key must be rendered, and each shared string must be rendered on BOTH
+  // of its fields (the two CHIP feed inputs).
+  const pinned = (file: string, needle: string, want: number, what: string) => {
+    const src = readFileSync(`${SRC}${file}`, "utf8");
+    const got = src.split(needle).length - 1;
+    assert.equal(got, want, `${file}: ${what} — expected ${want} x ${needle}, found ${got}`);
+  };
+  pinned("components/Shell.tsx", 'aria-label={t("nav.openMenu")}', 1, "the mobile hamburger lost its label");
+  pinned("components/Shell.tsx", 'aria-label={t("nav.closeMenu")}', 1, "the drawer close button lost its label");
+  pinned("components/Shell.tsx", 'aria-label={t("nav.menu")}', 2, "the drawer dialog and its nav landmark lost their labels");
+  pinned("app/form-settings/page.tsx", 'placeholder={t("fs.chipBrandIdPh")}', 2, "a Brand ID placeholder is no longer translated");
+  pinned("app/form-settings/page.tsx", 'placeholder={t("fs.emailFallbackPh")}', 2, "an Email fallback placeholder is no longer translated");
+  pinned("app/profile/page.tsx", 'alt={t("prof.qrAlt")}', 1, "the enrolment QR image lost its translated alt");
+  pinned("app/brand/brand-client.tsx", 'alt={t("brand.logoAlt")}', 1, "the logo lost its translated alt");
+  pinned("app/brand/brand-client.tsx", 'alt={t("brand.bannerAlt")}', 1, "the banner lost its translated alt");
 });
 
 test("the five reported placeholders are fixed, not merely absent", () => {

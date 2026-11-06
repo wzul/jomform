@@ -518,7 +518,7 @@ export function Shell({
               floor. h-11/w-11 gives it a 44px box with the icon unchanged. */}
           <button
             onClick={() => setMenuOpen(true)}
-            aria-label="Open menu"
+            aria-label={t("nav.openMenu")}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--jf-text)] hover:bg-slate-50"
           >
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -538,7 +538,7 @@ export function Shell({
               ref={drawerRef}
               role="dialog"
               aria-modal="true"
-              aria-label="Navigation menu"
+              aria-label={t("nav.menu")}
               className="absolute left-0 top-0 flex h-full w-64 flex-col bg-white shadow-xl"
               onClick={(e) => e.stopPropagation()}
             >
@@ -551,7 +551,7 @@ export function Shell({
                 <button
                   ref={closeBtnRef}
                   onClick={() => setMenuOpen(false)}
-                  aria-label="Close menu"
+                  aria-label={t("nav.closeMenu")}
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-[var(--jf-muted)] hover:bg-slate-50"
                 >
                   ✕
@@ -581,7 +581,7 @@ export function Shell({
                   assistive tech still gets a navigation region inside the
                   dialog (the desktop <aside> has one and the drawer must not
                   silently lose it). */}
-              <nav className="min-h-0 flex-1 overflow-y-auto p-3" aria-label="Navigation menu">
+              <nav className="min-h-0 flex-1 overflow-y-auto p-3" aria-label={t("nav.menu")}>
                 <NavList
                   groups={navGroups}
                   active={active}

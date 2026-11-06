@@ -423,7 +423,13 @@ export default function Settings() {
   // (chip, keys, domains, webhooks, einvoice) on mount.
   // Issue #29: routed through the shared session cache — the first page of
   // the session fetches the bundle once; later pages (dashboard, forms,
-  // products, profile) reuse it. Saves call reloadSession() to re-fetch.
+  // products, profile) reuse it.
+  // THE RULE AFTER A WRITE (card t_818349ab): call `reload()` (the wrapper
+  // below), NEVER `load()`. `load` APPLIES the bundle this render closed over,
+  // which after a successful write is the PRE-write payload — re-applying it is
+  // what left the CHIP status badge reading NOT SET, and a just-added webhook
+  // missing, until the page was reloaded. `reload()` drops the cache and
+  // re-fetches, so `load` then runs against a fresh payload.
   const { bundle, bundleScope, anon, reload: reloadSession, role, user, workspace } = useSession();
   // Phone tab strip: the settings tab strip is one scrolling row, not a wrapped
   // block (see the tab bar below). This ref points at it.
@@ -927,12 +933,30 @@ export default function Settings() {
       // API check passed. Trust that value — never assume success.
       const d = await r.json().catch(() => ({}));
       setVerified(d.verified === true);
+      // Card t_818349ab: the status badge and the "✓ API credentials verified"
+      // marks are rendered from THIS state, and this branch used to end with
+      // `await load()` — which APPLIES `bundle`, the payload this render closed
+      // over, i.e. the pre-save one. It wrote the old `chip_status` back over
+      // the fresh answer, so the badge stayed NOT SET until the merchant
+      // reloaded the page (the reported bug; reproduced in
+      // `web/e2e/settings-save-reflects-status.spec.ts`). The write's own answer
+      // is authoritative for the fields it carries…
+      const configured = typeof d.status === "string" ? d.status === "configured" : true;
+      setStatus((prev) => ({
+        ...(prev || { configured }),
+        configured,
+        verified: d.verified === true,
+        mode: typeof d.mode === "string" ? d.mode : prev?.mode,
+      }));
       // A save that reached the API but whose CHIP check could not be confirmed
       // is NOT a clean success. It is shown on the failure tone so the merchant
       // reads the caveat on the same chrome as its meaning (the sentence itself
       // already says the check was not confirmed).
       (d.verified === true ? showMsgOk : showMsgFail)(t(d.verified === true ? "set.savedCreds" : "set.savedCredsUnverified"));
-      await load();
+      // …and the fields it does not echo (brand id, the masked key tail, the
+      // method whitelist) come from a FRESH bundle: `reload()` drops the shared
+      // session cache and re-fetches, where `load()` only re-read the cached one.
+      reload();
     } else {
       const d = await r.json().catch(() => ({}));
       setVerified(false);
@@ -941,9 +965,24 @@ export default function Settings() {
   }
 
   async function clearCreds() {
-    await fetch(`/api/rest/settings/chip${workspaceQuery()}`, { method: "DELETE" });
+    setMsg("");
+    setErr("");
+    const r = await fetch(`/api/rest/settings/chip${workspaceQuery()}`, { method: "DELETE" });
+    if (!r.ok) {
+      // A refused DELETE used to be painted as a successful Disconnect.
+      const d = await r.json().catch(() => ({}));
+      setErr(apiErr(d, t("set.failedSave"), t));
+      return;
+    }
     showMsgOk(t("set.credsCleared"));
-    await load();
+    // Card t_818349ab: the same root cause as `save()` above. `load()` re-applies
+    // the bundle this render closed over — still "configured" — so a successful
+    // Disconnect left the badge reading ACTIVE · TEST. Publish the cleared state
+    // from the answer, then refresh the bundle for everything else.
+    setStatus((prev) => ({ ...(prev || { configured: false }), configured: false, verified: false, mode: "" }));
+    setVerified(false);
+    setSecretMasked("");
+    reload();
   }
 
   async function addWebhook(e: React.FormEvent) {
@@ -955,7 +994,10 @@ export default function Settings() {
     });
     if (r.ok) {
       setWhUrl(""); setWhSecret(""); setWhEvents([...WEBHOOK_EVENTS]);
-      load();
+      // Card t_818349ab: `webhooks` is bundle-backed, and `load()` re-applies
+      // the bundle this render closed over — the list from BEFORE the POST — so
+      // the new hook only appeared after a page reload. `reload()` re-fetches.
+      reload();
     } else {
       // Issue #128: show the backend's error inline instead of swallowing it.
       const d = await r.json().catch(() => ({}));
@@ -975,7 +1017,8 @@ export default function Settings() {
     if (r.ok) {
       showMsgOk(t("set.whUpdated"));
       setEditId(null); setEditUrl(""); setEditSecret(""); setEditEvents([]);
-      load();
+      // Card t_818349ab: same stale re-apply as `addWebhook` above.
+      reload();
     } else {
       const d = await r.json().catch(() => ({}));
       setErr(t("set.whUpdateFail", { error: apiErr(d, t("set.failedSave"), t) }));
@@ -1583,6 +1626,7 @@ export default function Settings() {
               <h2 className="text-lg font-semibold">{t("set.chipTitle")}</h2>
               {status && (
                 <span
+                  data-testid="chip-status-badge"
                   className={`rounded-full px-3 py-1 text-xs font-semibold ${
                     status.configured
                       ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
@@ -2371,7 +2415,10 @@ export default function Settings() {
                           }} className="shrink-0 text-xs text-slate-500 hover:text-slate-800">
                             {open ? t("wh.hideHistory") : t("wh.showHistory")}
                           </button>
-                          <button onClick={async () => { await fetch(`/api/rest/webhooks/${wh.id}${workspaceQuery()}`, { method: "DELETE" }); load(); }}
+                          {/* Card t_818349ab: `load()` here re-applied the
+                              pre-delete bundle, so the removed hook survived
+                              until a page reload. */}
+                          <button onClick={async () => { await fetch(`/api/rest/webhooks/${wh.id}${workspaceQuery()}`, { method: "DELETE" }); reload(); }}
                             className="shrink-0 text-xs text-slate-500 hover:text-red-700">✕</button>
                         </div>
                       </div>

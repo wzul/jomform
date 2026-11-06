@@ -217,18 +217,39 @@ func TestTrustedDeviceKeysAreNamespacedAndTheSweepIsScoped(t *testing.T) {
 		t.Errorf("sweep deleted %d key(s), want exactly the 3 (token + set + meta) this namespace owned", deleted)
 	}
 
-	// The sweep may only SCAN its own namespace, once per family...
-	if len(rec.patterns) != 3 {
-		t.Fatalf("the sweep issued %d SCAN pattern(s) %v, want one per key family (the reach assertions below would be vacuous)", len(rec.patterns), rec.patterns)
+	// The sweep may only SCAN its own namespace, and must reach all three
+	// families. The comparison is a SET of DISTINCT patterns in both
+	// directions, not a count of SCAN commands: SCAN is cursor-iterated over
+	// the WHOLE keyspace, so one pattern costs as many commands as it takes to
+	// walk the hash table (`COUNT 500` over the shared test DB — ~1.1k keys and
+	// growing — is 2-3 rounds per family). Counting commands made this
+	// assertion a function of the shared DB's size rather than of the sweep's
+	// reach, so it went red on keyspace growth with the code untouched.
+	//   - a pattern outside this set means the sweep left its namespace; and
+	//   - a missing one means a family this store writes is no longer
+	//     reclaimed, i.e. it leaks onto the shared test Valkey again.
+	wantPatterns := []string{
+		mineTD.trustKeyPrefix() + "*",
+		mineTD.trustSetPrefix() + "*",
+		mineTD.trustMetaPrefix() + "*",
 	}
-	wantPatterns := map[string]bool{
-		mineTD.trustKeyPrefix() + "*":  true,
-		mineTD.trustSetPrefix() + "*":  true,
-		mineTD.trustMetaPrefix() + "*": true,
+	want := make(map[string]bool, len(wantPatterns))
+	for _, p := range wantPatterns {
+		want[p] = true
 	}
+	seen := map[string]bool{}
 	for _, pattern := range rec.patterns {
-		if !wantPatterns[pattern] {
+		seen[pattern] = true
+		if !want[pattern] {
 			t.Errorf("the sweep scanned %q, which is not one of its own namespaced patterns %v", pattern, wantPatterns)
+		}
+	}
+	if len(seen) == 0 {
+		t.Fatal("the sweep issued no SCAN — the reach assertions below would be vacuous")
+	}
+	for _, p := range wantPatterns {
+		if !seen[p] {
+			t.Errorf("the sweep never scanned %q — one of the three key families this store writes is no longer reclaimed (want all of %v, saw %v)", p, wantPatterns, seen)
 		}
 	}
 	// ...and may only DEL keys inside it.

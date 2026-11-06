@@ -2863,7 +2863,7 @@ function FormSettingsInner() {
                           onChange={(e) => setEmelSubject(e.target.value)}
                           disabled={!canWrite}
                           className={inputCls}
-                          placeholder={emelWorkspace?.receipt_subject || "Resit pembayaran — {{ref_code}}"}
+                          placeholder={emelWorkspace?.receipt_subject || t("set.emelSubjectPh")}
                         />
                       </div>
                       <div>
@@ -3065,7 +3065,7 @@ function FormSettingsInner() {
                                 ?
                               </a>
                             </label>
-                            <input id="fs-notif-subject" value={edSubject} onChange={(e) => setEdSubject(e.target.value)} className={inputCls} placeholder="Jualan baharu — {{ref_code}}" />
+                            <input id="fs-notif-subject" value={edSubject} onChange={(e) => setEdSubject(e.target.value)} className={inputCls} placeholder={t("fs.notifSubjectPh")} />
                           </div>
                           <div>
                             <label className={labelCls} htmlFor="fs-notif-body">

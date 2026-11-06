@@ -153,10 +153,26 @@ func GrossUp(askingSen, fixedSen, percentBP int64) (totalSen, feeSen int64) {
 // FeeAcknowledgementText is the disclosure sentence a merchant must accept
 // before a fee may reach a buyer: the price shown is the price paid, so passing
 // the acquirer's charge on has to be an explicit, recorded decision. It is
-// served WITH the settings (REST and MCP) so the page/agent renders the exact
-// text the record is agreement to, and it names the card-issuer/acquirer rules
-// the merchant is taking responsibility for.
-const FeeAcknowledgementText = "Saya faham caj pemprosesan ini dipindahkan kepada pembayar dan ia tertakluk kepada peraturan acquirer/pengeluar kad."
+// served WITH the settings (REST and MCP) so an agent — or any client with no
+// dictionary of its own — gets the disclosure the merchant is taking
+// responsibility for, and it names the card-issuer/acquirer rules that
+// responsibility covers.
+//
+// IT IS ENGLISH, AND IT IS NOT THE SENTENCE THE MERCHANT READS. The dashboard
+// renders its own dictionary arm for the same disclosure
+// (web/src/components/i18nDict.ts "set.feesAck", whose `en` arm is this exact
+// sentence and which carries all five locales). Serving the DASHBOARD's sentence
+// from here is what put Malay on an English Settings page (t_541a31d5): a JSON
+// call never carries the caller's language (issue #6177), so prose written on
+// this side reaches every locale in one language. The two are pinned together by
+// web/src/lib/errorMessageI18n.test.ts, which fails if the `en` arm and this
+// constant drift apart.
+//
+// WHAT THE RECORD IS: only (workspace_id, acknowledged_by, acknowledged_at) is
+// stored (migration 000082), never a copy of this text. Rewording the sentence
+// therefore does not rewrite what any merchant already agreed to, and there is
+// no stored prose to migrate.
+const FeeAcknowledgementText = "I understand this processing fee is passed on to the buyer and is subject to acquirer/card-issuer rules."
 
 // FeeRateLabel renders the rate the buyer was charged, e.g. "Card 2.00%",
 // "FPX RM1.00", or "Card 2.00% + RM1.00". Used by the receipt line and the

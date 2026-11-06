@@ -42,6 +42,10 @@ export const DICT = {
   "login.tabLogin": { en: "Log in", ms: "Log Masuk", zh: "登录", ta: "உள்நுழைவு", ar: "تسجيل الدخول" },
   "login.tabRegister": { en: "Sign up", ms: "Daftar", zh: "注册", ta: "பதிவு", ar: "إنشاء حساب" },
   "login.email": { en: "Email", ms: "Emel", zh: "电子邮件", ta: "மின்னஞ்சல்", ar: "البريد الإلكتروني" },
+  // The field's PLACEHOLDER is a sample address, not a sentence — but it is
+  // still text in the merchant's field, so it follows the dashboard language
+  // rather than shipping a Malay sample on an English page (t_541a31d5).
+  "login.emailPh": { en: "user65@example.com", ms: "user17@example.com", zh: "user65@example.com", ta: "user65@example.com", ar: "user65@example.com" },
   "login.password": { en: "Password", ms: "Kata laluan", zh: "密码", ta: "கடவுச்சொல்", ar: "كلمة المرور" },
   "login.pwRegister": { en: "Password (optional)", ms: "Kata laluan (pilihan)", zh: "密码（可选）", ta: "கடவுச்சொல் (விருப்பம்)", ar: "كلمة المرور (اختياري)" },
   "login.pwRegisterPh": { en: "Leave blank for now", ms: "Biarkan kosong buat masa ini", zh: "可暂时留空", ta: "இப்போதைக்கு காலியாக விடவும்", ar: "اتركه فارغاً الآن" },
@@ -64,7 +68,7 @@ export const DICT = {
   "login.forgotTitle": { en: "Reset your password", ms: "Set semula kata laluan anda", zh: "重置您的密码", ta: "உங்கள் கடவுச்சொல்லை மீட்டமை", ar: "إعادة تعيين كلمة المرور" },
   "login.forgotDesc": { en: "Enter your account email and we'll send you a reset link.", ms: "Masukkan emel akaun anda dan kami akan hantar pautan set semula.", zh: "输入您的账户邮箱，我们会发送重置链接。", ta: "உங்கள் கணக்கு மின்னஞ்சலை உள்ளிட்டால் மீட்டமை இணைப்பு அனுப்புவோம்.", ar: "أدخل بريد حسابك وسنرسل لك رابط إعادة التعيين." },
   "login.forgotSubmit": { en: "Send reset link", ms: "Hantar pautan set semula", zh: "发送重置链接", ta: "மீட்டமை இணைப்பு அனுப்பு", ar: "إرسال رابط إعادة التعيين" },
-  "login.forgotSent": { en: "Jika emel tersebut berdaftar dan disahkan, semak emel anda untuk pautan set semula.", ms: "Jika emel tersebut berdaftar dan disahkan, semak emel anda untuk pautan set semula.", zh: "如果该邮箱已注册并验证，请查收邮件中的重置链接。", ta: "அந்த மின்னஞ்சல் பதிவுசெய்யப்பட்டு சரிபார்க்கப்பட்டால், மீட்டமை இணைப்புக்காக உங்கள் மின்னஞ்சலைச் சரிபார்க்கவும்.", ar: "إذا كان البريد مسجلاً وموثقاً، تحقق من بريدك للحصول على رابط إعادة التعيين." },
+  "login.forgotSent": { en: "If that email is registered and verified, check your inbox for a reset link.", ms: "Jika emel tersebut berdaftar dan disahkan, semak emel anda untuk pautan set semula.", zh: "如果该邮箱已注册并验证，请查收邮件中的重置链接。", ta: "அந்த மின்னஞ்சல் பதிவுசெய்யப்பட்டு சரிபார்க்கப்பட்டால், மீட்டமை இணைப்புக்காக உங்கள் மின்னஞ்சலைச் சரிபார்க்கவும்.", ar: "إذا كان البريد مسجلاً وموثقاً، تحقق من بريدك للحصول على رابط إعادة التعيين." },
   "reset.title": { en: "Set a new password", ms: "Tetapkan kata laluan baharu", zh: "设置新密码", ta: "புதிய கடவுச்சொல்லை அமை", ar: "تعيين كلمة مرور جديدة" },
   "reset.desc": { en: "Choose a new password for your account.", ms: "Pilih kata laluan baharu untuk akaun anda.", zh: "为您的账户选择新密码。", ta: "உங்கள் கணக்கிற்கு புதிய கடவுச்சொல்லைத் தேர்வுசெய்யவும்.", ar: "اختر كلمة مرور جديدة لحسابك." },
   "reset.newPw": { en: "New password (min. 10 chars)", ms: "Kata laluan baharu (min. 10 aksara)", zh: "新密码（至少 10 个字符）", ta: "புதிய கடவுச்சொல் (குறைந்தது 10 எழுத்துகள்)", ar: "كلمة المرور الجديدة (10 أحرف على الأقل)" },
@@ -759,6 +763,9 @@ export const DICT = {
   "set.emelTitle": { en: "Receipt & notification email", ms: "Emel resit & notifikasi", zh: "收据与通知邮件", ta: "ரசீது & அறிவிப்பு மின்னஞ்சல்", ar: "بريد الإيصال والإشعار" },
   "set.emelHelp": { en: "Customise the receipt email JomForm sends to buyers on payment, and optionally notify you of each new sale. Defaults match the standard receipt — leave unchanged to keep current behaviour.", ms: "Sesuaikan emel resit yang JomForm hantar kepada pembeli selepas bayaran, dan pilihan untuk memaklumkan anda setiap jualan baharu. Lalai sepadan dengan resit standard — biarkan untuk kekalkan tingkah laku semasa.", zh: "自定义 JomForm 在付款时发送给买家的收据邮件，并可选择在每笔新销售时通知您。默认值与标准收据一致 — 保持不变即可维持当前行为。", ta: "கட்டணம் செலுத்தியதும் JomForm வாங்குபவருக்கு அனுப்பும் ரசீது மின்னஞ்சலைத் தனிப்பயனாக்குங்கள், மேலும் ஒவ்வொரு புதிய விற்பனைக்கும் உங்களுக்கு அறிவிக்கலாம். இயல்புநிலைகள் நிலையான ரசீதுடன் பொருந்தும் — மாற்றாமல் விட்டால் தற்போதைய நடத்தை நீடிக்கும்.", ar: "خصص بريد الإيصال الذي يرسله JomForm للمشترين عند الدفع، واختيارياً إشعارك بكل عملية بيع جديدة. تتطابق الافتراضيات مع الإيصال القياسي — اتركها دون تغيير للحفاظ على السلوك الحالي." },
   "set.emelSubject": { en: "Subject", ms: "Subjek", zh: "主题", ta: "பொருள்", ar: "الموضوع" },
+  // One key for BOTH receipt-subject fields (Settings → Email and Form settings →
+  // Email): the empty-field suggestion is the same sentence, and two copies drift.
+  "set.emelSubjectPh": { en: "Payment receipt — {{ref_code}}", ms: "Resit pembayaran — {{ref_code}}", zh: "付款收据 — {{ref_code}}", ta: "பணம் செலுத்திய ரசீது — {{ref_code}}", ar: "إيصال الدفع — {{ref_code}}" },
   "set.emelBody": { en: "Body (template)", ms: "Badan (templat)", zh: "正文（模板）", ta: "உடல் (வார்ப்புரு)", ar: "المحتوى (قالب)" },
   "set.emelPlaceholders": { en: "Placeholders:", ms: "Placeholder:", zh: "占位符：", ta: "பிளேஸ்ஹோல்டர்கள்:", ar: "الرموز:" },
   "set.emelLanguageRule": { en: "Subject and body are judged separately: editing one keeps the other on your form's language.", ms: "Subjek dan badan dinilai berasingan: mengedit salah satu mengekalkan yang lain pada bahasa borang anda.", zh: "主题和正文分开判断：编辑其中一个，另一个仍跟随您表单的语言。", ta: "தலைப்பும் உள்ளடக்கமும் தனித்தனியாக மதிப்பிடப்படும்: ஒன்றைத் திருத்தினால் மற்றது உங்கள் படிவத்தின் மொழியில் இருக்கும்.", ar: "يُقيَّم الموضوع والنص بشكل منفصل: تحرير أحدهما يُبقي الآخر على لغة نموذجك." },
@@ -822,7 +829,12 @@ export const DICT = {
   "set.lpEnabledTitle": { en: "Show a custom landing page", ms: "Papar landing page tersuai", zh: "显示自定义落地页", ta: "தனிப்பயன் லேண்டிங் பக்கத்தைக் காட்டு", ar: "عرض صفحة هبوط مخصصة" },
   "set.lpEnabledHelp": { en: "When off, the storefront shows the auto-generated list of your published forms.", ms: "Apabila dimatikan, storefront menunjukkan senarai borang diterbitkan anda secara automatik.", zh: "关闭时，店铺显示自动生成的已发布表单列表。", ta: "அணைக்கப்படும்போது, கடை உங்கள் வெளியிடப்பட்ட படிவங்களின் தானியங்கி பட்டியலைக் காட்டும்.", ar: "عند إيقاف التشغيل، يعرض المتجر القائمة التلقائية لنماذجك المنشورة." },
   "set.lpHero": { en: "Hero heading", ms: "Tajuk utama (hero)", zh: "主标题（Hero）", ta: "முக்கிய தலைப்பு (Hero)", ar: "العنوان الرئيسي (Hero)" },
+  // Placeholders for the landing-page fields: text a merchant READS in the empty
+  // field, so it follows the dashboard language (t_541a31d5). The `en` arm is the
+  // suggestion the Malay arm used to ship hardcoded in the component.
+  "set.lpHeroPh": { en: "Welcome to our shop", ms: "Selamat datang ke kedai kami", zh: "欢迎光临我们的商店", ta: "எங்கள் கடைக்கு வருக", ar: "مرحباً بك في متجرنا" },
   "set.lpSubtitle": { en: "Subtitle", ms: "Sub-tajuk", zh: "副标题", ta: "துணைத் தலைப்பு", ar: "العنوان الفرعي" },
+  "set.lpSubtitlePh": { en: "Special items for you", ms: "Barang-barang istimewa untuk anda", zh: "为您精选的商品", ta: "உங்களுக்கான சிறப்புப் பொருட்கள்", ar: "منتجات مميزة لك" },
   "set.lpBody": { en: "Body text", ms: "Teks badan", zh: "正文", ta: "உடல் உரை", ar: "نص أساسي" },
   "set.lpImageUrl": { en: "Hero / banner image URL (https://)", ms: "URL imej hero/banner (https://)", zh: "主图 / 横幅图片 URL（https://）", ta: "Hero/பேனர் பட URL (https://)", ar: "رابط صورة الرئيسية/اللافتة (https://)" },
   // Issue #501: shown when the backend rejects a non-https image/URL value
@@ -1769,6 +1781,9 @@ export const DICT = {
   "fs.notifTo": { en: "Send to", ms: "Hantar kepada", zh: "发送至", ta: "அனுப்பு", ar: "إرسال إلى" },
   "fs.notifToHint": { en: "Email address, {admin_email} (your account email), or {field_id} (a submitted field value).", ms: "Alamat emel, {admin_email} (emel akaun anda), atau {field_id} (nilai medan yang dihantar).", zh: "邮箱地址、{admin_email}（您的账户邮箱）或 {field_id}（提交的字段值）。", ta: "மின்னஞ்சல் முகவரி, {admin_email} (உங்கள் கணக்கு மின்னஞ்சல்), அல்லது {field_id} (சமர்ப்பிக்கப்பட்ட புல மதிப்பு).", ar: "عنوان بريد، أو {admin_email} (بريد حسابك)، أو {field_id} (قيمة حقل مُرسل)." },
   "fs.notifSubject": { en: "Subject", ms: "Subjek", zh: "主题", ta: "பொருள்", ar: "الموضوع" },
+  // The empty-field suggestion, in the merchant's language (t_541a31d5): the
+  // Malay sample used to be hardcoded here on every locale.
+  "fs.notifSubjectPh": { en: "New sale — {{ref_code}}", ms: "Jualan baharu — {{ref_code}}", zh: "新销售 — {{ref_code}}", ta: "புதிய விற்பனை — {{ref_code}}", ar: "بيع جديد — {{ref_code}}" },
   "fs.notifBody": { en: "Body (template)", ms: "Badan (templat)", zh: "正文（模板）", ta: "உடல் (வார்ப்புரு)", ar: "المحتوى (قالب)" },
   "fs.notifPlaceholders": { en: "Placeholders: {{ref_code}} {{amount}} {{items}} {{buyer_name}} {{form_url}} {{date}} {{full_name}} {{email}} or any {{field_id}}. A response form has no sale, so its sale placeholders render empty.", ms: "Placeholder: {{ref_code}} {{amount}} {{items}} {{buyer_name}} {{form_url}} {{date}} {{full_name}} {{email}} atau mana-mana {{field_id}}. Borang respons tiada jualan, jadi placeholder jualannya keluar kosong.", zh: "占位符：{{ref_code}} {{amount}} {{items}} {{buyer_name}} {{form_url}} {{date}} {{full_name}} {{email}} 或任意 {{field_id}}。回复表单没有销售，其销售占位符会输出为空。", ta: "பிளேஸ்ஹோல்டர்கள்: {{ref_code}} {{amount}} {{items}} {{buyer_name}} {{form_url}} {{date}} {{full_name}} {{email}} அல்லது எந்த {{field_id}}. பதில் படிவத்தில் விற்பனை இல்லை, எனவே அதன் விற்பனை பிளேஸ்ஹோல்டர்கள் காலியாக வெளியாகும்.", ar: "الرموز: {{ref_code}} {{amount}} {{items}} {{buyer_name}} {{form_url}} {{date}} {{full_name}} {{email}} أو أي {{field_id}}. نموذج الرد بلا عملية بيع، لذا تظهر رموز البيع فارغة." },
   // issue #395: inline "?" doc link next to the notification placeholder fields
@@ -2017,7 +2032,7 @@ export const DICT = {
   "mcp.step3t": { en: "Authorize & grant", ms: "Benarkan & beri akses", zh: "授权", ta: "அனுமதி", ar: "ترخيص" },
   "mcp.step3b": { en: "Log in and grant access. Your agent is now connected and can act on your store.", ms: "Log masuk dan beri akses. Agent kau dah sambung dan boleh urus kedai kau.", zh: "登录并授予访问权限。您的代理现已连接并可操作您的商店。", ta: "உள்நுழைந்து அனுமதி வழங்கவும். உங்கள் முகவர் இணைக்கப்பட்டு கடையை இயக்கலாம்.", ar: "سجّل الدخول وامنح الإذن. أصبح وكيلك متصلاً ويمكنه التصرف في متجرك." },
   "mcp.step4t": { en: "Done", ms: "Siap", zh: "完成", ta: "முடிந்தது", ar: "تم" },
-  "mcp.step4b": { en: "No API keys, no tokens to rotate. Just start talking: \"tambah produk RM25\", \"berapa sales hari ni?\", \"refund order JF-xxxx\".", ms: "Tiada kunci API, tiada token nak rotate. Cukup cakap: \"tambah produk RM25\", \"berapa sales hari ni?\", \"refund order JF-xxxx\".", zh: "无需 API 密钥或轮换令牌。直接说：“添加 25 元商品”、“今天多少销售额？”、“退款订单 JF-xxxx”。", ta: "API விசைகளும் இல்லை, டோக்கன்களும் இல்லை. பேசுங்கள்: \"RM25 தயாரிப்பு சேர்\", \"இன்று எத்தனை விற்பனை?\", \"JF-xxxx ஆர்டரை பணம் திருப்பு\".", ar: "لا مفاتيح API ولا توكنات. ابدأ الحديث فحسب." },
+  "mcp.step4b": { en: "No API keys, no tokens to rotate. Just start talking: \"add product RM25\", \"how many sales today?\", \"refund order JF-xxxx\".", ms: "Tiada kunci API, tiada token nak rotate. Cukup cakap: \"tambah produk RM25\", \"berapa sales hari ni?\", \"refund order JF-xxxx\".", zh: "无需 API 密钥或轮换令牌。直接说：“添加 25 元商品”、“今天多少销售额？”、“退款订单 JF-xxxx”。", ta: "API விசைகளும் இல்லை, டோக்கன்களும் இல்லை. பேசுங்கள்: \"RM25 தயாரிப்பு சேர்\", \"இன்று எத்தனை விற்பனை?\", \"JF-xxxx ஆர்டரை பணம் திருப்பு\".", ar: "لا مفاتيح API ولا توكنات. ابدأ الحديث فحسب." },
   "mcp.clientsTitle": { en: "Per-client examples", ms: "Contoh setiap client", zh: "各客户端的示例", ta: "ஒவ்வொரு கிளையண்டிற்கான எடுத்துக்காட்டுகள்", ar: "أمثلة لكل عميل" },
   "mcp.claudeTitle": { en: "Claude / Claude Desktop", ms: "Claude / Claude Desktop", zh: "Claude / Claude Desktop", ta: "Claude / Claude Desktop", ar: "Claude / Claude Desktop" },
   "mcp.claudeIntro": { en: "Claude Desktop reads its MCP servers from claude_desktop_config.json. Add this entry:", ms: "Claude Desktop baca pelayan MCP dari claude_desktop_config.json. Tambah entri ini:", zh: "Claude Desktop 从 claude_desktop_config.json 读取 MCP 服务器。添加以下条目：", ta: "Claude Desktop, claude_desktop_config.json-ல் இருந்து MCP கட்டமைப்பைப் படிக்கும். இந்த பதிவைச் சேர்க்கவும்:", ar: "يقرأ Claude Desktop خوادم MCP من claude_desktop_config.json. أضف هذا الإدخال:" },

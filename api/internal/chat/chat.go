@@ -535,7 +535,17 @@ func (r *Runner) Run(ctx context.Context, history []Turn, message string) (*Resu
 			return res, nil
 		}
 	}
-	res.Reply = "Maaf, saya tidak dapat menyelesaikan permintaan itu. Boleh cuba soalan yang lebih khusus?"
+	// No step left and no answer of the model's own: name the DICTIONARY sentence
+	// instead of writing prose here. A sentence at this line reaches all five
+	// dashboard languages in one language (issue #6177) — that is exactly the
+	// Malay bubble a merchant on an English dashboard read (t_541a31d5).
+	//
+	// It is the zero-budget guard: MaxSteps > 0 means the loop above already
+	// answers on its last step, so normal traffic never lands here. It is kept
+	// rather than deleted because deleting it would make a future MaxSteps of 0
+	// return an empty reply with no key, which is the shape the page cannot
+	// repair (t_7f1694cb).
+	res.answerOrKey("")
 	return res, nil
 }
 

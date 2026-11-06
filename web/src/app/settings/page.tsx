@@ -349,7 +349,6 @@ export default function Settings() {
   const [feeRates, setFeeRates] = useState<FeeRateRow[]>([]);
   const [feeAck, setFeeAck] = useState(false);
   const [feeAckBy, setFeeAckBy] = useState("");
-  const [feeAckText, setFeeAckText] = useState("");
   // Per-workspace AI spam-judge toggle (Storefront tab). Default
   // true — the judge runs unless the merchant explicitly turns it off.
   const [sfSpamJudgeEnabled, setSfSpamJudgeEnabled] = useState(true);
@@ -507,8 +506,10 @@ export default function Settings() {
 
   // Card t_135c3c72: load the stored fee rates + acknowledgement for the
   // Payment fees tab. Read directly from the REST endpoint rather than the
-  // bundle: the acknowledgement text is served WITH the rates so the checkbox
-  // renders the exact sentence the API recorded agreement to.
+  // bundle. The ACKNOWLEDGEMENT SENTENCE is not read from here: the endpoint
+  // serves it in English (api/internal/payments/fee.go) because a JSON call
+  // carries no caller language (issue #6177), so the checkbox renders the
+  // dashboard's own arm — t("set.feesAck") — for the same disclosure (t_541a31d5).
   const refreshFees = useCallback(() => {
     const q = workspaceQuery();
     return fetch(`/api/rest/settings/payment-fees${q}`)
@@ -520,7 +521,6 @@ export default function Settings() {
         setFeeRates(b.rates as FeeRateRow[]);
         setFeeAck(b.acknowledged === true);
         setFeeAckBy(typeof b.acknowledged_by === "string" ? b.acknowledged_by : "");
-        setFeeAckText(typeof b.acknowledgement_text === "string" ? b.acknowledgement_text : "");
       })
       .catch(() => {});
   }, []);
@@ -2281,7 +2281,7 @@ export default function Settings() {
                 onChange={(e) => setFeeAck(e.target.checked)}
                 className="mt-1"
               />
-              <span>{feeAckText || t("set.feesAck")}</span>
+              <span>{t("set.feesAck")}</span>
             </label>
             {feeAckBy ? (
               <p className="mt-1 text-xs text-[var(--jf-muted)]" data-testid="fee-ack-by">
@@ -2563,7 +2563,7 @@ export default function Settings() {
                   value={emelSubject}
                   onChange={(e) => setEmelSubject(e.target.value)}
                   className="jf-input mt-1 max-w-xl"
-                  placeholder="Resit pembayaran — {{ref_code}}"
+                  placeholder={t("set.emelSubjectPh")}
                 />
               </div>
               <div>
@@ -2870,7 +2870,7 @@ export default function Settings() {
                       value={lpHero}
                       onChange={(e) => setLpHero(e.target.value)}
                       className="jf-input mt-1 max-w-xl"
-                      placeholder="Selamat datang ke kedai kami"
+                      placeholder={t("set.lpHeroPh")}
                     />
                   </div>
                   <div>
@@ -2879,7 +2879,7 @@ export default function Settings() {
                       value={lpSubtitle}
                       onChange={(e) => setLpSubtitle(e.target.value)}
                       className="jf-input mt-1 max-w-xl"
-                      placeholder="Barang-barang istimewa untuk anda"
+                      placeholder={t("set.lpSubtitlePh")}
                     />
                   </div>
                   <div>

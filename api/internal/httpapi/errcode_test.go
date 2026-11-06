@@ -79,7 +79,11 @@ func TestIssue6177EveryFailureGetsACode(t *testing.T) {
 		{http.StatusInternalServerError, "internal error", ClassInternal},
 		{http.StatusServiceUnavailable, "pembayaran tidak aktif", CodePaymentInactive},
 		{http.StatusRequestEntityTooLarge, "fail melebihi had 20MB", ClassPayloadTooLarge},
-		{http.StatusTooManyRequests, "terlalu banyak cubaan. Cuba lagi kemudian.", CodeRateLimited},
+		// The buyer 429 carries its own code from the refusal catalogue
+		// (buyertext.CodeOrderRateLimited), so the class fallback is what a
+		// prose-only 429 gets — the point of the row: an uncatalogued message
+		// still answers SOMETHING the client can branch on.
+		{http.StatusTooManyRequests, "terlalu banyak cubaan. Cuba lagi kemudian.", ClassTooManyRequests},
 		{http.StatusBadGateway, "token exchange gagal", ClassUpstreamFailed},
 	}
 	for _, c := range cases {

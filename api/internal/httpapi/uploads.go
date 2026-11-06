@@ -310,14 +310,17 @@ func publishServedContentType(ctx context.Context, w http.ResponseWriter, media 
 // intentionally public (forms/products render them from any origin).
 func (h *RESTHandlers) handleMedia(w http.ResponseWriter, r *http.Request) {
 	if storeUnavailable(h.Store) {
-		writeErr(w, http.StatusServiceUnavailable, "media storage tidak dikonfigurasi")
+		buyerErr(w, "en", http.StatusServiceUnavailable, errMediaUnconfigured)
 		return
 	}
 	key := mediaKeyFromPath(r.PathValue("key"))
 	if key == "" {
-		writeErr(w, http.StatusBadRequest, "kunci media tidak sah")
+		buyerErr(w, "en", http.StatusBadRequest, errMediaInvalidKey)
 		return
 	}
+	// The key names its account, and that workspace's default language is the
+	// buyer's (t_874021eb). A key that names no account resolves to English.
+	lang := buyerLangByAccountStore(r.Context(), h.Workspaces, accountIDFromKey(key))
 	body, ct, err := h.Store.GetObject(r.Context(), key)
 	if err != nil {
 		// A store that reports itself unconfigured is a deployment gap, not a
@@ -325,13 +328,13 @@ func (h *RESTHandlers) handleMedia(w http.ResponseWriter, r *http.Request) {
 		// already catches a typed nil, so this only fires if the store itself
 		// says so — one meaning, one status, never a 500.
 		if errors.Is(err, objstore.ErrNotConfigured) {
-			writeErr(w, http.StatusServiceUnavailable, "media storage tidak dikonfigurasi")
+			buyerErr(w, lang, http.StatusServiceUnavailable, errMediaUnconfigured)
 			return
 		}
 		// Distinguish a missing object (404) from a storage failure (500).
 		var nf *types.NoSuchKey
 		if errors.As(err, &nf) {
-			writeErr(w, http.StatusNotFound, "media tidak dijumpai")
+			buyerErr(w, lang, http.StatusNotFound, errMediaNotFound)
 			return
 		}
 		slog.Error("media_get", "err", err, "key", key)

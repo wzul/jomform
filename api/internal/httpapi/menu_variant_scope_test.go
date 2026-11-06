@@ -228,7 +228,7 @@ func TestMenuSoldOutVariantPickIsRefused(t *testing.T) {
 	d.dispatch("change", sel)
 
 	if got := len(d.cart()); got != 0 {
-		t.Fatalf("picking a sold-out variant added %d basket line(s) — the basket holds a line the order endpoint refuses with 409 stok habis\nbasket: %v", got, d.cart())
+		t.Fatalf("picking a sold-out variant added %d basket line(s) — the basket holds a line the order endpoint refuses with 409 is out of stock\nbasket: %v", got, d.cart())
 	}
 	if !menuHasClass(sel, "missing") {
 		t.Error("the refused pick did not flag the selector, so the buyer got no feedback")

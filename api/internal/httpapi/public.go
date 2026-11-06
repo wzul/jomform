@@ -23,6 +23,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/wzul/jomform/api/internal/auth"
+	"github.com/wzul/jomform/api/internal/buyertext"
 	"github.com/wzul/jomform/api/internal/customform"
 	"github.com/wzul/jomform/api/internal/dbstore"
 	"github.com/wzul/jomform/api/internal/email"
@@ -681,7 +682,7 @@ func (h *PublicHandlers) handleSubmit(w http.ResponseWriter, r *http.Request) {
 	// lands on the form the buyer actually filled in.
 	form := h.findPublicForm(r.Context(), r, slug)
 	if form == nil {
-		writeErr(w, http.StatusNotFound, "borang tidak dijumpai")
+		buyerErr(w, h.buyerLangForHost(r.Context(), r), http.StatusNotFound, errFormNotFound)
 		return
 	}
 	h.submitResolvedForm(w, r, form)
@@ -699,14 +700,17 @@ func (h *PublicHandlers) handleSubmit(w http.ResponseWriter, r *http.Request) {
 // embed URL serves — but the GATES and the DISPATCH must be identical, so they
 // live here rather than in each handler.
 func (h *PublicHandlers) submitResolvedForm(w http.ResponseWriter, r *http.Request, form *dbstore.Form) {
+	// The form is resolved before any gate runs, so every refusal below is
+	// rendered in the buyer's language (t_874021eb).
+	lang := h.buyerLang(r.Context(), form, form.AccountID)
 	// Issue #176: draft forms are never submittable; private forms require a
 	// valid unlock cookie (the buyer must have passed the password gate).
 	if form.Status == dbstore.FormStatusDraft {
-		writeErr(w, http.StatusNotFound, "borang tidak dijumpai")
+		buyerErr(w, lang, http.StatusNotFound, errFormNotFound)
 		return
 	}
 	if form.Status == dbstore.FormStatusPrivate && !h.privateUnlocked(r, form) {
-		writeErr(w, http.StatusForbidden, "kata laluan diperlukan")
+		buyerErr(w, lang, http.StatusForbidden, errFormPasswordRequired)
 		return
 	}
 	// Issue #207: entry limit. Reject submissions once the form's entry count
@@ -752,6 +756,9 @@ func (h *PublicHandlers) submitResolvedForm(w http.ResponseWriter, r *http.Reque
 // submission row (no sale, no payment, no CHIP) and return a success/thank-you
 // with no checkout URL.
 func (h *PublicHandlers) handleResponseSubmit(w http.ResponseWriter, r *http.Request, form *dbstore.Form) {
+	// Every refusal on this surface is read by the buyer: render it in the
+	// form's language (t_874021eb).
+	lang := h.buyerLang(r.Context(), form, form.AccountID)
 	var in struct {
 		Client struct {
 			FullName string `json:"full_name"`
@@ -761,7 +768,7 @@ func (h *PublicHandlers) handleResponseSubmit(w http.ResponseWriter, r *http.Req
 		Fields map[string]any `json:"fields"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeErr(w, http.StatusBadRequest, "butiran tidak lengkap")
+		buyerErr(w, lang, http.StatusBadRequest, errOrderIncomplete)
 		return
 	}
 	if in.Fields == nil {
@@ -836,7 +843,7 @@ func (h *PublicHandlers) handleResponseSubmit(w http.ResponseWriter, r *http.Req
 		// its own block id was correctly dropped.
 		pruneHiddenIdentity(regs, hidden, &in.Client.FullName, &in.Client.Email, &in.Client.Phone)
 		if err := formfields.ValidateFields(regs, strFields); err != nil {
-			writeErr(w, http.StatusBadRequest, err.Error())
+			buyerErrOf(w, lang, http.StatusBadRequest, err)
 			return
 		}
 	}
@@ -849,18 +856,18 @@ func (h *PublicHandlers) handleResponseSubmit(w http.ResponseWriter, r *http.Req
 	if v, ok := in.Fields[antiSpamHoneypotField]; ok {
 		if s, isStr := v.(string); isStr && strings.TrimSpace(s) != "" {
 			slog.Warn("form_honeypot_caught", "ip", middleware.ClientIP(r))
-			writeErr(w, http.StatusBadRequest, "butiran tidak lengkap")
+			buyerErr(w, lang, http.StatusBadRequest, errOrderIncomplete)
 			return
 		}
 	}
 	// Layer 5 — email/domain validation (format + MX) when an email is given.
 	if in.Client.Email != "" && h.antiSpamCheckEmail(r, in.Client.Email) {
-		writeErr(w, http.StatusBadRequest, "emel tidak sah")
+		buyerErr(w, lang, http.StatusBadRequest, errOrderEmailInvalid)
 		return
 	}
 	// Layer 2 — per-form rate limit (15/form/IP/hour), skipped for owner.
 	if !owner && h.antiSpamCheckRateLimit(r, form) {
-		writeErr(w, http.StatusTooManyRequests, "terlalu banyak cubaan. Cuba lagi kemudian.")
+		buyerErr(w, lang, http.StatusTooManyRequests, errOrderRateLimited)
 		return
 	}
 	// Layer 3 — time-based check (reject too-fast submits), skipped for owner.
@@ -868,7 +875,7 @@ func (h *PublicHandlers) handleResponseSubmit(w http.ResponseWriter, r *http.Req
 		if raw, ok := in.Fields[antiSpamRenderField]; ok {
 			if s, isStr := raw.(string); isStr {
 				if ts, perr := strconv.ParseInt(s, 10, 64); perr == nil && time.Since(time.Unix(ts, 0)) < antiSpamMinRenderTime {
-					writeErr(w, http.StatusBadRequest, "butiran tidak lengkap")
+					buyerErr(w, lang, http.StatusBadRequest, errOrderIncomplete)
 					return
 				}
 			}
@@ -1209,7 +1216,7 @@ func (h *PublicHandlers) lookupProduct(ctx context.Context, accountID string, fo
 					}
 					return b.Value, price, nil
 				}
-				return "", 0, fmt.Errorf("pilihan tidak sah untuk %s — muat semula halaman dan pilih sekali lagi", b.Value)
+				return "", 0, buyertext.New(buyertext.CodeOrderChoiceInvalid, map[string]string{"name": b.Value})
 			}
 			if b.PriceSen != nil {
 				return b.Value, *b.PriceSen, nil
@@ -1506,7 +1513,7 @@ document.getElementById('of').addEventListener('submit', async (e) => {
   if (data.status === 'payment_error') { jfPayFail(data); return; }
   if (data.checkout_url) { location.href = data.checkout_url; }
   else if (data.next) { location.href = data.next; }
-  else { alert(data.error || '{{.Ls.ErrorAlert}}'); }
+  else { alert(data.message || data.error || '{{.Ls.ErrorAlert}}'); }
 });
 </script>
 {{.HeightJS}}
@@ -1578,7 +1585,7 @@ func (h *PublicHandlers) handleRender(w http.ResponseWriter, r *http.Request) {
 			f, ferr = h.Forms.RedirectedFormByWorkspaceSlug(r.Context(), sub, slug)
 		}
 		if ferr != nil || f == nil {
-			http.Error(w, "Borang tidak dijumpai untuk domain ini", http.StatusNotFound)
+			plainErr(w, http.StatusNotFound, h.buyerLangForHost(r.Context(), r), buyertext.CodeFormNotFound)
 			return
 		}
 		if f.Slug != slug {
@@ -1598,7 +1605,7 @@ func (h *PublicHandlers) handleRender(w http.ResponseWriter, r *http.Request) {
 			f, ferr = h.Forms.RedirectedFormByAccountSlug(r.Context(), cd, slug)
 		}
 		if ferr != nil || f == nil {
-			http.Error(w, "Borang tidak dijumpai", http.StatusNotFound)
+			plainErr(w, http.StatusNotFound, h.buyerLangForHost(r.Context(), r), buyertext.CodeFormNotFound)
 			return
 		}
 		if f.Slug != slug {
@@ -1621,7 +1628,7 @@ func (h *PublicHandlers) handleRender(w http.ResponseWriter, r *http.Request) {
 		h.serveForm(w, r, f)
 		return
 	}
-	http.Error(w, "Borang tidak dijumpai", http.StatusNotFound)
+	plainErr(w, http.StatusNotFound, h.buyerLangForHost(r.Context(), r), buyertext.CodeFormNotFound)
 }
 
 // legacyHasProducts reports whether the legacy payment layout would paint at
@@ -1731,7 +1738,7 @@ func (h *PublicHandlers) renderLegacy(w http.ResponseWriter, r *http.Request, f 
 func (h *PublicHandlers) handleThankYou(w http.ResponseWriter, r *http.Request) {
 	sale, err := h.Sales.ByRefCode(r.Context(), r.PathValue("ref"))
 	if err != nil {
-		http.Error(w, "Tempahan tidak dijumpai", http.StatusNotFound)
+		plainErr(w, http.StatusNotFound, "en", buyertext.CodeOrderNotFound)
 		return
 	}
 	// Issue #179: resolve the form's confirmation against the submitted field
@@ -2373,7 +2380,7 @@ func (h *PublicHandlers) serveForm(w http.ResponseWriter, r *http.Request, f *db
 	// Draft forms are never publicly served (issue #176). Only published and
 	// private forms are reachable; private forms show a password gate.
 	if f.Status == dbstore.FormStatusDraft {
-		http.Error(w, "Borang tidak dijumpai", http.StatusNotFound)
+		plainErr(w, http.StatusNotFound, h.buyerLang(r.Context(), f, f.AccountID), buyertext.CodeFormNotFound)
 		return
 	}
 	// Issue #176: a private form shows a password gate until the buyer
@@ -2422,7 +2429,7 @@ func (h *PublicHandlers) serveForm(w http.ResponseWriter, r *http.Request, f *db
 		// there cannot silently restore the fallthrough, and it fails loudly
 		// instead of serving a payment page the form can never submit.
 		slog.Error("form_render_response_failed", "form", f.ID, "slug", f.Slug)
-		http.Error(w, "Borang tidak dapat dipaparkan", http.StatusInternalServerError)
+		plainErr(w, http.StatusInternalServerError, h.buyerLang(r.Context(), f, f.AccountID), buyertext.CodeFormUnavailable)
 		return
 	}
 	// Card t_bfdcafbc: renderBlocks is ALSO the payment layout — the block
@@ -2499,7 +2506,7 @@ func (h *PublicHandlers) handleFormUnlock(w http.ResponseWriter, r *http.Request
 	// bogus unlock must be a 404, not a panic recovered into a 500.
 	f := h.findPublicForm(r.Context(), r, slug)
 	if f == nil {
-		writeErr(w, http.StatusNotFound, "borang tidak dijumpai")
+		buyerErr(w, h.buyerLangForHost(r.Context(), r), http.StatusNotFound, errFormNotFound)
 		return
 	}
 	h.unlockResolvedForm(w, r, f)
@@ -2513,34 +2520,37 @@ func (h *PublicHandlers) handleFormUnlock(w http.ResponseWriter, r *http.Request
 // submit routes. Only the LOOKUP differs between them, and it differs because it
 // must.
 func (h *PublicHandlers) unlockResolvedForm(w http.ResponseWriter, r *http.Request, f *dbstore.Form) {
+	// The gate page is rendered in the form's language, so its refusals are
+	// too — the page's JS prints `message` (t_874021eb).
+	lang := h.buyerLang(r.Context(), f, f.AccountID)
 	if f.Status != dbstore.FormStatusPrivate {
-		writeErr(w, http.StatusNotFound, "borang tidak dijumpai")
+		buyerErr(w, lang, http.StatusNotFound, errFormNotFound)
 		return
 	}
 	if h.AccessKey == nil {
-		writeErr(w, http.StatusForbidden, "akses tidak tersedia")
+		buyerErr(w, lang, http.StatusForbidden, errFormAccessUnavailable)
 		return
 	}
 	var in struct {
 		Password string `json:"password"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "invalid json")
+		buyerErr(w, lang, http.StatusBadRequest, errFormRequestInvalid)
 		return
 	}
 	hash, err := h.Forms.AccessPassword(r.Context(), f.AccountID, f.ID)
 	if err != nil || hash == "" {
-		writeErr(w, http.StatusForbidden, "kata laluan salah")
+		buyerErr(w, lang, http.StatusForbidden, errFormWrongPassword)
 		return
 	}
 	ok, err := auth.VerifyPassword(in.Password, hash)
 	if err != nil || !ok {
-		writeErr(w, http.StatusForbidden, "kata laluan salah")
+		buyerErr(w, lang, http.StatusForbidden, errFormWrongPassword)
 		return
 	}
 	token, err := signFormAccessToken(h.AccessKey, f.ID)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "gagal buka kunci")
+		buyerErr(w, lang, http.StatusInternalServerError, errFormUnlockFailed)
 		return
 	}
 	http.SetCookie(w, newFormAccessCookie(token))
@@ -2647,7 +2657,7 @@ button{width:100%%;background:#5e6ad2;color:#fff;border:0;border-radius:8px;padd
 <script>
 async function unlock(e){e.preventDefault();var p=document.getElementById('pw').value;
 var r=await fetch(location.pathname+'/unlock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:p})});
-if(r.ok){location.reload();}else{var d=await r.json().catch(function(){return{};});document.getElementById('err').textContent=d.error||'%s';}
+if(r.ok){location.reload();}else{var d=await r.json().catch(function(){return{};});document.getElementById('err').textContent=d.message||d.error||'%s';}
 return false;}
 </script></body></html>`,
 		htmlEsc(ls.Lang), dirAttr(ls.Lang), htmlEsc(f.Title), htmlEsc(ls.UnlockTitle), htmlEsc(f.Title), htmlEsc(ls.UnlockHelp),
@@ -2839,7 +2849,7 @@ func (h *PublicHandlers) handleWorkspaceRootForm(w http.ResponseWriter, r *http.
 	// subdomain or a custom domain (issue #297).
 	f := h.findPublicForm(r.Context(), r, slug)
 	if f == nil {
-		http.Error(w, "Borang tidak dijumpai", http.StatusNotFound)
+		plainErr(w, http.StatusNotFound, h.buyerLangForHost(r.Context(), r), buyertext.CodeFormNotFound)
 		return
 	}
 	// The request arrived on a slug this form no longer serves: it is a rename's
@@ -3011,7 +3021,7 @@ func (h *PublicHandlers) handleWorkspaceRoot(w http.ResponseWriter, r *http.Requ
 		forms, err = h.Forms.ListPublishedByWorkspace(r.Context(), slug)
 	}
 	if err != nil {
-		http.Error(w, "ralat", http.StatusInternalServerError)
+		plainErr(w, http.StatusInternalServerError, h.buyerLangForHost(r.Context(), r), buyertext.CodePageError)
 		return
 	}
 
@@ -3043,21 +3053,35 @@ func (h *PublicHandlers) handleWorkspaceRoot(w http.ResponseWriter, r *http.Requ
 		}
 	}
 
-	// Fallback: the auto-generated bare listing (existing behavior).
+	// Fallback: the auto-generated bare listing (existing behavior). It follows
+	// the workspace default language and declares it, like every other buyer
+	// page (card t_874021eb, WCAG 3.1.1) — before this it was hardcoded Malay
+	// with no `lang` at all, so a workspace set to English served "Kedai <slug>".
+	writeWorkspaceListing(w, slug, h.buyerLangForHost(r.Context(), r), forms)
+}
+
+// writeWorkspaceListing is the auto-generated storefront root: the shop name and
+// its published forms. It is built with fmt-style HTML (no template), so the
+// language has to be handed in and the values escaped here — the merchant's form
+// titles are caller-supplied text.
+func writeWorkspaceListing(w http.ResponseWriter, slug, lang string, forms []*dbstore.Form) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	io.WriteString(w, "<!doctype html><html><head><meta charset='utf-8'><title>"+slug+"</title>")
-	io.WriteString(w, "<style>body{font-family:system-ui;background:#f7f8f8;margin:0;padding:40px}")
-	io.WriteString(w, ".g{max-width:640px;margin:0 auto;display:grid;gap:12px}")
-	io.WriteString(w, ".g a{background:#fff;border:1px solid #e6e8ec;border-radius:14px;padding:18px 20px;")
-	io.WriteString(w, "color:#17181c;text-decoration:none;font-weight:600;display:block}")
-	io.WriteString(w, "</style></head><body><div class='g'><h1 style='font-size:22px'>Kedai "+slug+"</h1>")
+	var b strings.Builder
+	b.WriteString("<!doctype html><html lang=\"" + htmlEsc(lang) + "\"" + dirAttr(lang) + "><head><meta charset='utf-8'><title>" + htmlEsc(slug) + "</title>")
+	b.WriteString("<style>body{font-family:system-ui;background:#f7f8f8;margin:0;padding:40px}")
+	b.WriteString(".g{max-width:640px;margin:0 auto;display:grid;gap:12px}")
+	b.WriteString(".g a{background:#fff;border:1px solid #e6e8ec;border-radius:14px;padding:18px 20px;")
+	b.WriteString("color:#17181c;text-decoration:none;font-weight:600;display:block}")
+	b.WriteString("</style></head><body><div class='g'><h1 style='font-size:22px'>" +
+		htmlEsc(buyertext.Text(lang, buyertext.CodeShopTitle, map[string]string{"slug": slug})) + "</h1>")
 	if len(forms) == 0 {
-		io.WriteString(w, "<p>Belum ada borang.</p>")
+		b.WriteString("<p>" + htmlEsc(buyertext.Text(lang, buyertext.CodeShopNoForms, nil)) + "</p>")
 	}
 	for _, f := range forms {
-		io.WriteString(w, "<a href='/"+f.Slug+"'>"+f.Title+"</a>")
+		b.WriteString("<a href='/" + htmlEsc(f.Slug) + "'>" + htmlEsc(f.Title) + "</a>")
 	}
-	io.WriteString(w, "</div></body></html>")
+	b.WriteString("</div></body></html>")
+	io.WriteString(w, b.String())
 }
 
 // workspaceLandingData is the template payload for the customizable storefront
@@ -3162,7 +3186,7 @@ func (h *PublicHandlers) renderWorkspaceLanding(w http.ResponseWriter, r *http.R
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := landingPageTmpl.Execute(w, data); err != nil {
-		http.Error(w, "ralat", http.StatusInternalServerError)
+		plainErr(w, http.StatusInternalServerError, h.buyerLangForHost(r.Context(), r), buyertext.CodePageError)
 	}
 }
 
@@ -3246,7 +3270,8 @@ func assetOwnedByRequestingTenant(key, requestingAccountID string) bool {
 // valid workspace/custom domain.
 func (h *PublicHandlers) handleAsset(w http.ResponseWriter, r *http.Request) {
 	if storeUnavailable(h.Store) {
-		writeErr(w, http.StatusServiceUnavailable, "media storage tidak dikonfigurasi")
+		// No key yet, so no tenant to take a language from: the wire language.
+		buyerErr(w, "en", http.StatusServiceUnavailable, errMediaUnconfigured)
 		return
 	}
 	// Tenant-scope check: only a workspace subdomain or a custom domain mapped to
@@ -3257,9 +3282,10 @@ func (h *PublicHandlers) handleAsset(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	lang := h.buyerLang(r.Context(), nil, requestingAccount)
 	key := mediaKeyFromPath(r.PathValue("key"))
 	if key == "" {
-		writeErr(w, http.StatusBadRequest, "kunci media tidak sah")
+		buyerErr(w, lang, http.StatusBadRequest, errMediaInvalidKey)
 		return
 	}
 	// Issue #379: the asset must belong to the requesting tenant. A key whose
@@ -3274,12 +3300,12 @@ func (h *PublicHandlers) handleAsset(w http.ResponseWriter, r *http.Request) {
 		// Same one-meaning/one-status rule as handleMedia: a store that
 		// reports itself unconfigured is a deployment gap (503), never a 500.
 		if errors.Is(err, objstore.ErrNotConfigured) {
-			writeErr(w, http.StatusServiceUnavailable, "media storage tidak dikonfigurasi")
+			buyerErr(w, lang, http.StatusServiceUnavailable, errMediaUnconfigured)
 			return
 		}
 		var nf *types.NoSuchKey
 		if errors.As(err, &nf) {
-			writeErr(w, http.StatusNotFound, "media tidak dijumpai")
+			buyerErr(w, lang, http.StatusNotFound, errMediaNotFound)
 			return
 		}
 		slog.Error("asset_get", "err", err, "key", key)

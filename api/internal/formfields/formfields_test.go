@@ -88,7 +88,7 @@ func TestValidateFallsBackToBuilderBlocks(t *testing.T) {
 	}
 	// Missing required block → rejected, naming the merchant's own label.
 	err := Validate(blocks, map[string]string{"note": "x"})
-	if err == nil || !strings.Contains(err.Error(), "medan wajib tidak diisi: Nama") {
+	if err == nil || !strings.Contains(err.Error(), "Nama is required") {
 		t.Errorf("missing required block: got %v, want the required-field error", err)
 	}
 	// A blank required value is missing too.
@@ -185,7 +185,7 @@ func TestTextBlockIsPartOfTheDerivedContract(t *testing.T) {
 
 	// Empty submission → refused, naming the merchant's own label.
 	err := Validate(cfg, map[string]string{})
-	if err == nil || !strings.Contains(err.Error(), "medan wajib tidak diisi: Syarikat") {
+	if err == nil || !strings.Contains(err.Error(), "Syarikat is required") {
 		t.Errorf("empty submission = %v, want the required-field error naming the label", err)
 	}
 	// A blank (whitespace-only) answer is missing too.

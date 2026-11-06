@@ -435,8 +435,11 @@ var errCodeByMessage = map[string]string{
 	"jenis imej tidak disokong (png/jpeg/webp/gif sahaja)":                           CodeUploadTypeUnsupported,
 	"jenis fail tidak disokong (css/js/html/svg/woff2 sahaja)":                       CodeUploadTypeUnsupported,
 
-	// Throttling.
-	"terlalu banyak cubaan. Cuba lagi kemudian.": CodeRateLimited,
+	// Throttling has no exact-key entry any more: the buyer 429
+	// ("... terlalu banyak cubaan ...") is a refusal from the catalogue, so it
+	// answers its own code (order.rateLimited) instead of a class code, and the
+	// dashboard's 429s are the assembled chat/confirm shapes below, which match
+	// by prefix.
 
 	// Account / auth (login, register, profile).
 	"email sudah didaftarkan":         CodeEmailTaken,

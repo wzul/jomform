@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 
 	"github.com/wzul/jomform/api/internal/dbstore"
 )
@@ -462,18 +463,66 @@ func (h *PublicHandlers) resolveWorkspaceLang(ctx context.Context, f *dbstore.Fo
 // (and therefore an account) but not necessarily a resolvable form — the
 // thank-you page is the case that needs it (language placement).
 func (h *PublicHandlers) resolveWorkspaceLangByAccount(ctx context.Context, accountID string) string {
-	if h.Workspaces == nil || accountID == "" {
+	return workspaceLangByAccount(ctx, h.Workspaces, accountID)
+}
+
+// workspaceLangByAccount is the account→workspace-default resolution, over an
+// explicitly-passed store. It is package-level so the REST media route (which is
+// not a PublicHandlers) can resolve the same language for the same buyer.
+func workspaceLangByAccount(ctx context.Context, ws *dbstore.WorkspaceStore, accountID string) string {
+	if ws == nil || accountID == "" {
 		return "en"
 	}
-	workspaceID, err := h.Workspaces.WorkspaceIDByAccount(ctx, accountID)
+	workspaceID, err := ws.WorkspaceIDByAccount(ctx, accountID)
 	if err != nil || workspaceID == "" {
 		return "en"
 	}
-	st, err := h.Workspaces.Settings(ctx, workspaceID)
+	st, err := ws.Settings(ctx, workspaceID)
 	if err != nil {
 		return "en"
 	}
 	return st.WorkspaceLang()
+}
+
+// buyerLangByAccountStore is buyerLang for a handler that is not a
+// PublicHandlers (the public /media route is on RESTHandlers): the workspace
+// default for the key's account, else English.
+func buyerLangByAccountStore(ctx context.Context, ws *dbstore.WorkspaceStore, accountID string) string {
+	lang := workspaceLangByAccount(ctx, ws, accountID)
+	if !validFormLang(lang) {
+		return "en"
+	}
+	return lang
+}
+
+// buyerLang resolves the language a buyer-facing REFUSAL on a target is written
+// in. It is the same chain the page chrome uses (form.config.lang ?? workspace
+// default ?? "en"), asked in the shape a refusing handler has: a form when one
+// resolved, otherwise the account whose workspace default applies. Refusals fire
+// before the page exists, so they cannot read a langStrings the renderer built —
+// this is the one place that resolution is reused off the render path.
+func (h *PublicHandlers) buyerLang(ctx context.Context, f *dbstore.Form, accountID string) string {
+	if f != nil {
+		return h.effectiveLangStrings(ctx, f).Lang
+	}
+	if accountID != "" {
+		if st, ok := formLangs[h.resolveWorkspaceLangByAccount(ctx, accountID)]; ok {
+			return st.Lang
+		}
+	}
+	return "en"
+}
+
+// buyerLangForHost is buyerLang for a route that has only the request's Host to
+// go on (the 404s, whose form did not resolve). A host naming no workspace — the
+// bare apex, an unclaimed subdomain — has no language to honour and answers
+// English.
+func (h *PublicHandlers) buyerLangForHost(ctx context.Context, r *http.Request) string {
+	acc, _, ok := h.resolveWorkspaceAccount(r)
+	if !ok || acc == nil {
+		return "en"
+	}
+	return h.buyerLang(ctx, nil, acc.ID)
 }
 
 // effectiveLangStringsByAccount resolves the buyer-facing dictionary for an

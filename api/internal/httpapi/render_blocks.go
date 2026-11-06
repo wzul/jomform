@@ -1575,7 +1575,7 @@ var blockTmpl = template.Must(template.New("blocks").
           if(window.self!==window.top){window.top.location.href=url;}
           else{location.href=url;}
         }
-        else{alert('{{.Ls.ErrorAlert}}'+(d.error?': '+d.error:''));}})
+        else{var em=d.message||d.error;alert('{{.Ls.ErrorAlert}}'+(em?': '+em:''));}})
       // Card t_e2024698: without this, a non-JSON answer (an edge error page, a
       // proxy 5xx) made r.json() reject and the buyer's click did NOTHING — no
       // message at all. Any unreadable answer is reported as the same
@@ -2073,7 +2073,8 @@ var responseTmpl = template.Must(template.New("response").
           // with the reference, instead of an alert the buyer can dismiss.
           jfPayFail(d);
         } else {
-          alert('{{$.Ls.ErrorAlert}}'+(d.error?': '+d.error:''));
+          var em=d.message||d.error;
+          alert('{{$.Ls.ErrorAlert}}'+(em?': '+em:''));
         }
       })
       // Card t_e2024698: a non-JSON answer must not leave the buyer with

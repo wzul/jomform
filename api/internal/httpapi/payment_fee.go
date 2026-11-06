@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/wzul/jomform/api/internal/buyertext"
 	"github.com/wzul/jomform/api/internal/dbstore"
 	"github.com/wzul/jomform/api/internal/payments"
 )
@@ -24,21 +25,21 @@ import (
 var (
 	// errFeeChooseMethod: more than one method is active and the client sent
 	// none. The buyer must choose; guessing would price the wrong rate.
-	errFeeChooseMethod = errors.New("sila pilih kaedah bayaran")
+	errFeeChooseMethod = buyertext.New(buyertext.CodeOrderFeeMethodRequired, nil)
 	// errFeeMethodInvalid: the client sent a method that is not active for this
 	// checkout. Refused (400), never silently corrected — a corrected amount is
 	// a charge the buyer did not agree to.
-	errFeeMethodInvalid = errors.New("kaedah bayaran tidak sah untuk caj pemprosesan")
+	errFeeMethodInvalid = buyertext.New(buyertext.CodeOrderFeeMethodInvalid, nil)
 	// errFeeInactive: the client sent a fee method on a checkout where no fee is
 	// active, so the amount it saw includes a charge that must not be applied.
-	errFeeInactive = errors.New("caj pemprosesan tidak diaktifkan untuk borang ini")
+	errFeeInactive = buyertext.New(buyertext.CodeOrderFeeInactive, nil)
 	// errFeeTotalMismatch: the total the page displayed is not the total the
 	// server computes now (a price or a rate changed under the buyer). Refused
 	// rather than charging an amount that was never shown.
-	errFeeTotalMismatch = errors.New("jumlah pembayaran telah berubah. Muat semula halaman ini.")
+	errFeeTotalMismatch = buyertext.New(buyertext.CodeOrderTotalChanged, nil)
 	// errTotalTooLarge: beyond payments.MaxAmountSen nothing can be priced
 	// exactly, so the order is refused instead of priced with clamped numbers.
-	errTotalTooLarge = errors.New("jumlah pesanan terlalu besar")
+	errTotalTooLarge = buyertext.New(buyertext.CodeOrderTotalTooLarge, nil)
 )
 
 // feeChoiceView is one radio in the buyer's payment-method chooser on the

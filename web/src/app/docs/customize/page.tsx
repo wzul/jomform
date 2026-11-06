@@ -652,6 +652,13 @@ export default function CustomizeDocsPage() {
         untouched body still follows it. Only the half you actually typed is treated as yours.
       </p>
       <p className="mt-2 text-sm leading-relaxed text-slate-600">
+        A new workspace&apos;s receipt subject and body start <strong>empty</strong>, and an empty
+        field is not a missing subject: it means JomForm&apos;s own receipt, written in the language
+        your form is set to — so an English form gets an English receipt and a Malay form a Malay
+        one with nothing for you to fill in. That is why the fields show a grey example instead of
+        text you have to delete.
+      </p>
+      <p className="mt-2 text-sm leading-relaxed text-slate-600">
         Related:{" "}
         <a href="/docs/placeholders" className="font-medium text-slate-900 underline">
           the placeholder reference

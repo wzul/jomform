@@ -200,13 +200,15 @@ func (s *FormStore) ClearFormEmailOverrides(ctx context.Context, formID string) 
 // fields.
 //
 // lang is the resolved buyer-facing language (EmailLang) and decides the
-// language of the BUILT-IN templates. Those templates live in the database as
-// Malay literals: workspace_email_settings defaults to one (migration 000021)
-// and EnsureDefault stores another per rule (#597), so a workspace nobody
-// customised holds Malay and — before this — mailed Malay to a buyer whose form
-// was English. A stored value that still equals a built-in template is therefore
-// re-rendered in lang; anything a merchant actually wrote is passed through
-// verbatim and never translated.
+// language of the BUILT-IN templates. A workspace created before migration
+// 000083 still carries Malay literals: workspace_email_settings used to default
+// to one (000021) and EnsureDefault stores another per notification rule
+// (#597 / 000032), so a workspace nobody customised held Malay and — before
+// this — mailed Malay to a buyer whose form was English. 000083 emptied that
+// column DEFAULT and blanked the untouched rows, so a new workspace inherits an
+// empty half instead; a stored value that still equals a built-in template is
+// re-rendered in lang either way. Anything a merchant actually wrote is passed
+// through verbatim and never translated.
 func ResolveFormEmailSettings(form *FormEmailSettings, ws *EmailSettings, lang string) *FormEmailSettings {
 	l := emailtext.NormalizeLang(lang)
 	def := emailtext.Text(l, emailtext.Receipt, nil)

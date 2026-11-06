@@ -6,8 +6,13 @@ import (
 )
 
 // EmailSettings is the per-workspace receipt/notification email configuration.
-// Defaults reproduce the previous hardcoded receipt exactly, so existing
-// behaviour is unchanged until a merchant customises.
+//
+// ReceiptSubject and ReceiptBody are EMPTY until the merchant writes them. An
+// empty half is not a missing subject: it means "JomForm's own receipt, in the
+// language the buyer's form is set to" (dbstore.ResolveFormEmailSettings fills
+// it from internal/emailtext). Migration 000083 emptied the column DEFAULT and
+// blanked the rows that still held the pre-language Malay literal; before that,
+// every workspace stored one language's receipt as if it were merchant content.
 type EmailSettings struct {
 	WorkspaceID         string `json:"workspace_id"`
 	ReceiptSubject      string `json:"receipt_subject"`
@@ -19,7 +24,9 @@ type EmailSettings struct {
 }
 
 // EmailSettings reads (creating a default row when missing) the per-workspace
-// email settings. Defaults mirror the current hardcoded receipt template.
+// email settings. A new row stores no receipt template at all: both text fields
+// are empty, which the sender resolves to the built-in receipt in the buyer's
+// language rather than to one stored language.
 func (s *WorkspaceStore) EmailSettings(ctx context.Context, workspaceID string) (*EmailSettings, error) {
 	st := &EmailSettings{WorkspaceID: workspaceID, ReceiptEnabled: true}
 	err := s.pool.QueryRow(ctx,

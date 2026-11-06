@@ -89,6 +89,13 @@ const TOOL_GROUPS: { group: string; note?: string; tools: { name: string; desc: 
     ],
   },
   {
+    group: "Payment fees",
+    tools: [
+      { name: "get_payment_fees", desc: "Baca kadar caj pemprosesan per kaedah bayaran CHIP (fpx, card, ewallet, duitnow_qr): aktif/tidak, caj tetap dalam SEN, caj peratus dalam BASIS POINT (100 = 1%), dan sama ada pemilik akaun sudah memberi pengakuan pendedahan. Tanpa pengakuan itu caj tidak dikenakan kepada pembayar walaupun kadarnya disimpan." },
+      { name: "set_payment_fees", desc: "Ganti SEMUA kadar caj pemprosesan satu akaun/workspace. Kaedah yang tiada dalam rates akan DIPADAM. Mengaktifkan caj (fee_enabled + kadar > 0) MEWAJIBKAN acknowledged=true — pengakuan pemilik akaun bahawa caj dipindahkan kepada pembayar; tool merekod siapa dan bila. Caj dikira atas jumlah AKHIR pembeli (gross-up), jadi merchant tidak menanggung caj atas caj." },
+    ],
+  },
+  {
     group: "Skip-capture",
     tools: [
       { name: "capture_sale", desc: "Capture authorisasi skip_capture (kad buyer dicaj sekarang). amount_sen optional untuk partial." },

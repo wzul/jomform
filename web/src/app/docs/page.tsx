@@ -248,6 +248,14 @@ const GROUPS: Group[] = [
         href: "/docs/shipping",
         body: "Charge a delivery fee by zone — state, district or postcode — with a rate per weight band and a free-shipping threshold, or a courier quotes it at checkout, falling back to these rates.",
       },
+      {
+        // Card t_135c3c72: the buyer-borne processing fee. The summary is short;
+        // the walk-through (gross-up table, disclosure, snapshot, refund rule)
+        // lives on the guide, which also names both MCP tools.
+        title: "Processing fees paid by the buyer",
+        href: "/docs/payment-fees",
+        body: "Let the buyer pay the CHIP processing fee: one rate per payment method, grossed up so you receive the full price.",
+      },
     ],
   },
   {

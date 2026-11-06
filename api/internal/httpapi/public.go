@@ -107,6 +107,12 @@ type PublicHandlers struct {
 	// dashboard updates live when a response form is submitted. Nil in
 	// bare-mode tests → no publish (no-op).
 	Realtime *RealtimeHub
+
+	// PaymentFees resolves the processing-fee policy for a checkout (card
+	// t_135c3c72): the merchant's per-method MDR, the pass-on acknowledgement
+	// and the per-form override in ONE place. Nil in bare-mode tests → the fee
+	// is inactive and the page renders exactly as before.
+	PaymentFees *dbstore.PaymentFeeStore
 }
 
 // RegisterRoutes wires public endpoints.
@@ -389,6 +395,17 @@ type submitInput struct {
 	// buyer landed with. The client JS reads ?aff=CODE from the URL and echoes
 	// it back so the sale is attributed to that affiliate.
 	AffiliateCode string `json:"affiliate_code,omitempty"`
+	// FeeMethod is the CHIP payment method the buyer CHOSE on the JomForm page
+	// (card t_135c3c72): 'fpx', 'card', 'ewallet' or 'duitnow_qr'. It is what
+	// the per-method processing fee is priced from, and it is NOT trusted — the
+	// server re-resolves the rate for this method and refuses a method that is
+	// not active (400), rather than silently correcting it.
+	FeeMethod string `json:"fee_method,omitempty"`
+	// ExpectedTotalSen is the total the page DISPLAYED to the buyer, echoed
+	// back so the server can refuse a checkout whose price moved underneath
+	// them (a product edited, a rate changed) instead of charging a different
+	// amount than the one on screen. 0/absent = no comparison (older pages).
+	ExpectedTotalSen int64 `json:"expected_total_sen,omitempty"`
 }
 
 // pruneHiddenIdentity drops the DERIVED buyer identity that a name/email/phone
@@ -1252,6 +1269,13 @@ type legacyFormView struct {
 	// legacy layout used to be hardcoded Malay regardless of the workspace.
 	Lang string
 	Ls   langStrings
+	// Card t_135c3c72: the per-method processing-fee chooser. This LAST-RESORT
+	// layout posts to the same /order route as the block renderer, so a form it
+	// serves must ALSO let the buyer pick the method the fee is priced for —
+	// otherwise a multi-method workspace would price a method the buyer never
+	// chose (or refuse the order outright). Nil renders no chooser and no fee
+	// row, leaving the page exactly as it was.
+	FeeOptions []feeChoiceView
 	// Card t_d48f0930: the merchant's brand triple. This layout was the one Go
 	// form renderer that never read f.Theme at all — its button was a
 	// hard-coded indigo→violet gradient and its accents a hard-coded #4f46e5.
@@ -1358,6 +1382,12 @@ var formTmpl = template.Must(template.New("form").Funcs(formFuncs).Parse(withMot
     <input type="email" name="email" required>
     <label class="sub">{{.Ls.PhoneLabel}}</label>
     <input type="tel" name="phone">
+    {{if .FeeOptions}}<div class="jf-fees">
+    {{if gt (len .FeeOptions) 1}}<div class="sub">{{.Ls.FeeChoose}}</div>{{end}}
+    {{range .FeeOptions}}<label class="prod"><input type="radio" name="fee_method" class="feee" value="{{.Method}}" data-fixed="{{.FixedSen}}" data-bp="{{.PercentBP}}"{{if .Selected}} checked{{end}}> <span class="pname">{{.RateLabel}}</span></label>{{end}}
+    </div>{{end}}
+    {{if .FeeOptions}}<div class="total"><span>{{.Ls.FeeSubtotal}}</span><span id="fee-sub">RM0.00</span></div>
+    <div class="total"><span>{{.Ls.FeeLine}} <small id="fee-rate"></small></span><span id="fee-amt">RM0.00</span></div>{{end}}
     <div class="total"><span>{{.Ls.Total}}</span><span id="total">RM0.00</span></div>
     {{.AntiSpam}}
     <button type="submit">{{.Ls.Submit}}</button>
@@ -1387,12 +1417,43 @@ document.querySelectorAll('img.pimg[data-base]').forEach(function(im){
   },{once:true});
 });
 const boxes = document.querySelectorAll('.p');
+// Card t_135c3c72: the buyer bears the processing fee of the method they pick,
+// and the price shown must be the price paid — so this layout prices and shows
+// the grossed-up total before the buyer commits, with the SAME integer formula
+// the server uses:
+//   fee(F) = fixed + floor((F*bp + 5000)/10000)   [round half up]
+//   F = smallest integer with F - fee(F) >= base
+// The naive formula (base + base*rate) is 10 sen short on RM1,000 at 1%.
+let jfTotal = 0;
 function update() {
   let total = 0;
   boxes.forEach(b => { if (b.checked) total += Number(b.dataset.price); });
+  // total is the asking price of the checked items; the gross-up below raises
+  // it to what the buyer pays once the processing fee is included.
+  const base = total;
+  const fr = document.querySelector('input.feee:checked');
+  const fx = fr ? Number(fr.dataset.fixed || 0) : 0;
+  const bp = fr ? Number(fr.dataset.bp || 0) : 0;
+  const feeOf = v => fx + Math.floor((v*bp + 5000)/10000);
+  if (fx > 0 || bp > 0) {
+    let f = Math.ceil((base + fx) * 10000 / Math.max(1, 10000 - bp));
+    if (!isFinite(f) || f < base) f = base;
+    while (f - feeOf(f) < base) f++;
+    while (f > base && (f - 1) - feeOf(f - 1) >= base) f--;
+    total = f;
+  }
   document.getElementById('total').textContent = 'RM' + (total/100).toFixed(2);
+  const fs = document.getElementById('fee-sub');
+  if (fs) fs.textContent = 'RM' + (base/100).toFixed(2);
+  const fa = document.getElementById('fee-amt');
+  if (fa) fa.textContent = 'RM' + ((total - base)/100).toFixed(2);
+  const frl = document.getElementById('fee-rate');
+  if (frl && fr) frl.textContent = '— ' + (fr.parentNode.textContent || '').trim();
+  jfTotal = total;
 }
 boxes.forEach(b => b.addEventListener('change', update));
+document.querySelectorAll('input.feee').forEach(el => el.addEventListener('change', update));
+update();
 document.getElementById('of').addEventListener('submit', async (e) => {
   e.preventDefault();
   const items = [];
@@ -1401,6 +1462,11 @@ document.getElementById('of').addEventListener('submit', async (e) => {
   const body = {
     client: { full_name: e.target.full_name.value, email: e.target.email.value, phone: e.target.phone.value },
     items, payment_method: 'chip',
+    // Card t_135c3c72: the method the buyer picked ('' when no fee is active)
+    // and the total this page displayed. The server re-resolves the rate and
+    // recomputes; a mismatch is refused rather than charged.
+    fee_method: ((document.querySelector('input.feee:checked')||{}).value) || '',
+    expected_total_sen: jfTotal,
     fields: {
       website: (document.querySelector('[name=website]')||{}).value || '',
       jf_ts: (document.querySelector('[name=jf_ts]')||{}).value || ''
@@ -1635,14 +1701,18 @@ func (h *PublicHandlers) renderLegacy(w http.ResponseWriter, r *http.Request, f 
 	ls := h.effectiveLangStrings(r.Context(), f)
 	if err := formTmpl.Execute(w, legacyFormView{
 		Slug: f.Slug, Title: f.Title, Description: cfg.Description, Products: prods,
-		OGMeta:     h.formOGMeta(r, f),
-		Footer:     h.workspaceFooter(r.Context(), f),
-		AntiSpam:   template.HTML(antiSpamRenderFields()),
-		NoIndex:    h.formNoIndex(r, f),
-		HeightJS:   template.HTML(iframeHeightJS),
-		PayFailJS:  payFailJS(ls),
-		Lang:       ls.Lang,
-		Ls:         ls,
+		OGMeta:    h.formOGMeta(r, f),
+		Footer:    h.workspaceFooter(r.Context(), f),
+		AntiSpam:  template.HTML(antiSpamRenderFields()),
+		NoIndex:   h.formNoIndex(r, f),
+		HeightJS:  template.HTML(iframeHeightJS),
+		PayFailJS: payFailJS(ls),
+		Lang:      ls.Lang,
+		Ls:        ls,
+		// Card t_135c3c72: the buyer picks the fee method here too — this layout
+		// posts to the same /order route, so a form it serves must show (and let
+		// the buyer choose) the same processing fee the block layout does.
+		FeeOptions: h.feeChoiceViews(r.Context(), f),
 		CtaPrimary: cta.Primary, CtaHover: cta.Hover, CtaActive: cta.Active,
 		CtaLabel: cta.Label, CtaText: cta.Text,
 	}); err != nil {

@@ -65,6 +65,11 @@ type Deps struct {
 	// rather than reporting an empty configuration (an empty set list would
 	// read as "free shipping everywhere" to a caller).
 	Shipping *dbstore.ShippingStore
+	// Card t_135c3c72: per-method processing-fee rates + the merchant's
+	// pass-on acknowledgement (get/set_payment_fees). Nil → those tools report
+	// the store as unavailable rather than "no fee", which would hide a charge
+	// the merchant configured.
+	PaymentFees *dbstore.PaymentFeeStore
 	// Couriers is the phase-2 courier wiring (the provider registry, the
 	// connection store and the runtime credentials), shared with the dashboard's
 	// REST edge as ONE bundle so both use the same connect rules and readiness

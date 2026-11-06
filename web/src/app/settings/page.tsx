@@ -59,13 +59,35 @@ type DomainStatus = { domain: string; verified: boolean } | null;
 //  issue #301: they are user-level, not per-workspace. The MCP / connected-agents
 //  tab moved to Profile too, issue #307: an OAuth agent is a user-level
 //  credential bound to the user, not to a single workspace.)
-type SettingsTab = "chip" | "domains" | "tracking" | "einvoice" | "webhooks" | "emel" | "members" | "storefront" | "legal" | "currency" | "affiliates" | "workspace";
+type SettingsTab = "chip" | "domains" | "tracking" | "einvoice" | "fees" | "webhooks" | "emel" | "members" | "storefront" | "legal" | "currency" | "affiliates" | "workspace";
 
-const TAB_IDS: SettingsTab[] = ["chip", "domains", "tracking", "einvoice", "webhooks", "emel", "members", "storefront", "legal", "currency", "affiliates", "workspace"];
+const TAB_IDS: SettingsTab[] = ["chip", "domains", "tracking", "einvoice", "fees", "webhooks", "emel", "members", "storefront", "legal", "currency", "affiliates", "workspace"];
 
 function isSettingsTab(v: string | null): v is SettingsTab {
-  return v === "chip" || v === "domains" || v === "tracking" || v === "einvoice" || v === "webhooks" || v === "emel" || v === "members" || v === "storefront" || v === "legal" || v === "currency" || v === "affiliates" || v === "workspace";
+  return v === "chip" || v === "domains" || v === "tracking" || v === "einvoice" || v === "fees" || v === "webhooks" || v === "emel" || v === "members" || v === "storefront" || v === "legal" || v === "currency" || v === "affiliates" || v === "workspace";
 }
+
+// FeeRateRow is one CHIP payment method's processing-fee rate as the API stores
+// it (card t_135c3c72). Amounts are integer SEN and the percentage is BASIS
+// POINTS: 100 = 1%. `rate_label` is the server's wording ("Card 2.00%") so the
+// dashboard cannot drift from the receipt.
+type FeeRateRow = {
+  method: string;
+  fee_enabled: boolean;
+  fee_fixed_sen: number;
+  fee_percent_bp: number;
+  rate_label?: string;
+  updated_by?: string;
+};
+
+// FEE_METHOD_NAMES are the buyer-facing names of the four storable methods. The
+// keys are the API's, never displayed raw to a merchant.
+const FEE_METHOD_NAMES: Record<string, string> = {
+  fpx: "FPX",
+  card: "Card",
+  ewallet: "e-Wallet",
+  duitnow_qr: "DuitNow QR",
+};
 
 // The tab the URL names, if any — `/settings#webhooks` (the hash) or
 // `/settings?tab=domains` (issue #68). Readable during the CLIENT's FIRST
@@ -321,6 +343,13 @@ export default function Settings() {
   // a ref rather than state so a re-render cannot orphan it.
   // Issue #447: per-workspace realtime notification sound toggle (Storefront tab).
   const [sfSoundEnabled, setSfSoundEnabled] = useState(false);
+  // Card t_135c3c72: per-method processing-fee rates (Settings -> Payment fees).
+  // Money is integer SEN, the percentage is BASIS POINTS (100 = 1%) — the same
+  // units the API takes, so nothing is converted in the browser.
+  const [feeRates, setFeeRates] = useState<FeeRateRow[]>([]);
+  const [feeAck, setFeeAck] = useState(false);
+  const [feeAckBy, setFeeAckBy] = useState("");
+  const [feeAckText, setFeeAckText] = useState("");
   // Per-workspace AI spam-judge toggle (Storefront tab). Default
   // true — the judge runs unless the merchant explicitly turns it off.
   const [sfSpamJudgeEnabled, setSfSpamJudgeEnabled] = useState(true);
@@ -469,6 +498,31 @@ export default function Settings() {
         apply(b);
       });
   }, [bundle, bundleScope, workspace]);
+
+  // Card t_135c3c72: load the stored fee rates + acknowledgement for the
+  // Payment fees tab. Read directly from the REST endpoint rather than the
+  // bundle: the acknowledgement text is served WITH the rates so the checkbox
+  // renders the exact sentence the API recorded agreement to.
+  const refreshFees = useCallback(() => {
+    const q = workspaceQuery();
+    return fetch(`/api/rest/settings/payment-fees${q}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => {
+        // An answer for a workspace the merchant has since left must not land.
+        if (workspaceQuery() !== q) return;
+        if (!b || !Array.isArray(b.rates)) return;
+        setFeeRates(b.rates as FeeRateRow[]);
+        setFeeAck(b.acknowledged === true);
+        setFeeAckBy(typeof b.acknowledged_by === "string" ? b.acknowledged_by : "");
+        setFeeAckText(typeof b.acknowledgement_text === "string" ? b.acknowledgement_text : "");
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (bundle === null) return;
+    refreshFees();
+  }, [bundle, bundleScope, workspace, refreshFees]);
 
   // Issue #242: re-fetch the custom-domain list directly from the REST
   // endpoint. load() reads bundle.domains from the closure's stale bundle
@@ -1341,7 +1395,7 @@ export default function Settings() {
   // panel have to agree on WHICH TABS EXIST, which is the same contract the
   // `activeTab` derivation below enforces from the other side (an intent the
   // strip cannot render falls back to one it can). Card t_0ef9709c.
-  const ADMIN_ONLY_TABS: readonly SettingsTab[] = ["chip", "members", "workspace"];
+  const ADMIN_ONLY_TABS: readonly SettingsTab[] = ["chip", "fees", "members", "workspace"];
   const isAdmin = role === "admin" || role === "owner";
   const isReadOnly = role === "read_only";
   const visibleTabs: SettingsTab[] = isReadOnly
@@ -2096,6 +2150,132 @@ export default function Settings() {
                   this PUT is a failure and must not read as a success. */}
               (r.ok ? showMsgOk : showMsgFail)(t(r.ok ? "set.einvoiceSaved" : "set.failedSave"));
             }} className="jf-btn-primary mt-3">{t("set.saveEinvoice")}</button>
+          </section>
+        )}
+
+        {/* ── Payment fees tab: buyer-borne CHIP processing fee (card t_135c3c72) ── */}
+        {activeTab === "fees" && (
+          <section
+            className="jf-card mt-6 p-6"
+            role="tabpanel"
+            id={panelDomId("set", "fees")}
+            aria-labelledby={tabDomId("set", "fees")}
+            data-testid="settings-fees"
+          >
+            <h2 className="text-lg font-semibold">{t("set.feesTitle")}</h2>
+            <p className="mt-1 max-w-2xl text-sm text-[var(--jf-muted)]">{t("set.feesHelp")}</p>
+            <p className="mt-2 max-w-2xl text-xs text-[var(--jf-muted)]">{t("set.feesExample")}</p>
+
+            <div className="mt-4 space-y-3">
+              {feeRates.map((row, i) => (
+                <div
+                  key={row.method}
+                  data-testid={`fee-rate-${row.method}`}
+                  className="grid grid-cols-1 items-end gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-4"
+                >
+                  <label className="flex items-center gap-2 text-sm font-medium text-slate-800">
+                    <input
+                      type="checkbox"
+                      data-testid={`fee-enabled-${row.method}`}
+                      checked={row.fee_enabled}
+                      onChange={(e) => {
+                        const next = [...feeRates];
+                        next[i] = { ...row, fee_enabled: e.target.checked };
+                        setFeeRates(next);
+                      }}
+                    />
+                    {FEE_METHOD_NAMES[row.method] || row.method}
+                  </label>
+                  <div>
+                    <label className="text-xs text-slate-500">{t("set.feesFixed")}</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      data-testid={`fee-fixed-${row.method}`}
+                      value={row.fee_fixed_sen}
+                      onChange={(e) => {
+                        const next = [...feeRates];
+                        next[i] = { ...row, fee_fixed_sen: Math.max(0, Math.trunc(Number(e.target.value) || 0)) };
+                        setFeeRates(next);
+                      }}
+                      className="jf-input mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500">{t("set.feesPercent")}</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={9999}
+                      step={1}
+                      data-testid={`fee-bp-${row.method}`}
+                      value={row.fee_percent_bp}
+                      onChange={(e) => {
+                        const next = [...feeRates];
+                        // Clamp to the schema's bound (99.99%): at 100% the fee
+                        // grows as fast as the amount and no total satisfies the
+                        // gross-up, so the store refuses it.
+                        next[i] = { ...row, fee_percent_bp: Math.min(9999, Math.max(0, Math.trunc(Number(e.target.value) || 0))) };
+                        setFeeRates(next);
+                      }}
+                      className="jf-input mt-1"
+                    />
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    {row.rate_label ? <span data-testid={`fee-label-${row.method}`}>{row.rate_label}</span> : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <label className="mt-4 flex max-w-2xl items-start gap-2 text-sm text-slate-800">
+              <input
+                type="checkbox"
+                data-testid="fee-ack"
+                checked={feeAck}
+                onChange={(e) => setFeeAck(e.target.checked)}
+                className="mt-1"
+              />
+              <span>{feeAckText || t("set.feesAck")}</span>
+            </label>
+            {feeAckBy ? (
+              <p className="mt-1 text-xs text-[var(--jf-muted)]" data-testid="fee-ack-by">
+                {feeAckBy}
+              </p>
+            ) : null}
+
+            <button
+              data-testid="fee-save"
+              onClick={async () => {
+                // Enabling a fee requires the acknowledgement. The server
+                // refuses it too (the API is not a UI); saying so here avoids a
+                // round trip that only returns "tick the acknowledgement".
+                const enabling = feeRates.some((r) => r.fee_enabled && (r.fee_fixed_sen > 0 || r.fee_percent_bp > 0));
+                if (enabling && !feeAck) {
+                  showMsgFail(t("set.feesNeedAck"));
+                  return;
+                }
+                const r = await fetch(`/api/rest/settings/payment-fees${workspaceQuery()}`, {
+                  method: "PUT",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    acknowledged: feeAck,
+                    rates: feeRates.map((x) => ({
+                      method: x.method,
+                      fee_enabled: x.fee_enabled,
+                      fee_fixed_sen: x.fee_fixed_sen,
+                      fee_percent_bp: x.fee_percent_bp,
+                    })),
+                  }),
+                });
+                (r.ok ? showMsgOk : showMsgFail)(t(r.ok ? "set.feesSaved" : "set.failedSave"));
+                if (r.ok) await refreshFees();
+              }}
+              className="jf-btn-primary mt-3"
+            >
+              {t("set.feesSave")}
+            </button>
           </section>
         )}
 

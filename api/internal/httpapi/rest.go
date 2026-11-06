@@ -176,6 +176,12 @@ type RESTHandlers struct {
 	// publish sale/response events here so connected dashboards update live.
 	Realtime *RealtimeHub
 
+	// PaymentFees is the per-workspace processing-fee store (card t_135c3c72):
+	// one rate per CHIP payment method, plus the merchant's pass-on
+	// acknowledgement. Nil in bare-mode tests → the fee is simply inactive,
+	// which is the pre-feature behaviour.
+	PaymentFees *dbstore.PaymentFeeStore
+
 	// Feedback is the in-app feedback thread store (system-owned, two-way
 	// conversation). Nil → the feedback endpoints report the store as
 	// unavailable. It is NOT account-scoped: a thread carries no account_id,
@@ -289,6 +295,12 @@ func (h *RESTHandlers) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /v1/rest/settings/custom-domain", h.authed(h.setCustomDomain))
 	mux.Handle("GET /v1/rest/settings/custom-domain", h.authed(h.getCustomDomain))
 	mux.Handle("PUT /v1/rest/settings/einvoice", h.authed(h.putEinvoicing))
+	// Card t_135c3c72: per-method processing-fee rates + the merchant's
+	// pass-on disclosure acknowledgement, and the per-form override.
+	mux.Handle("GET /v1/rest/settings/payment-fees", h.authed(h.getFeeSettings))
+	mux.Handle("PUT /v1/rest/settings/payment-fees", h.authed(h.putFeeSettings))
+	mux.Handle("GET /v1/rest/forms/{id}/fee-override", h.authed(h.getFormFeeOverride))
+	mux.Handle("PUT /v1/rest/forms/{id}/fee-override", h.authed(h.putFormFeeOverride))
 	mux.Handle("PUT /v1/rest/settings/tracking", h.authed(h.putTracking))
 	mux.Handle("GET /v1/rest/settings/tracking", h.authed(h.getTracking))
 	mux.Handle("PUT /v1/rest/forms/{id}/tracking", h.authed(h.putFormTracking))

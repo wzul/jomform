@@ -78,6 +78,17 @@ Parity checklist (dashboard → MCP):
   `POST /v1/rest/shipping/couriers/{provider}/disconnect`; the PUBLIC OAuth return
   is `GET /v1/shipping/easyparcel/callback` (registered with EasyParcel as
   `https://<host>/api/shipping/easyparcel/callback`, the web app's proxy path).
+- Buyer-borne processing fee (Settings → Payment fees: one MDR rate per CHIP
+  payment method — fixed sen and/or basis points, 100 = 1%) → `get_payment_fees`,
+  `set_payment_fees`. `set_payment_fees` REPLACES the whole set: a method the
+  payload omits is deleted. Enabling a method REQUIRES `acknowledged=true` — the
+  merchant's acceptance of the pass-on disclosure sentence — and the tool records
+  who accepted it and when; without that acknowledgement the checkout charges no
+  fee at all, whatever the stored rates say. The buyer picks the method on the
+  JomForm page, the server grosses the fee up so the merchant is at most one sen
+  short, and the CHIP purchase is restricted to that one method.
+  REST: `GET /v1/rest/settings/payment-fees`, `PUT /v1/rest/settings/payment-fees`;
+  the per-form switch-off is `GET`/`PUT /v1/rest/forms/{id}/fee-override`.
 - Currency & exchange rates (Settings → Currency: the workspace's settlement
   currency plus the daily-cached BNM rate table) → `get_currency_rates`,
   `convert_currency`, `set_workspace_currency`.

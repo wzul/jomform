@@ -378,6 +378,11 @@ func (h *PublicHandlers) renderBlocks(w http.ResponseWriter, r *http.Request, f 
 	// are derived from the same hue so a themed button does not get an indigo
 	// hover.
 	cta := themePrimaryValues(f)
+	// Card t_135c3c72: the buyer picks the payment method HERE so the fee for
+	// that method is priced and shown before they commit. One active method is
+	// preselected (no extra click for a choice with one answer); more than one
+	// requires a pick, which the route enforces too.
+	feeOptions := h.feeChoiceViews(r.Context(), f)
 	view := map[string]any{
 		"Slug": f.Slug, "Title": f.Title, "Blocks": blocks,
 		"TrackHead":  headInjection(globalTr, formTrackingHead(f)),
@@ -405,6 +410,9 @@ func (h *PublicHandlers) renderBlocks(w http.ResponseWriter, r *http.Request, f 
 		// Card t_9e875bca: the conditional-logic script. Both renderers emit the
 		// SAME constant so a payment form and a response form cannot drift.
 		"ConditionJS": template.HTML(blockConditionJS),
+		// Card t_135c3c72: the per-method fee chooser. Nil (no active method)
+		// renders no chooser and no fee row — the page stays exactly as it was.
+		"FeeOptions": feeOptions,
 	}
 	// Card t_a7bf0fb2: the theme keys live in ONE function both renderers call
 	// (see blockThemeView) — a copy in each renderer is how the custom-CSS
@@ -1332,6 +1340,12 @@ var blockTmpl = template.Must(template.New("blocks").
 {{else if eq .Type "coupon"}}  <label class="lbl"{{styleAttr .Style}}>{{.Value}}</label><div class="desc">{{$.Ls.CouponUnsupported}}</div>
 {{end}}</span>{{if .Description}}<div class="desc">{{.Description}}</div>{{end}}{{if .CondJSON}}</div>{{end}}
 {{end}}
+  {{if .FeeOptions}}<div class="jf-fees">
+  {{if gt (len .FeeOptions) 1}}<div class="lbl">{{.Ls.FeeChoose}}</div>{{end}}
+  {{range .FeeOptions}}<label class="chk"><input type="radio" name="fee_method" class="feee" value="{{.Method}}" data-fixed="{{.FixedSen}}" data-bp="{{.PercentBP}}"{{if .Selected}} checked{{end}}> {{.RateLabel}}</label>{{end}}
+  </div>{{end}}
+  {{if .FeeOptions}}<div class="total"><span>{{.Ls.FeeSubtotal}}</span><span id="fee-sub">RM0.00</span></div>
+  <div class="total"><span>{{.Ls.FeeLine}} <small id="fee-rate"></small></span><span id="fee-amt">RM0.00</span></div>{{end}}
   <div class="total"><span>{{$.Ls.Total}}</span><span id="total">RM0.00</span></div>
   {{.AntiSpam}}
   <button type="submit" form="of">{{$.Ls.Submit}}</button>
@@ -1412,15 +1426,59 @@ var blockTmpl = template.Must(template.New("blocks").
     });
     return t;
   }
-  function upd(){var t=itemsSubtotal()+shipPrice();
-    var s='RM'+(t/100).toFixed(2);
+  function upd(){
+    var base=itemsSubtotal()+shipPrice();
+    // Card t_135c3c72: the buyer bears the CHIP processing fee for the method
+    // they picked. The page MUST show the grossed-up total BEFORE the buyer
+    // commits (a price shown is the price paid), and it must agree with the
+    // server to the sen — so this mirrors payments.GrossUp exactly:
+    //   fee(F) = fixed + floor((F*bp + 5000) / 10000)   [round half up]
+    //   F = smallest integer with F - fee(F) >= base
+    // The naive formula (base + base*rate) is 10 sen short on RM1,000 at 1%.
+    var fr=document.querySelector('input.feee:checked');
+    var fx=fr?Number(fr.dataset.fixed||0):0;
+    var bp=fr?Number(fr.dataset.bp||0):0;
+    function feeOf(v){return fx+Math.floor((v*bp+5000)/10000);}
+    var total=base;
+    if(fx>0||bp>0){
+      var f=Math.ceil((base+fx)*10000/Math.max(1,10000-bp));
+      if(!isFinite(f)||f<base)f=base;
+      while(f-feeOf(f)<base)f++;
+      while(f>base&&(f-1)-feeOf(f-1)>=base)f--;
+      total=f;
+    }
+    var s='RM'+(total/100).toFixed(2);
     var tv=document.querySelectorAll('.total-val');tv.forEach(function(el){el.textContent=s});
-    var t1=document.getElementById('total');if(t1)t1.textContent=s;}
+    var t1=document.getElementById('total');if(t1)t1.textContent=s;
+    var fs=document.getElementById('fee-sub');
+    if(fs){fs.textContent='RM'+(base/100).toFixed(2);}
+    var fa=document.getElementById('fee-amt');
+    if(fa){fa.textContent='RM'+((total-base)/100).toFixed(2);}
+    var frl=document.getElementById('fee-rate');
+    if(frl&&fr){
+      var lbl=fr.parentNode.textContent||'';
+      frl.textContent='— '+lbl.replace(/^\s+|\s+$/g,'');
+    }
+    jfTotal=total;
+  }
+  // jfTotal is the total this page DISPLAYED; it is echoed as
+  // expected_total_sen so the server refuses to charge a different amount if a
+  // price or a rate moved while the buyer was filling the form.
+  var jfTotal=0;
   boxes.forEach(function(b){b.addEventListener('change',upd)});
   sels.forEach(function(s){s.addEventListener('change',upd)});
   document.querySelectorAll('input.pq').forEach(function(el){el.addEventListener('input',upd)});
   opts.forEach(function(s){s.addEventListener('change',upd)});
   ships.forEach(function(s){s.addEventListener('change',upd)});
+  // Card t_135c3c72: picking a different method re-prices the fee (each method
+  // carries its own rate), so the total must be repainted on the spot.
+  document.querySelectorAll('input.feee').forEach(function(el){el.addEventListener('change',upd)});
+  // Paint the initial total/fee BEFORE the buyer touches anything: a form whose
+  // items are already selected would otherwise show RM0.00 (and echo
+  // expected_total_sen=0, disabling the server's mismatch check) until the
+  // first change — and with a processing fee active that is exactly the
+  // "surprise charge at CHIP" the disclosure rule forbids.
+  upd();
   document.getElementById('of').addEventListener('submit',function(e){
     e.preventDefault();
     var items=[];var ok=true;
@@ -1476,6 +1534,12 @@ var blockTmpl = template.Must(template.New("blocks").
       email:live('[name=email]'),
       phone:live('[name=phone]')},
       fields:fields,items:items,payment_method:'chip',
+      // Card t_135c3c72: the method the buyer chose ('' when no fee applies) and
+      // the total this page displayed. Both are CLAIMS the server re-checks: it
+      // re-resolves the rate, recomputes the total, and refuses (400) rather
+      // than silently charging a different amount.
+      fee_method:(function(){var f=document.querySelector('input.feee:checked');return f?f.value:'';})(),
+      expected_total_sen:jfTotal,
       // Issue #444: affiliate marketing — echo the ?aff=CODE the buyer landed
       // with so the sale is attributed to that affiliate.
       affiliate_code:(new URLSearchParams(location.search).get('aff')||''),

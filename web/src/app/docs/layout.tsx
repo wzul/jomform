@@ -48,6 +48,9 @@ const NAV_GROUPS: Group[] = [
       // use. The index carries the entry that links here, so a reader can reach
       // it from both surfaces (docsIndex.test.ts checks both directions).
       { href: "/docs/shipping", label: "Shipping by zone" },
+      // Card t_135c3c72: the buyer-borne processing fee — one MDR rate per CHIP
+      // payment method, grossed up, disclosed to the buyer before they pay.
+      { href: "/docs/payment-fees", label: "Processing fees paid by the buyer" },
     ],
   },
   {

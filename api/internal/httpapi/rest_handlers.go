@@ -1991,12 +1991,19 @@ type saleRow struct {
 	// CLASS of failure that left a courier-named block on the zone rate
 	// ("unavailable" | "error" | "timeout") and is empty on a sale no courier
 	// failed to price.
-	ShippingSource         string    `json:"shipping_source,omitempty"`
-	ShippingSourceDetail   string    `json:"shipping_source_detail,omitempty"`
-	ShippingFallbackReason string    `json:"shipping_fallback_reason,omitempty"`
-	DiscountSen            int64     `json:"discount_sen,omitempty"`
-	Items                  []itemRow `json:"items,omitempty"`
-	Updated                string    `json:"updated_at,omitempty"`
+	ShippingSource         string `json:"shipping_source,omitempty"`
+	ShippingSourceDetail   string `json:"shipping_source_detail,omitempty"`
+	ShippingFallbackReason string `json:"shipping_fallback_reason,omitempty"`
+	DiscountSen            int64  `json:"discount_sen,omitempty"`
+	// Card t_135c3c72: the processing fee the BUYER bore, and the rate that was
+	// in force when they paid. Frozen on the sale, so a later rate change cannot
+	// rewrite what a past buyer was charged. FeeSen is part of TotalSen.
+	FeeSen       int64     `json:"fee_sen,omitempty"`
+	FeeMethod    string    `json:"fee_method,omitempty"`
+	FeeFixedSen  int64     `json:"fee_fixed_sen,omitempty"`
+	FeePercentBp int64     `json:"fee_percent_bp,omitempty"`
+	Items        []itemRow `json:"items,omitempty"`
+	Updated      string    `json:"updated_at,omitempty"`
 	// Issue #438: QR ordering flow — the table number the QR stand encoded
 	// (e.g. "8"). Empty = a regular online order with no table.
 	TableNumber string `json:"table_number,omitempty"`
@@ -2072,6 +2079,10 @@ func toSaleRow(s *dbstore.Sale, emailStatus string) saleRow {
 		SubtotalSen:    s.SubtotalSen,
 		ShippingSen:    s.ShippingSen,
 		DiscountSen:    s.DiscountSen,
+		FeeSen:         s.FeeSen,
+		FeeMethod:      s.FeeMethod,
+		FeeFixedSen:    s.FeeFixedSen,
+		FeePercentBp:   s.FeePercentBp,
 		Updated:        s.UpdatedAt.UTC().Format(time.RFC3339),
 		TableNumber:    s.TableNumber,
 		RefundedSen:    s.RefundedSen,
@@ -2441,6 +2452,15 @@ func (h *RESTHandlers) releaseSale(w http.ResponseWriter, r *http.Request, actx 
 // atomic inside payments.RefundSale (per-sale lock), so a partial leaves the
 // sale reading as partial and only a refund that clears the whole total marks
 // it fully refunded.
+//
+// Card t_135c3c72 (buyer-borne processing fee): a refund NEVER recalculates the
+// fee. The refundable balance is the sale's total, which already includes
+// fee_sen — a full refund therefore returns what the buyer actually paid (fee
+// included), while the merchant still bears the acquirer's own charge (CHIP does
+// not return it) and the sale keeps showing that fee at the rate frozen when the
+// buyer paid. That is the documented policy, not an accident: recomputing a fee
+// here would charge the buyer twice for a refund, and adding it back to the
+// merchant's side would be a number no payment provider ever moved.
 func (h *RESTHandlers) refundSale(w http.ResponseWriter, r *http.Request, actx *AccountCtx) {
 	if _, ok := h.requireWriteRole(w, r, actx); !ok {
 		return

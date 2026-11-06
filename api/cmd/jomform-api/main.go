@@ -256,6 +256,11 @@ func main() {
 		// name instead of retyping its own priced choice list (phase 1; the
 		// courier source of phase 2 resolves through the same store).
 		shippingStore := dbstore.NewShippingStore(pool)
+		// Card t_135c3c72: per-workspace processing-fee rates (one per CHIP
+		// payment method) + the merchant's pass-on acknowledgement. Shared by
+		// the public checkout, the dashboard settings and the MCP tools so all
+		// three resolve the same policy.
+		paymentFeeStore := dbstore.NewPaymentFeeStore(pool)
 		// Shipping phase 2: the courier provider layer. The credentials are read
 		// from files OUTSIDE the repo at startup (a missing file is a valid
 		// "not configured yet" state — production Lalamove keys and a live
@@ -456,6 +461,9 @@ func main() {
 			Media: mediaStore,
 			// Shipping zones + rates (managed rate source for shipping blocks).
 			Shipping: shippingStore,
+			// Card t_135c3c72: per-method processing-fee rates + the pass-on
+			// acknowledgement (dashboard settings surface).
+			PaymentFees: paymentFeeStore,
 			// Shipping phase 2: the courier providers (a live quotation, with
 			// the workspace's zone rates as the fallback).
 			Couriers: couriers,
@@ -526,6 +534,9 @@ func main() {
 			// Shipping zones + rates: the read/write MCP surface behind the
 			// dashboard's Shipping tab (same store, same validation).
 			Shipping: shippingStore,
+			// Card t_135c3c72: the read/write MCP surface behind the dashboard's
+			// Payment fees tab (same store, same acknowledgement gate).
+			PaymentFees: paymentFeeStore,
 			// Shipping phase 2: the courier providers, the SAME bundle the
 			// dashboard uses, so an agent and the form settings page agree on
 			// what is connected and what is still missing.
@@ -650,6 +661,10 @@ func main() {
 			// block can name (phase 1). Nil would make a zone-rate block refuse
 			// the order, so the store is wired here with every other store.
 			Shipping: shippingStore,
+			// Card t_135c3c72: the processing-fee policy the checkout page and
+			// the order route price from. Nil → fee inactive (pre-feature
+			// behaviour), never a silently different total.
+			PaymentFees: paymentFeeStore,
 			// Shipping phase 2: the courier providers. Nil (or a deployment
 			// with no credentials) is a supported state — a courier block then
 			// falls back to its zone set, which is why this is not fatal.

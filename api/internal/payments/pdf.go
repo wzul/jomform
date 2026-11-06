@@ -29,19 +29,7 @@ func (s *Service) ReceiptPDF(ref SaleRef) ([]byte, error) {
 	)
 
 	// Details grid
-	rows := [][2]string{
-		{"Rujukan / Reference", ref.RefCode},
-		{"Tarikh / Date", time.Now().Format("02-01-2006 15:04 MYT")},
-		{"Item", ref.ItemsSummary},
-		{"Jumlah / Amount", fmt.Sprintf("RM %.2f", float64(ref.AmountSen)/100)},
-	}
-	if ref.TIN != "" {
-		rows = append(rows, [2]string{"e-Invoice TIN (LHDN)", ref.TIN})
-	}
-	if ref.MSIC != "" {
-		rows = append(rows, [2]string{"MSIC", ref.MSIC})
-	}
-	rows = append(rows, [2]string{"Status", "PAID - Pembayaran diterima"})
+	rows := receiptDetailRows(ref)
 	for _, r := range rows {
 		m.AddRow(9,
 			text.NewCol(4, r[0], props.Text{Size: 10, Style: fontstyle.Bold}),
@@ -58,4 +46,30 @@ func (s *Service) ReceiptPDF(ref SaleRef) ([]byte, error) {
 		return nil, err
 	}
 	return doc.GetBytes(), nil
+}
+
+// receiptDetailRows is the PDF's label/value grid, split out so a test can
+// assert the processing-fee row exists with the FROZEN rate (card t_135c3c72)
+// without parsing generated PDF bytes.
+func receiptDetailRows(ref SaleRef) [][2]string {
+	rows := [][2]string{
+		{"Rujukan / Reference", ref.RefCode},
+		{"Tarikh / Date", time.Now().Format("02-01-2006 15:04 MYT")},
+		{"Item", ref.ItemsSummary},
+	}
+	// Card t_135c3c72: the processing fee is its OWN row, with the rate frozen at
+	// purchase time — never folded into an item price and never recomputed from
+	// the merchant's current settings.
+	if line := ref.FeeLine(); line != "" {
+		rows = append(rows, [2]string{"Caj pemprosesan / Processing fee", line})
+	}
+	rows = append(rows, [2]string{"Jumlah / Amount", fmt.Sprintf("RM %.2f", float64(ref.AmountSen)/100)})
+	if ref.TIN != "" {
+		rows = append(rows, [2]string{"e-Invoice TIN (LHDN)", ref.TIN})
+	}
+	if ref.MSIC != "" {
+		rows = append(rows, [2]string{"MSIC", ref.MSIC})
+	}
+	rows = append(rows, [2]string{"Status", "PAID - Pembayaran diterima"})
+	return rows
 }

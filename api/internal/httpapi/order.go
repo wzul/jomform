@@ -470,7 +470,49 @@ func (h *PublicHandlers) submitOrder(w http.ResponseWriter, r *http.Request, tgt
 	// subtotal, unchanged); a zone-sourced block contributes shipping_sen and
 	// nothing to subtotal. The formula is centralized in payments.SumItems so
 	// the invariant is enforced and unit-tested in one place.
-	sale.TotalSen = payments.SumItems(subtotal, sale.ShippingSen, 0)
+	askTotal := payments.SumItems(subtotal, sale.ShippingSen, 0)
+	if askTotal < 0 {
+		// A discount larger than the cart is not a negative charge; refuse it
+		// rather than pricing a fee on a negative amount.
+		writeErr(w, http.StatusBadRequest, "diskaun melebihi jumlah pesanan")
+		return
+	}
+	if askTotal > payments.MaxAmountSen {
+		writeErr(w, http.StatusBadRequest, errTotalTooLarge.Error())
+		return
+	}
+	// Card t_135c3c72: the buyer bears the CHIP processing fee for the method
+	// they chose. Resolved HERE, on the server, from the merchant's own stored
+	// rates — the client's method is a claim to be checked, never an input to
+	// trust. A method that is not active, or a total the page did not display,
+	// is refused (400) instead of silently corrected: a corrected amount is a
+	// charge the buyer never agreed to.
+	//
+	// The fee applies to CHIP purchases only. A bank-direct order has no
+	// acquirer charge, so it keeps the plain total.
+	opts := h.feeOptions(r.Context(), tgt.AccountID, sale.FormID)
+	chosenFee, ferr := pickFeeOption(opts, in.FeeMethod)
+	if ferr != nil {
+		writeErr(w, http.StatusBadRequest, ferr.Error())
+		return
+	}
+	if method == "chip" && chosenFee.Method != "" {
+		total, fee := payments.GrossUp(askTotal, chosenFee.FixedSen, chosenFee.PercentBP)
+		sale.FeeSen = fee
+		sale.FeeMethod = chosenFee.Method
+		sale.FeeFixedSen = chosenFee.FixedSen
+		sale.FeePercentBp = chosenFee.PercentBP
+		sale.TotalSen = total
+	} else {
+		sale.TotalSen = askTotal
+	}
+	// The page echoed the total it displayed. A disagreement means the price
+	// moved under the buyer (a product edited, a rate changed): refuse rather
+	// than charge an amount that was never on screen.
+	if in.ExpectedTotalSen != 0 && in.ExpectedTotalSen != sale.TotalSen {
+		writeErr(w, http.StatusBadRequest, errFeeTotalMismatch.Error())
+		return
+	}
 
 	if err := h.Sales.Create(r.Context(), sale); err != nil {
 		respondErr(w, r, err)

@@ -484,6 +484,20 @@ func (s *Server) registerTools() {
 		Description: "Ganti SEMUA set zon penghantaran + kadar satu akaun/workspace. Set yang tiada dalam sets akan DIPADAM (ditolak jika ada borang masih merujuknya). Kadar mesti ada harga dalam SEN; min/max_weight_g dalam gram (0 = tiada had); free_over_sen = ambang penghantaran percuma.",
 	}, s.setShippingRates)
 
+	// ── Parity: buyer-borne processing fee (card t_135c3c72) ─────────────────
+	// The dashboard sets one rate per CHIP payment method in Settings -> Payment
+	// fees; these two tools are the same surface over MCP, and the write carries
+	// the same gate: a method may only be ENABLED when the merchant acknowledges
+	// the pass-on disclosure.
+	addTool(s, &mcp.Tool{
+		Name:        "get_payment_fees",
+		Description: "Baca kadar caj pemprosesan per kaedah bayaran CHIP (fpx, card, ewallet, duitnow_qr): aktif/tidak, caj tetap dalam SEN, caj peratus dalam BASIS POINT (100 = 1%), dan sama ada pemilik akaun sudah memberi pengakuan pendedahan. Tanpa pengakuan itu caj tidak dikenakan kepada pembayar walaupun kadarnya disimpan.",
+	}, s.getPaymentFees)
+	addTool(s, &mcp.Tool{
+		Name:        "set_payment_fees",
+		Description: "Ganti SEMUA kadar caj pemprosesan satu akaun/workspace. Kaedah yang tiada dalam rates akan DIPADAM. Mengaktifkan caj (fee_enabled + kadar > 0) MEWAJIBKAN acknowledged=true — pengakuan pemilik akaun bahawa caj dipindahkan kepada pembayar; tool merekod siapa dan bila. Caj dikira atas jumlah AKHIR pembeli (gross-up), jadi merchant tidak menanggung caj atas caj.",
+	}, s.setPaymentFees)
+
 	// ── Parity: courier providers (phase 2) ───────────────────────────────────
 	// The dashboard connects a courier in Form Settings -> Shipping; these three
 	// tools are the same surface over MCP. They share the connect rules and the

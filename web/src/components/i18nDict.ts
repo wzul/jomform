@@ -708,6 +708,38 @@ export const DICT = {
   "set.tab.domains": { en: "Domains", ms: "Domain", zh: "域名", ta: "டொமைன்கள்", ar: "النطاقات" },
   "set.tab.tracking": { en: "Tracking", ms: "Penjejakan", zh: "跟踪", ta: "கண்காணிப்பு", ar: "التتبع" },
   "set.tab.einvoice": { en: "e-Invoice", ms: "e-Invois", zh: "电子发票", ta: "மின் இன்வாய்ஸ்", ar: "الفاتورة الإلكترونية" },
+  // Card t_135c3c72: the buyer-borne processing fee (one MDR rate per CHIP
+  // payment method). The acknowledgement sentence is deliberately blunt: it is
+  // what the merchant agrees to before a fee can reach a buyer.
+  "set.tab.fees": { en: "Payment fees", ms: "Caj bayaran", zh: "付款手续费", ta: "கட்டணக் கட்டணங்கள்", ar: "رسوم الدفع" },
+  "set.feesTitle": { en: "Processing fee — paid by the buyer", ms: "Caj pemprosesan — ditanggung pembayar", zh: "手续费 — 由买家承担", ta: "செயலாக்கக் கட்டணம் — வாங்குபவர் செலுத்துவார்", ar: "رسوم المعالجة — يدفعها المشتري" },
+  "set.feesHelp": {
+    en: "Set your own acquirer rate per payment method. The fee is added on top of the price and the total is grossed up, so you receive the full asking amount (at most 1 sen lost to rounding). The buyer sees the fee, the method and the final total before paying.",
+    ms: "Tetapkan kadar acquirer anda sendiri bagi setiap kaedah bayaran. Caj ditambah di atas harga dan jumlah dinaikkan (gross-up), jadi anda menerima jumlah penuh yang diminta (paling banyak 1 sen hilang kerana pembundaran). Pembayar melihat caj, kaedah dan jumlah akhir sebelum membayar.",
+    zh: "为每种付款方式设置您自己的收单费率。手续费会加在价格之上并做总额上调（gross-up），您仍能收到全额（最多损失 1 分钱的四舍五入）。买家在付款前会看到手续费、付款方式和最终总额。",
+    ta: "ஒவ்வொரு கட்டண முறைக்கும் உங்கள் சொந்த வங்கிக் கட்டண விகிதத்தை அமைக்கவும். கட்டணம் விலையின் மேல் சேர்க்கப்பட்டு மொத்தம் மேலேற்றப்படும், எனவே நீங்கள் கேட்ட முழுத் தொகையைப் பெறுவீர்கள் (வட்டமிடுதலில் அதிகபட்சம் 1 சதம் இழப்பு). வாங்குபவர் செலுத்தும் முன் கட்டணம், முறை மற்றும் இறுதித் தொகையைப் பார்ப்பார்.",
+    ar: "حدّد نسبة رسوم البنك الخاصة بك لكل طريقة دفع. تُضاف الرسوم فوق السعر ويُرفع الإجمالي (gross-up) لتحصل على المبلغ الكامل المطلوب (أقصى خسارة سنت واحد بسبب التقريب). يرى المشتري الرسوم وطريقة الدفع والإجمالي النهائي قبل الدفع.",
+  },
+  "set.feesMethod": { en: "Payment method", ms: "Kaedah bayaran", zh: "付款方式", ta: "கட்டண முறை", ar: "طريقة الدفع" },
+  "set.feesFixed": { en: "Fixed (sen)", ms: "Tetap (sen)", zh: "固定 (分)", ta: "நிலையான (சென்)", ar: "ثابت (سنت)" },
+  "set.feesPercent": { en: "Percent (basis points, 100 = 1%)", ms: "Peratus (basis point, 100 = 1%)", zh: "百分比（基点，100 = 1%）", ta: "சதவீதம் (அடிப்படை புள்ளி, 100 = 1%)", ar: "النسبة (نقاط أساس، 100 = 1%)" },
+  "set.feesAck": {
+    en: "I understand this processing fee is passed on to the buyer and is subject to acquirer/card-issuer rules.",
+    ms: "Saya faham caj pemprosesan ini dipindahkan kepada pembayar dan ia tertakluk kepada peraturan acquirer/pengeluar kad.",
+    zh: "我明白此手续费将转嫁给买家，并受收单机构/发卡机构规则约束。",
+    ta: "இந்தச் செயலாக்கக் கட்டணம் வாங்குபவருக்கு மாற்றப்படுகிறது என்பதையும், அது வங்கி/அட்டை வழங்குநர் விதிகளுக்கு உட்பட்டது என்பதையும் நான் புரிந்துகொள்கிறேன்.",
+    ar: "أفهم أن رسوم المعالجة هذه تُنقل إلى المشتري وتخضع لقواعد البنك المُحصّل/مُصدر البطاقة.",
+  },
+  "set.feesNeedAck": { en: "Tick the acknowledgement before enabling a fee.", ms: "Tandakan pengakuan sebelum mengaktifkan caj.", zh: "启用手续费前请勾选确认。", ta: "கட்டணத்தை இயக்கும் முன் ஒப்புதலைத் தெரிவுசெய்யவும்.", ar: "حدّد الإقرار قبل تفعيل الرسوم." },
+  "set.feesSaved": { en: "Payment fees saved.", ms: "Caj bayaran disimpan.", zh: "手续费已保存。", ta: "கட்டணக் கட்டணங்கள் சேமிக்கப்பட்டன.", ar: "تم حفظ رسوم الدفع." },
+  "set.feesSave": { en: "Save payment fees", ms: "Simpan caj bayaran", zh: "保存手续费", ta: "கட்டணங்களைச் சேமி", ar: "حفظ رسوم الدفع" },
+  "set.feesExample": {
+    en: "Example: RM1,000.00 at 1% → buyer pays RM1,010.10, you receive RM1,000.00.",
+    ms: "Contoh: RM1,000.00 pada 1% → pembayar bayar RM1,010.10, anda terima RM1,000.00.",
+    zh: "示例：RM1,000.00 按 1% → 买家支付 RM1,010.10，您收到 RM1,000.00。",
+    ta: "எடுத்துக்காட்டு: RM1,000.00 இல் 1% → வாங்குபவர் RM1,010.10 செலுத்துவார், நீங்கள் RM1,000.00 பெறுவீர்கள்.",
+    ar: "مثال: RM1,000.00 بنسبة 1% ← يدفع المشتري RM1,010.10 وتستلم أنت RM1,000.00.",
+  },
   "set.tab.webhooks": { en: "Webhooks", ms: "Webhook", zh: "Webhook", ta: "வெப்ஹூக்குகள்", ar: "خطافات الويب" },
   // issue #129: MCP / connected agents get their own settings tab
   "set.tab.mcp": { en: "MCP", ms: "MCP", zh: "MCP", ta: "MCP", ar: "MCP" },

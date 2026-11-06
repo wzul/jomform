@@ -33,7 +33,7 @@ type PurchaseArgs struct {
 
 // toCHIPProducts maps JomForm items to CHIP products. Prices already in sen.
 func toCHIPProducts(items []dbstore.SaleItem) []chip.Product {
-	out := make([]chip.Product, 0, len(items))
+	out := make([]chip.Product, 0, len(items)+1)
 	for _, it := range items {
 		out = append(out, chip.Product{
 			Name:     it.Name,
@@ -42,6 +42,54 @@ func toCHIPProducts(items []dbstore.SaleItem) []chip.Product {
 		})
 	}
 	return out
+}
+
+// chipProductsForSale is toCHIPProducts plus the buyer-borne processing fee as
+// its OWN line item (card t_135c3c72), so the CHIP checkout shows the charge
+// instead of a total that silently exceeds the item sum. The line carries the
+// FROZEN rate wording from the sale's snapshot, never the merchant's current
+// rate — the same rule the receipt follows.
+//
+// The amount CHIP actually charges is purchase.total_override (= sale.TotalSen),
+// which is what makes the fee exactly F even when shipping is also in the total.
+func chipProductsForSale(sale *dbstore.Sale) []chip.Product {
+	products := toCHIPProducts(sale.Items)
+	if sale.FeeSen > 0 {
+		products = append(products, chip.Product{
+			Name:     "Processing fee — " + FeeRateLabel(sale.FeeMethod, sale.FeeFixedSen, sale.FeePercentBp),
+			Price:    sale.FeeSen,
+			Quantity: "1",
+		})
+	}
+	return products
+}
+
+// feeWhitelist is the payment-method whitelist for a sale. A sale that carries a
+// processing fee is restricted to EXACTLY the method the buyer chose, so they
+// cannot switch to a method whose rate differs at the CHIP page after seeing the
+// charge (card t_135c3c72). A sale with no fee keeps the merchant's configured
+// whitelist unchanged.
+func feeWhitelist(sale *dbstore.Sale, configured []string) []string {
+	if sale.FeeMethod != "" {
+		return []string{sale.FeeMethod}
+	}
+	return configured
+}
+
+// totalOverride is the amount CHIP must charge for a sale: the sale's own total,
+// which includes shipping and the grossed-up processing fee — neither of which
+// `products` can express exactly.
+//
+// A non-positive total returns nil rather than 0: CHIP treats
+// `total_override: 0` as the PREAUTHORIZATION scenario (hold funds, charge
+// nothing), so sending 0 for an unpriced sale would silently turn a payment into
+// a card check. A sale with no total is left to CHIP's products sum instead.
+func totalOverride(sale *dbstore.Sale) *int64 {
+	if sale.TotalSen <= 0 {
+		return nil
+	}
+	t := sale.TotalSen
+	return &t
 }
 
 // saleClientDetails builds the CHIP client details from the sale's resolved
@@ -88,7 +136,7 @@ func (s *Service) CreateChipPurchaseForSale(ctx context.Context, sale *dbstore.S
 		clientEmail = acc.ChipEmailFallback
 	}
 
-	whitelist := s.ResolveWhitelist(ctx, string(secret), sale.Currency, sale.TotalSen, acc.ChipMethodWhitelist)
+	whitelist := s.ResolveWhitelist(ctx, string(secret), sale.Currency, sale.TotalSen, feeWhitelist(sale, acc.ChipMethodWhitelist))
 
 	sRedirect, fRedirect := s.formRedirects(ctx, acc.ID, sale.FormID)
 	// Issue #83: thank-you redirects must land on the workspace subdomain (or
@@ -112,13 +160,17 @@ func (s *Service) CreateChipPurchaseForSale(ctx context.Context, sale *dbstore.S
 		Client:                 saleClientDetails(sale, clientEmail),
 		ForceRecurring:         sale.SaleType == dbstore.SaleTypeSubscription, // card must be saved for future charges
 		Purchase: chip.PurchaseDetails{
-			Products:        toCHIPProducts(sale.Items),
+			Products:        chipProductsForSale(sale),
 			Currency:        sale.Currency,
 			Reference:       sale.RefCode,
 			SuccessRedirect: sRedirect,
 			FailureRedirect: fRedirect,
 			SuccessCallback: fmt.Sprintf("%s/v1/payments/chip/callback", s.BaseURL),
 			CreatorAgent:    "JomForm",
+			// Charged amount = the sale total (card t_135c3c72). CHIP computes
+			// the total from `products`, which cannot express shipping or a
+			// grossed-up fee exactly, so the server's own total is the amount.
+			TotalOverride: totalOverride(sale),
 		},
 	}
 
@@ -334,17 +386,24 @@ func (s *Service) sendReceiptAsync(ctx context.Context, sale *dbstore.Sale) {
 		}
 	}
 	go s.SendSaleReceipt(ctx, SaleRef{
-		SaleID:        sale.ID,
-		RefCode:       sale.RefCode,
-		BuyerEmail:    sale.Client.Email,
-		BuyerName:     sale.Client.FullName,
-		AmountSen:     sale.TotalSen,
-		ItemsSummary:  summary,
-		FormURL:       formURL,
-		WorkspaceID:   workspaceID,
-		FormID:        sale.FormID,
-		TIN:           tin,
-		MSIC:          msic,
+		SaleID:       sale.ID,
+		RefCode:      sale.RefCode,
+		BuyerEmail:   sale.Client.Email,
+		BuyerName:    sale.Client.FullName,
+		AmountSen:    sale.TotalSen,
+		ItemsSummary: summary,
+		FormURL:      formURL,
+		WorkspaceID:  workspaceID,
+		FormID:       sale.FormID,
+		TIN:          tin,
+		MSIC:         msic,
+		// Card t_135c3c72: the processing fee is a SEPARATE line on the receipt,
+		// with the rate FROZEN at purchase time — never recomputed from the
+		// merchant's current settings.
+		FeeSen:        sale.FeeSen,
+		FeeMethod:     sale.FeeMethod,
+		FeeFixedSen:   sale.FeeFixedSen,
+		FeePercentBp:  sale.FeePercentBp,
 		FormLang:      formLang,
 		WorkspaceLang: wsLang,
 	})
@@ -789,13 +848,11 @@ func (s *Service) CreateChipPurchaseForSaleWithOverride(ctx context.Context, sal
 	secretEnc := acc.ChipSecretKeyEnc
 	fallback := acc.ChipEmailFallback
 	whitelist := acc.ChipMethodWhitelist
-	fromForm := false
 	if ov != nil && ov.BrandID != "" && ov.SecretEnc != "" {
 		brand = ov.BrandID
 		secretEnc = ov.SecretEnc
 		fallback = ov.EmailFallback
 		whitelist = ov.MethodWhitelist
-		fromForm = true
 	}
 	if brand == "" || secretEnc == "" {
 		return ErrNotConfigured
@@ -811,13 +868,10 @@ func (s *Service) CreateChipPurchaseForSaleWithOverride(ctx context.Context, sal
 		clientEmail = fallback
 	}
 
-	wl := whitelist
-	if fromForm {
-		// form whitelists resolve directly (no account-level merge)
-		wl = s.ResolveWhitelist(ctx, string(secret), sale.Currency, sale.TotalSen, whitelist)
-	} else {
-		wl = s.ResolveWhitelist(ctx, string(secret), sale.Currency, sale.TotalSen, whitelist)
-	}
+	// Card t_135c3c72: a sale that carries a processing fee is restricted to the
+	// ONE method the buyer chose (see feeWhitelist), whoever configured the
+	// whitelist and wherever it came from.
+	wl := s.ResolveWhitelist(ctx, string(secret), sale.Currency, sale.TotalSen, feeWhitelist(sale, whitelist))
 
 	// Issue #83: thank-you redirects must land on the workspace subdomain (or
 	// custom domain) the buyer came from, not the apex base. Fall back to the
@@ -839,8 +893,11 @@ func (s *Service) CreateChipPurchaseForSaleWithOverride(ctx context.Context, sal
 		SuccessCallback: fmt.Sprintf("%s/v1/payments/chip/callback", s.BaseURL),
 		Reference:       sale.RefCode,
 		Purchase: chip.PurchaseDetails{
-			Products: toCHIPProducts(sale.Items),
+			Products: chipProductsForSale(sale),
 			Currency: sale.Currency,
+			// Charged amount = the sale total (card t_135c3c72): the grossed-up
+			// fee is not expressible through `products` alone.
+			TotalOverride: totalOverride(sale),
 		},
 	}
 

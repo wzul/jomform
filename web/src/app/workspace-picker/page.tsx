@@ -84,6 +84,24 @@ export default function WorkspacePickerPage() {
     window.location.href = "/login";
   }, [router]);
 
+  // A 401/403 on a READ means the session may be gone, so the read arms below
+  // still bounce. A WRITE is a different question (card t_25e9224b): only a
+  // **401** says the session itself is dead. This route answers "not your
+  // workspace" with `403 {"code":"request.forbidden"}`
+  // (api/internal/httpapi/profile.go's handleSetDefaultWorkspace) — a refusal of
+  // the CHANGE from a session that is still perfectly alive. Sending that
+  // through `goToLogin` navigated a signed-in merchant to /login and destroyed
+  // the rows they were working on: measured on prod v1.22.126, `location.href`
+  // became /login, `main li` 0, no sentence, while `/api/auth/me` still answered
+  // 200 with the default unchanged. So the write navigates ONLY on 401 and every
+  // other refusal lands in `setDefaultError`, beside the rows.
+  const goToLoginIfSessionDead = useCallback(
+    (status: number) => {
+      if (status === 401) goToLogin();
+    },
+    [goToLogin],
+  );
+
   const load = useCallback(async () => {
     setChecking(true);
     setLoadError("");
@@ -172,7 +190,13 @@ export default function WorkspacePickerPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workspace_id: workspaceId }),
       }),
-      { onUnauth: goToLogin, message: t("workspace.setDefaultFail"), errorKey: (b: unknown) => translateApiErr(b, t) },
+      // NOT `goToLogin` (card t_25e9224b): a refused WRITE is a 4xx about the
+      // change, and this route's answer for "not your workspace" is a 403 with
+      // `request.forbidden` — a code `wsfetch` does not know as a tenancy
+      // refusal, so it classifies as `unauth`. Navigating on that threw a
+      // signed-in merchant out of the list for a session that was still alive.
+      // Only a 401 (the session really is gone) navigates.
+      { onUnauth: goToLoginIfSessionDead, message: t("workspace.setDefaultFail"), errorKey: (b: unknown) => translateApiErr(b, t) },
     );
     if (!r.ok) {
       setSetDefaultError(r.error);

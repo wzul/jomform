@@ -38,7 +38,11 @@
 //      Retry-only panel in sight, and a re-read still answers `alpha`. A failed
 //      write that painted the new badge would be a lie about server state; one
 //      that replaced the list with the page's load-error panel would claim a
-//      read that never failed.
+//      read that never failed. Run TWICE — 400 and the 403 `request.forbidden`
+//      this route really answers for a workspace the caller does not own
+//      (t_25e9224b) — and both arms assert the URL is still /workspace-picker:
+//      a refusal from a live session must never be read as a dead one and
+//      navigate to /login, which is what the shipped page did for the 403.
 //   4. CONTROL vs BADGE — the control is never offered on the workspace already
 //      marked default: asserted on the initial render, after a successful move,
 //      and in the `default_workspace_id = NULL` shape (no row is marked default,
@@ -65,8 +69,12 @@
 //   * the picker's `setSetDefaultError(r.error)` reverted to `setLoadError(r.error)`
 //     (the t_57954ce5 defect, rebuilt and re-run) — arm 3 failing at
 //     `expect(locator('main li')).toHaveCount(2)` with `Received: 0`: the refused
-//     write had replaced the whole list with the load-error panel.
-// The final tree reads 6 passed. See the cards t_74c80a03 and t_57954ce5.
+//     write had replaced the whole list with the load-error panel;
+//   * the write's `goToLoginIfSessionDead` reverted to `goToLogin` (the
+//     t_25e9224b defect, rebuilt and re-run on 2026-11-06) — the 403 arm failing
+//     with the browser on /login and no sentence, while the 400 arm still passed.
+// The final tree reads 7 passed. See the cards t_74c80a03, t_57954ce5 and
+// t_25e9224b.
 import { test, expect, type Page } from "@playwright/test";
 
 import { DICT } from "../src/components/i18nDict";
@@ -96,8 +104,12 @@ const BETA = { id: "ws-beta", name: "Beta Shop", slug: "beta", role: "admin", ur
 type DefaultStub = {
   /** Every `PUT /api/auth/profile/default-workspace` body, in order. */
   readonly puts: { workspace_id?: unknown }[];
-  /** Answer the NEXT default-workspace PUT with this status (reset to 200 after one). */
-  refuseWith: (status: number) => void;
+  /**
+   * Answer the NEXT default-workspace PUT with this status and machine `code`
+   * (reset to 200 after one). `code` is the API's own failure code — the body
+   * shape `{"error": <prose>, "code": <machine code>}` the Go handlers write.
+   */
+  refuseWith: (status: number, code?: string) => void;
   /** The default the stubs currently claim, so a re-read is consistent with the writes. */
   readonly defaultId: string;
 };
@@ -117,6 +129,7 @@ type DefaultStub = {
 async function stubAPI(page: Page, initialDefault: string): Promise<DefaultStub> {
   let defaultId = initialDefault;
   let refuseStatus = 0;
+  let refuseCode = "";
   const puts: { workspace_id?: unknown }[] = [];
 
   const json = (body: unknown, status = 200) => ({
@@ -154,12 +167,16 @@ async function stubAPI(page: Page, initialDefault: string): Promise<DefaultStub>
     puts.push(body);
     if (refuseStatus !== 0) {
       const status = refuseStatus;
+      const code = refuseCode;
       refuseStatus = 0;
+      refuseCode = "";
       // The API's failure envelope carries Malay prose plus a machine code
       // (`api/internal/httpapi/errcode.go`). The prose is deliberately NOT
       // translatable here: an unmapped code must fall back to the page's own
-      // sentence, which is what the refusal arm asserts.
-      await route.fulfill(json({ error: "gagal menetapkan workspace default", code: "" }, status));
+      // sentence, which is what the refusal arm asserts. `code` is what the
+      // client's classifier reads (`lib/wsfetch.ts` → `lib/apiErr.ts`), so an
+      // arm can send the exact code the route really answers.
+      await route.fulfill(json({ error: "gagal menetapkan workspace default", code }, status));
       return;
     }
     if (typeof body.workspace_id === "string") defaultId = body.workspace_id;
@@ -194,8 +211,9 @@ async function stubAPI(page: Page, initialDefault: string): Promise<DefaultStub>
 
   return {
     puts,
-    refuseWith: (status: number) => {
+    refuseWith: (status: number, code = "") => {
       refuseStatus = status;
+      refuseCode = code;
     },
     get defaultId() {
       return defaultId;
@@ -323,58 +341,90 @@ test("picker: the badge moves to the clicked row and the control follows it", as
   await expect(setControl(page, ALPHA.name)).toBeVisible();
 });
 
-test("picker: a refused put keeps the rows and the badge, and shows the sentence beside them", async ({
-  page,
-}) => {
-  const api = await stubAPI(page, ALPHA.id);
-  await freshState(page, ALPHA.slug);
+// THE 4xx SHAPES THIS WRITE REALLY ANSWERS, both exercised.
+//
+//   * 400 — an unreadable body. The shape the original arm used.
+//   * 403 — `request.forbidden`, which is what `handleSetDefaultWorkspace`
+//     (api/internal/httpapi/profile.go) answers for "not your workspace": a
+//     workspace the session is a MEMBER of but does not own (`WorkspaceStore.ByMember`
+//     lists those rows) or a row that went stale between the list read and the
+//     click.
+//
+// The 403 arm is card t_25e9224b: the shipped page passed `goToLogin` as the
+// write's `onUnauth`, and `lib/wsfetch.ts` classifies every 403 whose code is not
+// `workspace.notFound` as `unauth` — so a refusal from a LIVE session navigated
+// the browser to /login and the rows, badge and sentence never rendered
+// (measured on prod v1.22.126: url /login, `main li` 0, `/api/auth/me` still
+// 200). This arm asserts the url, so a `goToLogin` implementation fails it.
+const REFUSAL_SHAPES = [
+  { status: 400, code: "", why: "an unreadable body" },
+  { status: 403, code: "request.forbidden", why: "a workspace that is not the caller's" },
+] as const;
 
-  await page.goto("/workspace-picker", { waitUntil: "domcontentloaded" });
-  await expect(page.locator("main li")).toHaveCount(2);
-  await expect(badge(page, ALPHA.name)).toBeVisible();
+for (const { status, code, why } of REFUSAL_SHAPES) {
+  test(`picker: a ${status} on the put (${why}) keeps the rows and the badge, shows the sentence, and does not navigate`, async ({
+    page,
+  }) => {
+    const api = await stubAPI(page, ALPHA.id);
+    await freshState(page, ALPHA.slug);
 
-  api.refuseWith(400);
-  await setControl(page, BETA.name).click();
+    await page.goto("/workspace-picker", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("main li")).toHaveCount(2);
+    await expect(badge(page, ALPHA.name)).toBeVisible();
 
-  // The failure is never silent: the page's own sentence (not the server's
-  // Malay prose, which the stub really sends) is rendered in the live DOM.
-  await expect(page.getByText(SET_DEFAULT_FAIL, { exact: true })).toBeVisible();
+    api.refuseWith(status, code);
+    await setControl(page, BETA.name).click();
 
-  // THE LIST SURVIVES THE REFUSED WRITE (card t_57954ce5). The rows are the
-  // surface the merchant is acting on and they were read successfully; the
-  // page's LOAD-error panel claims the opposite ("the list could not be read")
-  // and has no business replacing them. Measured pre-fix: `main li` went 2 -> 0,
-  // every `Default` badge vanished, and the only button left was Retry.
-  await expect(page.locator("main li")).toHaveCount(2);
-  expect(
-    await page.getByRole("button", { name: DICT["common.retry"].en }).count(),
-    "a refused WRITE replaced the workspace list with the load-error panel (and its Retry)",
-  ).toBe(0);
+    // The failure is never silent: the page's own sentence (not the server's
+    // Malay prose, which the stub really sends) is rendered in the live DOM.
+    await expect(page.getByText(SET_DEFAULT_FAIL, { exact: true })).toBeVisible();
 
-  // The badge did NOT move: `alpha` still claims the default and `beta` still
-  // does not — a success path would have painted it onto `beta`, and a page that
-  // cleared it would be lying about server state it never changed.
-  await expect(badge(page, ALPHA.name)).toBeVisible();
-  await expect(badge(page, BETA.name)).toHaveCount(0);
-  // …and the control is still there to try again on the row that was clicked.
-  await expect(setControl(page, BETA.name)).toBeVisible();
-  expect(api.puts.map((b) => b.workspace_id), "the refused click sent one put, for the clicked row").toEqual([
-    BETA.id,
-  ]);
+    // THE LIST SURVIVES THE REFUSED WRITE (card t_57954ce5). The rows are the
+    // surface the merchant is acting on and they were read successfully; the
+    // page's LOAD-error panel claims the opposite ("the list could not be read")
+    // and has no business replacing them. Measured pre-fix: `main li` went 2 -> 0,
+    // every `Default` badge vanished, and the only button left was Retry.
+    await expect(page.locator("main li")).toHaveCount(2);
+    expect(
+      await page.getByRole("button", { name: DICT["common.retry"].en }).count(),
+      "a refused WRITE replaced the workspace list with the load-error panel (and its Retry)",
+    ).toBe(0);
 
-  // The server never acknowledged a change, so a RE-READ must still answer
-  // `alpha`. This shape has no Retry button (the list is on screen), so the
-  // re-read is the browser's own reload, which re-runs the page's load().
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.locator("main li")).toHaveCount(2);
-  await expect(badge(page, ALPHA.name)).toBeVisible();
-  await expect(badge(page, BETA.name)).toHaveCount(0);
-  await expect(setControl(page, BETA.name)).toBeVisible();
-  await expect(setControl(page, ALPHA.name)).toHaveCount(0);
-  expect(api.defaultId, "the failed write must not have changed the stored default in the stub either").toBe(
-    ALPHA.id,
-  );
-});
+    // NO NAVIGATION (card t_25e9224b). A refusal of this WRITE is not a dead
+    // session, whatever the status or code, and the session here is alive by
+    // construction — the page's own reads answered 200 a moment ago. A
+    // `goToLogin` on this arm lands the browser on /login with nothing rendered.
+    expect(
+      page.url(),
+      `a ${status} on the set-default write ejected the picker: the refusal belongs beside the rows, not on /login`,
+    ).toContain("/workspace-picker");
+
+    // The badge did NOT move: `alpha` still claims the default and `beta` still
+    // does not — a success path would have painted it onto `beta`, and a page that
+    // cleared it would be lying about server state it never changed.
+    await expect(badge(page, ALPHA.name)).toBeVisible();
+    await expect(badge(page, BETA.name)).toHaveCount(0);
+    // …and the control is still there to try again on the row that was clicked.
+    await expect(setControl(page, BETA.name)).toBeVisible();
+    expect(api.puts.map((b) => b.workspace_id), "the refused click sent one put, for the clicked row").toEqual([
+      BETA.id,
+    ]);
+
+    // The server never acknowledged a change, so a RE-READ must still answer
+    // `alpha`. This shape has no Retry button (the list is on screen), so the
+    // re-read is the browser's own reload, which re-runs the page's load().
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.locator("main li")).toHaveCount(2);
+    await expect(badge(page, ALPHA.name)).toBeVisible();
+    await expect(badge(page, BETA.name)).toHaveCount(0);
+    await expect(setControl(page, BETA.name)).toBeVisible();
+    await expect(setControl(page, ALPHA.name)).toHaveCount(0);
+    expect(page.url(), "the reload of the picker must stay on the picker").toContain("/workspace-picker");
+    expect(api.defaultId, "the failed write must not have changed the stored default in the stub either").toBe(
+      ALPHA.id,
+    );
+  });
+}
 
 test("picker: the control is offered exactly where the badge is not", async ({ page }) => {
   // The production shape this action was found on: NO default at all

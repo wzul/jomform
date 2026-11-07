@@ -52,11 +52,11 @@ func (s *Server) generateQR(
 		return nil, generateQROut{}, err
 	}
 	if strings.TrimSpace(in.FormSlug) == "" {
-		return nil, generateQROut{}, errors.New("form_slug diperlukan")
+		return nil, generateQROut{}, errors.New("form_slug is required")
 	}
 	// Verify the form exists + is published in this account.
 	if s.deps.Forms == nil {
-		return nil, generateQROut{}, errors.New("forms tidak tersedia")
+		return nil, generateQROut{}, errors.New("forms not available")
 	}
 	forms, ferr := s.deps.Forms.ListByAccount(ctx, accountID)
 	if ferr != nil {
@@ -70,21 +70,21 @@ func (s *Server) generateQR(
 		}
 	}
 	if form == nil {
-		return nil, generateQROut{}, errors.New("borang tidak dijumpai")
+		return nil, generateQROut{}, errors.New("form not found")
 	}
 	if form.Status != dbstore.FormStatusPublished {
-		return nil, generateQROut{}, errors.New("borang mesti diterbitkan dahulu")
+		return nil, generateQROut{}, errors.New("the form must be published first")
 	}
 	target := s.formPublicURLForAccount(ctx, accountID, in.FormSlug)
 	if target == "" {
-		return nil, generateQROut{}, errors.New("URL awam borang tidak dapat diselesaikan")
+		return nil, generateQROut{}, errors.New("the form's public URL could not be resolved")
 	}
 	if table := strings.TrimSpace(in.Table); table != "" {
 		target = target + "?table=" + urlQueryEscape(table)
 	}
 	png, qerr := qrcode.Encode(target, qrcode.Medium, 512)
 	if qerr != nil {
-		return nil, generateQROut{}, fmt.Errorf("gagal menjana QR: %w", qerr)
+		return nil, generateQROut{}, fmt.Errorf("failed to generate the QR: %w", qerr)
 	}
 	// The on-platform QR endpoint (same origin as the form's public URL).
 	origin := target
@@ -117,7 +117,7 @@ func (s *Server) getMenuPage(
 	ctx context.Context, _ *mcp.CallToolRequest, in menuPageRefIn,
 ) (*mcp.CallToolResult, *dbstore.MenuPage, error) {
 	if strings.TrimSpace(in.FormID) == "" {
-		return nil, nil, errors.New("form_id diperlukan")
+		return nil, nil, errors.New("form_id is required")
 	}
 	// Issue #307: resolve the owning account across the user's workspaces (read
 	// scope is enforced by resolveFormAccount).
@@ -126,11 +126,11 @@ func (s *Server) getMenuPage(
 		return nil, nil, err
 	}
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	f, err := s.deps.Forms.GetByID(ctx, acc, in.FormID)
 	if err != nil || f == nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	if menu := dbstore.MenuFromConfig(f.Config); menu != nil {
 		return nil, menu, nil
@@ -161,18 +161,18 @@ func (s *Server) setMenuPage(
 	ctx context.Context, _ *mcp.CallToolRequest, in setMenuPageIn,
 ) (*mcp.CallToolResult, map[string]string, error) {
 	if strings.TrimSpace(in.FormID) == "" {
-		return nil, nil, errors.New("form_id diperlukan")
+		return nil, nil, errors.New("form_id is required")
 	}
 	acc, err := s.requireFormWrite(ctx, in.FormID)
 	if err != nil {
 		return nil, nil, err
 	}
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	f, err := s.deps.Forms.GetByID(ctx, acc, in.FormID)
 	if err != nil || f == nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	menu := &dbstore.MenuPage{
 		Enabled:       in.Enabled,

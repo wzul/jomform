@@ -27,10 +27,10 @@ type listFormSubmissionsIn struct {
 // any of the user's workspaces (ownership enforced per store query). Read-only.
 func (s *Server) listFormSubmissions(ctx context.Context, _ *mcp.CallToolRequest, in listFormSubmissionsIn) (*mcp.CallToolResult, map[string]any, error) {
 	if s.deps.Submissions == nil {
-		return nil, nil, fmt.Errorf("submissions tidak tersedia")
+		return nil, nil, fmt.Errorf("submissions not available")
 	}
 	if in.FormID == "" {
-		return nil, nil, fmt.Errorf("form_id wajib")
+		return nil, nil, fmt.Errorf("form_id is required")
 	}
 	acc, err := s.resolveFormAccount(ctx, in.FormID)
 	if err != nil {

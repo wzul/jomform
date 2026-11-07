@@ -46,7 +46,7 @@ func (s *Server) listEmailDeliveries(
 		return nil, nil, err
 	}
 	if s.deps.EmailDeliveryEvents == nil {
-		return nil, nil, errors.New("store penghantaran emel tidak dikonfigurasi")
+		return nil, nil, errors.New("email delivery store not configured")
 	}
 	f := dbstore.DeliveryFilter{
 		AccountIDs: accs,

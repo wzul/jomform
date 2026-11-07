@@ -34,7 +34,7 @@ func (s *Server) listTemplatesMCP(
 	ctx context.Context, _ *mcp.CallToolRequest, _ emptyIn,
 ) (*mcp.CallToolResult, *listOutput[templateOut], error) {
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	forms, err := s.deps.Forms.ListTemplates(ctx)
 	if err != nil {
@@ -110,10 +110,10 @@ func (s *Server) useTemplateMCP(
 		return nil, nil, err
 	}
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	if in.Slug == "" && in.TemplateID == "" {
-		return nil, nil, errors.New("slug atau template_id wajib")
+		return nil, nil, errors.New("slug or template_id is required")
 	}
 	// Card t_7546eda5: this clone MINTS a real form row (draft, and publishable —
 	// served at /f/<slug> like any other), so it is the second MCP door into the
@@ -133,7 +133,7 @@ func (s *Server) useTemplateMCP(
 		tpl, err = s.deps.Forms.TemplateBySlug(ctx, in.Slug)
 	}
 	if err != nil {
-		return nil, nil, fmt.Errorf("template tidak dijumpai")
+		return nil, nil, fmt.Errorf("template not found")
 	}
 	// Card t_ef3b0573: the clone below copies tpl.Theme verbatim onto a new
 	// form, whose buyer page serves theme.custom_js as live code. The write
@@ -198,7 +198,7 @@ func (s *Server) listOwnTemplatesMCP(
 		return nil, nil, err
 	}
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	rows, err := s.deps.Forms.ListTemplatesByAccount(ctx, acc)
 	if err != nil {
@@ -232,14 +232,14 @@ func (s *Server) createTemplateMCP(
 		return nil, nil, err
 	}
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	title := strings.TrimSpace(in.Title)
 	config, theme := in.Config, in.Theme
 	if in.FormID != "" {
 		src, gerr := s.deps.Forms.GetByID(ctx, acc, in.FormID)
 		if gerr != nil {
-			return nil, nil, errors.New("borang tidak dijumpai")
+			return nil, nil, errors.New("form not found")
 		}
 		config, theme = src.Config, src.Theme
 		if title == "" {
@@ -247,7 +247,7 @@ func (s *Server) createTemplateMCP(
 		}
 	}
 	if title == "" {
-		return nil, nil, errors.New("title atau form_id wajib")
+		return nil, nil, errors.New("title or form_id is required")
 	}
 	// Card t_ef3b0573: a template's theme is cloned onto a real form by
 	// use_template and the buyer page serves theme.custom_js verbatim, so a
@@ -321,14 +321,14 @@ func (s *Server) updateTemplateMCP(
 		return nil, nil, err
 	}
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	if in.TemplateID == "" {
-		return nil, nil, errors.New("template_id wajib")
+		return nil, nil, errors.New("template_id is required")
 	}
 	existing, gerr := s.deps.Forms.TemplateByIDForAccount(ctx, acc, in.TemplateID)
 	if gerr != nil {
-		return nil, nil, errors.New("template tidak dijumpai")
+		return nil, nil, errors.New("template not found")
 	}
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
@@ -385,13 +385,13 @@ func (s *Server) deleteTemplateMCP(
 		return nil, nil, err
 	}
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	if in.TemplateID == "" {
-		return nil, nil, errors.New("template_id wajib")
+		return nil, nil, errors.New("template_id is required")
 	}
 	if err := s.deps.Forms.SoftDeleteTemplate(ctx, acc, in.TemplateID); err != nil {
-		return nil, nil, errors.New("template tidak dijumpai")
+		return nil, nil, errors.New("template not found")
 	}
 	return nil, map[string]string{"status": "deleted", "template_id": in.TemplateID}, nil
 }

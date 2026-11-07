@@ -36,7 +36,7 @@ func (s *Server) getRealtimeStatus(
 		"stream_url":    "/v1/rest/events/stream",
 		"events":        []string{"sale.paid", "sale.failed", "response.submitted", "subscription.charged", "sale.refunded"},
 		"sound_enabled": st.SoundEnabled,
-		"note":          "Sambungkan ke stream_url (SSE, autentikasi sesi/API key) untuk menerima peristiwa jualan/respon secara langsung. sound_enabled mengawal bunyi beep pada dashboard.",
+		"note":          "Connect to stream_url (SSE, session/API key auth) to receive sale/response events live. sound_enabled controls the beep on the dashboard.",
 	}, nil
 }
 

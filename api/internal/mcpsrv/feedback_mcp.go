@@ -60,12 +60,12 @@ import (
 func (s *Server) feedbackScopeFor(ctx context.Context) (dbstore.FeedbackScope, error) {
 	id := IdentityFromContext(ctx)
 	if id == nil {
-		return dbstore.FeedbackScope{}, errors.New("token tiada atau tidak sah")
+		return dbstore.FeedbackScope{}, errors.New("token missing or invalid")
 	}
 	if id.UserID == "" {
 		return dbstore.FeedbackScope{}, errors.New(
-			"maklum balas ialah data peribadi pengguna — API key tidak boleh mengaksesnya. " +
-				"Guna token OAuth (terikat pada pengguna) atau papan pemuka /feedback.")
+			"feedback is users' personal data — an API key cannot access it. " +
+				"Use an OAuth token (bound to a user) or the /feedback dashboard.")
 	}
 	if s.isSuperAdmin(ctx) {
 		return dbstore.FeedbackAdminScope(), nil
@@ -76,7 +76,7 @@ func (s *Server) feedbackScopeFor(ctx context.Context) (dbstore.FeedbackScope, e
 // feedbackStore returns the feedback store or an actionable error.
 func (s *Server) feedbackStore() (*dbstore.FeedbackThreadStore, error) {
 	if s.deps == nil || s.deps.Feedback == nil {
-		return nil, errors.New("sistem maklum balas tidak dikonfigurasi")
+		return nil, errors.New("feedback system not configured")
 	}
 	return s.deps.Feedback, nil
 }
@@ -123,7 +123,7 @@ func (s *Server) listFeedback(ctx context.Context, _ *mcp.CallToolRequest, in li
 	}
 	status := strings.ToLower(strings.TrimSpace(in.Status))
 	if status != "" && !dbstore.ValidFeedbackStatus(status) {
-		return nil, nil, fmt.Errorf("status tidak sah: %q (open|in_progress|resolved|closed)", in.Status)
+		return nil, nil, fmt.Errorf("invalid status: %q (open|in_progress|resolved|closed)", in.Status)
 	}
 	page, limit := in.Page, in.Limit
 	if page < 1 {
@@ -187,12 +187,12 @@ func (s *Server) getFeedbackThread(ctx context.Context, _ *mcp.CallToolRequest, 
 		return nil, nil, err
 	}
 	if strings.TrimSpace(in.ThreadID) == "" {
-		return nil, nil, errors.New("thread_id wajib")
+		return nil, nil, errors.New("thread_id is required")
 	}
 	th, err := store.Thread(ctx, sc, in.ThreadID)
 	if err != nil {
 		if errors.Is(err, dbstore.ErrFeedbackNotFound) {
-			return nil, nil, errors.New("thread maklum balas tidak dijumpai")
+			return nil, nil, errors.New("feedback thread not found")
 		}
 		return nil, nil, fmt.Errorf("db: %w", err)
 	}
@@ -263,10 +263,10 @@ func (s *Server) replyFeedback(ctx context.Context, _ *mcp.CallToolRequest, in r
 	}
 	body := strings.TrimSpace(in.Body)
 	if len(body) < 10 {
-		return nil, nil, errors.New("sila tulis sekurang-kurangnya 10 aksara")
+		return nil, nil, errors.New("please write at least 10 characters")
 	}
 	if len(body) > 5000 {
-		return nil, nil, errors.New("mesej terlalu panjang (maksimum 5000 aksara)")
+		return nil, nil, errors.New("message too long (maximum 5000 characters)")
 	}
 
 	authorKind := dbstore.FeedbackMessageAuthorUser
@@ -282,13 +282,13 @@ func (s *Server) replyFeedback(ctx context.Context, _ *mcp.CallToolRequest, in r
 			authorID = id.UserID
 		}
 		if authorID == "" {
-			return nil, nil, errors.New("token tiada atau tidak sah")
+			return nil, nil, errors.New("token missing or invalid")
 		}
 	}
 	m, err := store.AddMessage(ctx, sc, in.ThreadID, authorKind, authorID, body)
 	if err != nil {
 		if errors.Is(err, dbstore.ErrFeedbackNotFound) {
-			return nil, nil, errors.New("thread maklum balas tidak dijumpai")
+			return nil, nil, errors.New("feedback thread not found")
 		}
 		return nil, nil, fmt.Errorf("db: %w", err)
 	}
@@ -347,16 +347,16 @@ func (s *Server) retryFeedbackNotify(ctx context.Context, _ *mcp.CallToolRequest
 		return nil, retryFeedbackNotifyOut{}, err
 	}
 	if s.deps == nil || s.deps.RetryFeedbackNotify == nil {
-		return nil, retryFeedbackNotifyOut{}, errors.New("sistem maklum balas tidak dikonfigurasi")
+		return nil, retryFeedbackNotifyOut{}, errors.New("feedback system not configured")
 	}
 	threadID := strings.TrimSpace(in.ThreadID)
 	if threadID == "" {
-		return nil, retryFeedbackNotifyOut{}, errors.New("thread_id wajib")
+		return nil, retryFeedbackNotifyOut{}, errors.New("thread_id is required")
 	}
 	outcome, err := s.deps.RetryFeedbackNotify(ctx, threadID)
 	if err != nil {
 		if errors.Is(err, dbstore.ErrFeedbackNotFound) {
-			return nil, retryFeedbackNotifyOut{}, errors.New("thread maklum balas tidak dijumpai")
+			return nil, retryFeedbackNotifyOut{}, errors.New("feedback thread not found")
 		}
 		return nil, retryFeedbackNotifyOut{}, fmt.Errorf("db: %w", err)
 	}
@@ -397,14 +397,14 @@ func (s *Server) setFeedbackStatus(ctx context.Context, _ *mcp.CallToolRequest, 
 	}
 	status := strings.ToLower(strings.TrimSpace(in.Status))
 	if !dbstore.ValidFeedbackStatus(status) {
-		return nil, nil, fmt.Errorf("status tidak sah: %q (open|in_progress|resolved|closed)", in.Status)
+		return nil, nil, fmt.Errorf("invalid status: %q (open|in_progress|resolved|closed)", in.Status)
 	}
 	if strings.TrimSpace(in.ThreadID) == "" {
-		return nil, nil, errors.New("thread_id wajib")
+		return nil, nil, errors.New("thread_id is required")
 	}
 	if err := store.SetStatus(ctx, dbstore.FeedbackAdminScope(), in.ThreadID, status); err != nil {
 		if errors.Is(err, dbstore.ErrFeedbackNotFound) {
-			return nil, nil, errors.New("thread maklum balas tidak dijumpai")
+			return nil, nil, errors.New("feedback thread not found")
 		}
 		return nil, nil, fmt.Errorf("db: %w", err)
 	}

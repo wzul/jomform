@@ -49,7 +49,7 @@ func (s *Server) setFormChipOverride(
 	ctx context.Context, _ *mcp.CallToolRequest, in formOverrideIn,
 ) (*mcp.CallToolResult, map[string]string, error) {
 	if s.deps.Forms == nil || s.decKey == nil {
-		return nil, nil, errors.New("override tidak tersedia")
+		return nil, nil, errors.New("override not available")
 	}
 	// Issue #307: resolve + RBAC-gate the owning account (CHIP creds are admin-only).
 	acc, err := s.formForAdmin(ctx, in.FormID)
@@ -97,7 +97,7 @@ func (s *Server) captureSaleMCP(
 ) (*mcp.CallToolResult, map[string]string, error) {
 	pay := s.pay
 	if pay == nil {
-		return nil, nil, errors.New("payments tidak aktif")
+		return nil, nil, errors.New("payments not active")
 	}
 	acc, err := s.requireSaleWrite(ctx, in.RefCode)
 	if err != nil {
@@ -105,7 +105,7 @@ func (s *Server) captureSaleMCP(
 	}
 	sale, err := s.deps.Sales.ByRefCode(ctx, in.RefCode)
 	if err != nil || sale.AccountID != acc {
-		return nil, nil, errors.New("jualan tidak dijumpai")
+		return nil, nil, errors.New("sale not found")
 	}
 	if err := pay.CaptureSale(ctx, sale, in.AmountSen); err != nil {
 		return nil, nil, err
@@ -121,7 +121,7 @@ func (s *Server) releaseSaleMCP(
 ) (*mcp.CallToolResult, map[string]string, error) {
 	pay := s.pay
 	if pay == nil {
-		return nil, nil, errors.New("payments tidak aktif")
+		return nil, nil, errors.New("payments not active")
 	}
 	acc, err := s.requireSaleWrite(ctx, in.RefCode)
 	if err != nil {
@@ -129,7 +129,7 @@ func (s *Server) releaseSaleMCP(
 	}
 	sale, err := s.deps.Sales.ByRefCode(ctx, in.RefCode)
 	if err != nil || sale.AccountID != acc {
-		return nil, nil, errors.New("jualan tidak dijumpai")
+		return nil, nil, errors.New("sale not found")
 	}
 	if err := pay.ReleaseSale(ctx, sale); err != nil {
 		return nil, nil, err
@@ -151,7 +151,7 @@ func (s *Server) refundSaleMCP(
 ) (*mcp.CallToolResult, map[string]any, error) {
 	pay := s.pay
 	if pay == nil {
-		return nil, nil, errors.New("payments tidak aktif")
+		return nil, nil, errors.New("payments not active")
 	}
 	acc, err := s.requireSaleWrite(ctx, in.RefCode)
 	if err != nil {
@@ -159,7 +159,7 @@ func (s *Server) refundSaleMCP(
 	}
 	sale, err := s.deps.Sales.ByRefCode(ctx, in.RefCode)
 	if err != nil || sale.AccountID != acc {
-		return nil, nil, errors.New("jualan tidak dijumpai")
+		return nil, nil, errors.New("sale not found")
 	}
 	res, err := pay.RefundSale(ctx, sale, in.AmountSen)
 	if err != nil {
@@ -212,7 +212,7 @@ func (s *Server) captureAllPendingMCP(
 ) (*mcp.CallToolResult, captureAllPendingOut, error) {
 	pay := s.pay
 	if pay == nil {
-		return nil, captureAllPendingOut{}, errors.New("payments tidak aktif")
+		return nil, captureAllPendingOut{}, errors.New("payments not active")
 	}
 	accs, err := s.accountScopes(ctx, false)
 	if err != nil {

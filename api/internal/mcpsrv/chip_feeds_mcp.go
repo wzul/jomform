@@ -50,7 +50,7 @@ func (s *Server) getFormChipFeedsMCP(
 	ctx context.Context, _ *mcp.CallToolRequest, in formRefIn,
 ) (*mcp.CallToolResult, *listOutput[chipFeedOut], error) {
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	// Issue #307: the form may live in any of the user's workspaces.
 	acc, err := s.resolveFormAccount(ctx, in.FormID)
@@ -120,7 +120,7 @@ func (s *Server) setFormChipFeedsMCP(
 	ctx context.Context, _ *mcp.CallToolRequest, in chipFeedsIn,
 ) (*mcp.CallToolResult, map[string]string, error) {
 	if s.deps.Forms == nil || s.decKey == nil {
-		return nil, nil, errors.New("feeds tidak tersedia")
+		return nil, nil, errors.New("feeds not available")
 	}
 	// Issue #307: resolve + RBAC-gate the owning account across the user's workspaces.
 	acc, err := s.requireFormWrite(ctx, in.FormID)

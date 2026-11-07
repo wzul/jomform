@@ -122,7 +122,8 @@ func Enabled(cfg map[string]any) bool {
 }
 
 // Validate checks the field-registration contract. Returns a human-readable
-// error message (Malay, matching the codebase) when the contract is invalid.
+// error message (English wire text; machine tokens such as `field_id` stay
+// verbatim) when the contract is invalid.
 //
 // Card t_73a5db6e: it also refuses an UNSATISFIABLE contract — a `required:true`
 // field whose controls do not exist in the HTML. The buyer's page can only

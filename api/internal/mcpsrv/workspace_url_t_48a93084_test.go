@@ -62,7 +62,7 @@ func TestMCPCNAMEHostFollowsTheFlag(t *testing.T) {
 		{"self-hosted", true, "http://localhost:18099", "localhost:18099"},
 		{"self-hosted with a subpath install", true, "https://forms.example.com:8443/app/", "forms.example.com:8443"},
 		// An install with no usable origin must not print an empty arrow.
-		{"self-hosted with no usable origin", true, "", "asal pemasangan anda"},
+		{"self-hosted with no usable origin", true, "", "your installation's origin"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -28,7 +28,7 @@ package mcpsrv
 //
 // BITE: drop the hasGalleryAddress() term in publishFormMCP (and the
 // AllGalleryTemplates() exemption in bulkFormsMCP) and case 1 is refused with
-// "akaun ini belum ada workspace" over a row the gallery would have served.
+// "this account has no workspace yet" over a row the gallery would have served.
 //
 // Runs against a real Postgres (JOMFORM_TEST_DATABASE_URL); skipped when unset.
 

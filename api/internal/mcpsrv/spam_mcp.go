@@ -46,7 +46,7 @@ func (s *Server) listSpamSubmissions(ctx context.Context, _ *mcp.CallToolRequest
 		return nil, nil, err
 	}
 	if s.deps.Submissions == nil {
-		return nil, nil, fmt.Errorf("submissions tidak tersedia")
+		return nil, nil, fmt.Errorf("submissions not available")
 	}
 	page, limit := in.Page, in.Limit
 	if page < 1 {
@@ -87,10 +87,10 @@ type unspamSubmissionIn struct {
 // of the user's workspaces (up to the caller's role per workspace).
 func (s *Server) unspamSubmission(ctx context.Context, _ *mcp.CallToolRequest, in unspamSubmissionIn) (*mcp.CallToolResult, map[string]any, error) {
 	if s.deps.Submissions == nil {
-		return nil, nil, fmt.Errorf("submissions tidak tersedia")
+		return nil, nil, fmt.Errorf("submissions not available")
 	}
 	if in.ID == "" {
-		return nil, nil, fmt.Errorf("id wajib")
+		return nil, nil, fmt.Errorf("id is required")
 	}
 	acc, err := s.resolveEntityAccount(ctx, func(acc string) error {
 		sub, err := s.deps.Submissions.ByID(ctx, in.ID)
@@ -122,7 +122,7 @@ func (s *Server) listSpamSales(ctx context.Context, _ *mcp.CallToolRequest, in l
 		return nil, nil, err
 	}
 	if s.deps.Sales == nil {
-		return nil, nil, fmt.Errorf("sales tidak tersedia")
+		return nil, nil, fmt.Errorf("sales not available")
 	}
 	page, limit := in.Page, in.Limit
 	if page < 1 {
@@ -163,10 +163,10 @@ type unspamSaleIn struct {
 // (manage/admin role). Issue #307: the sale may live in any of the user's workspaces.
 func (s *Server) unspamSale(ctx context.Context, _ *mcp.CallToolRequest, in unspamSaleIn) (*mcp.CallToolResult, map[string]any, error) {
 	if s.deps.Sales == nil {
-		return nil, nil, fmt.Errorf("sales tidak tersedia")
+		return nil, nil, fmt.Errorf("sales not available")
 	}
 	if in.RefCode == "" {
-		return nil, nil, fmt.Errorf("ref_code wajib")
+		return nil, nil, fmt.Errorf("ref_code is required")
 	}
 	acc, err := s.requireSaleWrite(ctx, in.RefCode)
 	if err != nil {
@@ -174,7 +174,7 @@ func (s *Server) unspamSale(ctx context.Context, _ *mcp.CallToolRequest, in unsp
 	}
 	sale, err := s.deps.Sales.ByRefCode(ctx, in.RefCode)
 	if err != nil || sale.AccountID != acc {
-		return nil, nil, fmt.Errorf("jualan tidak dijumpai")
+		return nil, nil, fmt.Errorf("sale not found")
 	}
 	if err := s.deps.Sales.UnSpam(ctx, sale.ID); err != nil {
 		return nil, nil, fmt.Errorf("db: %w", err)

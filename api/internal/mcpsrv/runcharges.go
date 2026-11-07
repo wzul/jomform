@@ -20,7 +20,7 @@ func (s *Server) runDueCharges(
 		return nil, emptyOut{}, err
 	}
 	if s.pay == nil {
-		return nil, emptyOut{}, errors.New("payments tidak aktif")
+		return nil, emptyOut{}, errors.New("payments not active")
 	}
 	if err := s.pay.RunDueCharges(ctx); err != nil && err.Error() != "no due subscriptions" {
 		return nil, emptyOut{}, err
@@ -44,17 +44,17 @@ func (s *Server) updateSubscriptionCard(
 		return nil, nil, err
 	}
 	if in.Email == "" {
-		return nil, nil, errors.New("email wajib")
+		return nil, nil, errors.New("email is required")
 	}
 	if s.pay == nil {
-		return nil, nil, errors.New("payments tidak aktif")
+		return nil, nil, errors.New("payments not active")
 	}
 	sub, err := s.deps.Subs.ByEmail(ctx, accountID, in.Email)
 	if err != nil {
-		return nil, nil, errors.New("langganan tidak dijumpai")
+		return nil, nil, errors.New("subscription not found")
 	}
 	if sub.Status == dbstore.SubCanceled {
-		return nil, nil, errors.New("langganan telah dibatalkan")
+		return nil, nil, errors.New("subscription has been cancelled")
 	}
 	p, err := s.pay.CreateUpdateCardPurchase(ctx, sub)
 	if err != nil {
@@ -86,7 +86,7 @@ func (s *Server) retrySubscription(
 		return nil, nil, err
 	}
 	if in.SubscriptionID == "" && in.Email == "" {
-		return nil, nil, errors.New("subscription_id atau email wajib")
+		return nil, nil, errors.New("subscription_id or email is required")
 	}
 	var sub *dbstore.Subscription
 	if in.SubscriptionID != "" {
@@ -95,12 +95,12 @@ func (s *Server) retrySubscription(
 		sub, err = s.deps.Subs.ByEmail(ctx, accountID, in.Email)
 	}
 	if err != nil || sub == nil {
-		return nil, nil, errors.New("langganan tidak dijumpai")
+		return nil, nil, errors.New("subscription not found")
 	}
 	was := sub.Status
 	if err := s.deps.Subs.Reactivate(ctx, accountID, sub.ID); err != nil {
 		if err == dbstore.ErrNotPastDue {
-			return nil, nil, errors.New("hanya langganan past_due boleh dicuba semula (status: " + was + ")")
+			return nil, nil, errors.New("only past_due subscriptions can be retried (status: " + was + ")")
 		}
 		return nil, nil, err
 	}

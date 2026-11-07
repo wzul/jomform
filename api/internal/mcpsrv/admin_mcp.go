@@ -86,7 +86,7 @@ func (s *Server) adminMediaUsage(ctx context.Context, _ *mcp.CallToolRequest, _ 
 		return nil, nil, err
 	}
 	if s.deps.Media == nil {
-		return nil, nil, errors.New("media tidak tersedia")
+		return nil, nil, errors.New("media not available")
 	}
 	rows, err := s.deps.Media.UsageByWorkspace(ctx)
 	if err != nil {
@@ -134,7 +134,7 @@ func (s *Server) adminListSales(ctx context.Context, _ *mcp.CallToolRequest, in 
 		return nil, nil, err
 	}
 	if s.deps.Sales == nil {
-		return nil, nil, errors.New("sales tidak tersedia")
+		return nil, nil, errors.New("sales not available")
 	}
 	page, limit := in.Page, in.Limit
 	if page < 1 {
@@ -158,11 +158,11 @@ func (s *Server) adminListSales(ctx context.Context, _ *mcp.CallToolRequest, in 
 	var err error
 	if in.WorkspaceID != "" {
 		if s.deps.Accounts == nil {
-			return nil, nil, errors.New("accounts tidak tersedia")
+			return nil, nil, errors.New("accounts not available")
 		}
 		a, aerr := s.deps.Accounts.ByWorkspaceID(ctx, in.WorkspaceID)
 		if aerr != nil || a == nil {
-			return nil, nil, errors.New("workspace tidak dijumpai")
+			return nil, nil, errors.New("workspace not found")
 		}
 		rows, total, err = s.deps.Sales.ListFilteredPage(ctx, []string{a.ID}, f, page, limit)
 	} else {
@@ -289,7 +289,7 @@ func (s *Server) adminEmailDeliveries(ctx context.Context, _ *mcp.CallToolReques
 		return nil, nil, err
 	}
 	if s.deps.EmailDeliveryEvents == nil {
-		return nil, nil, errors.New("store penghantaran emel tidak dikonfigurasi")
+		return nil, nil, errors.New("email delivery store not configured")
 	}
 	f := dbstore.DeliveryFilter{
 		SaleRef:   in.SaleRef,
@@ -340,7 +340,7 @@ func (s *Server) adminSystemHealth(ctx context.Context, _ *mcp.CallToolRequest, 
 			out.QueueDepth = n
 		}
 	} else {
-		out.QueueNote = "queue tidak dikonfigurasi (dev)"
+		out.QueueNote = "queue not configured (dev)"
 	}
 	return nil, out, nil
 }
@@ -373,7 +373,7 @@ func (s *Server) adminDeadLetterEvents(ctx context.Context, _ *mcp.CallToolReque
 		return nil, nil, err
 	}
 	if s.deps.WebhookEvents == nil {
-		return nil, nil, errors.New("store peristiwa webhook tidak dikonfigurasi")
+		return nil, nil, errors.New("webhook event store not configured")
 	}
 	events, err := s.deps.WebhookEvents.ListDead(ctx, in.Limit)
 	if err != nil {
@@ -414,21 +414,21 @@ func (s *Server) adminRequeueDeadLetterEvent(ctx context.Context, _ *mcp.CallToo
 		return nil, nil, err
 	}
 	if s.deps.WebhookEvents == nil {
-		return nil, nil, errors.New("store peristiwa webhook tidak dikonfigurasi")
+		return nil, nil, errors.New("webhook event store not configured")
 	}
 	if strings.TrimSpace(in.DedupKey) == "" {
-		return nil, nil, errors.New("dedup_key wajib diisi")
+		return nil, nil, errors.New("dedup_key is required")
 	}
 	ok, err := s.deps.WebhookEvents.RequeueDead(ctx, in.DedupKey)
 	if err != nil {
 		return nil, nil, err
 	}
 	if !ok {
-		return nil, nil, errors.New("peristiwa tidak dijumpai atau bukan dalam keadaan dead")
+		return nil, nil, errors.New("event not found or not in a dead state")
 	}
 	return nil, map[string]any{
 		"requeued":  true,
 		"dedup_key": in.DedupKey,
-		"note":      "peristiwa akan dicuba semula oleh sweep replay",
+		"note":      "the event will be retried by the replay sweep",
 	}, nil
 }

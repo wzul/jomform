@@ -76,17 +76,17 @@ func (s *Server) convertCurrency(
 ) (*mcp.CallToolResult, map[string]any, error) {
 	from, to := normalizeCurrencyCode(in.From), normalizeCurrencyCode(in.To)
 	if from == "" {
-		return nil, nil, errors.New("from mesti kod mata wang ISO 4217 tiga huruf (cth JPY, USD, MYR)")
+		return nil, nil, errors.New("from must be a three-letter ISO 4217 currency code (e.g. JPY, USD, MYR)")
 	}
 	if to == "" {
-		return nil, nil, errors.New("to mesti kod mata wang ISO 4217 tiga huruf (cth MYR, USD)")
+		return nil, nil, errors.New("to must be a three-letter ISO 4217 currency code (e.g. MYR, USD)")
 	}
 	if s.deps.Currency == nil {
-		return nil, nil, errors.New("kadar mata wang tidak tersedia: cache BNM tidak disambung")
+		return nil, nil, errors.New("currency rates not available: BNM cache not connected")
 	}
 	converted, ok := s.deps.Currency.ConvertMinor(ctx, from, to, in.AmountMinor)
 	if !ok {
-		return nil, nil, fmt.Errorf("kadar %s → %s tiada dalam cache BNM — guna get_currency_rates untuk senarai kod yang ada", from, to)
+		return nil, nil, fmt.Errorf("rate %s → %s is not in the BNM cache — use get_currency_rates for the list of available codes", from, to)
 	}
 	return nil, map[string]any{
 		"from":            from,
@@ -114,7 +114,7 @@ func (s *Server) setWorkspaceCurrency(
 		return nil, nil, err
 	}
 	if !dbstore.IsSupportedCurrency(in.Currency) {
-		return nil, nil, errors.New("mata wang tidak disokong")
+		return nil, nil, errors.New("currency not supported")
 	}
 	sp, err := s.workspacesStore()
 	if err != nil {

@@ -35,7 +35,7 @@ import (
 // was built without a database (bare-mode tests, or SES unconfigured).
 func (s *Server) suppressionsStore() (*dbstore.SuppressionStore, error) {
 	if s.deps == nil || s.deps.Suppressions == nil {
-		return nil, errors.New("senarai suppression tidak dikonfigurasi")
+		return nil, errors.New("suppression list not configured")
 	}
 	return s.deps.Suppressions, nil
 }
@@ -118,14 +118,14 @@ func (s *Server) adminAddSuppression(ctx context.Context, _ *mcp.CallToolRequest
 	}
 	addr := strings.ToLower(strings.TrimSpace(in.Email))
 	if !auth.ValidEmail(addr) {
-		return nil, nil, errors.New("emel tidak sah")
+		return nil, nil, errors.New("invalid email")
 	}
 	reason := strings.ToLower(strings.TrimSpace(in.Reason))
 	if reason == "" {
 		reason = dbstore.SuppressionReasonManual
 	}
 	if !dbstore.IsCanonicalReason(reason) {
-		return nil, nil, errors.New("sebab tidak sah (hard_bounce | complaint | manual)")
+		return nil, nil, errors.New("invalid reason (hard_bounce | complaint | manual)")
 	}
 	created, err := store.Add(ctx, addr, reason, dbstore.SuppressionSourceManual,
 		strings.TrimSpace(in.Note), s.userIDFor(ctx))
@@ -159,18 +159,18 @@ func (s *Server) adminRemoveSuppression(ctx context.Context, _ *mcp.CallToolRequ
 	}
 	addr := strings.ToLower(strings.TrimSpace(in.Email))
 	if addr == "" {
-		return nil, nil, errors.New("emel wajib diisi")
+		return nil, nil, errors.New("email is required")
 	}
 	removed, err := store.RemoveIfPresent(ctx, addr)
 	if err != nil {
 		return nil, nil, fmt.Errorf("db: %w", err)
 	}
 	if !removed {
-		return nil, nil, errors.New("tiada dalam senarai")
+		return nil, nil, errors.New("not in the list")
 	}
 	return nil, map[string]any{
 		"status": "removed", "email": addr,
-		"note": "emel ke alamat ini akan dihantar semula",
+		"note": "email to this address will be sent again",
 	}, nil
 }
 

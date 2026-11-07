@@ -1005,10 +1005,10 @@ func (s *Server) registerTools() {
 func (s *Server) requireWriteScope(ctx context.Context) error {
 	id := IdentityFromContext(ctx)
 	if id == nil {
-		return errors.New("token tiada atau tidak sah")
+		return errors.New("token missing or invalid")
 	}
 	if !dbstore.ScopeHasWrite(id.Scopes) {
-		return errors.New("scope tidak mencukupi (perlu readwrite)")
+		return errors.New("insufficient scope (needs readwrite)")
 	}
 	return nil
 }
@@ -1030,10 +1030,10 @@ func (s *Server) requireWriteScopeIn(ctx context.Context, _ string) error {
 func (s *Server) accountAndScope(ctx context.Context, write bool) (accountID string, err error) {
 	id := IdentityFromContext(ctx)
 	if id == nil {
-		return "", fmt.Errorf("token tiada atau tidak sah")
+		return "", fmt.Errorf("token missing or invalid")
 	}
 	if write && !dbstore.ScopeHasWrite(id.Scopes) {
-		return "", fmt.Errorf("scope tidak mencukupi (perlu readwrite)")
+		return "", fmt.Errorf("insufficient scope (needs readwrite)")
 	}
 	// Per-call scope: if an explicit single account is requested, use it;
 	// otherwise for account-and-write tools we resolve to the caller's first
@@ -1065,7 +1065,7 @@ func (s *Server) accountAndRole(ctx context.Context) (accountID, role string, er
 	}
 	userID := s.userIDFor(ctx)
 	if userID == "" {
-		return "", "", fmt.Errorf("token tiada atau tidak sah")
+		return "", "", fmt.Errorf("token missing or invalid")
 	}
 	// If the call scoped to an explicit workspace, use that workspace's role (already
 	// resolved by resolveScope — issue #307).
@@ -1114,7 +1114,7 @@ func (s *Server) requireAdminRole(ctx context.Context) (accountID string, err er
 		return "", err
 	}
 	if role != "" && role != dbstore.RoleAdmin {
-		return "", fmt.Errorf("perlu admin workspace")
+		return "", fmt.Errorf("workspace admin required")
 	}
 	return accountID, nil
 }
@@ -1134,7 +1134,7 @@ func (s *Server) requireAdminRoleForRead(ctx context.Context) error {
 		return err
 	}
 	if role != "" && role != dbstore.RoleAdmin {
-		return fmt.Errorf("perlu admin workspace")
+		return fmt.Errorf("workspace admin required")
 	}
 	return nil
 }

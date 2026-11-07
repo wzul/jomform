@@ -356,7 +356,7 @@ test("a restore refusal carrying a machine code renders the CODE's sentence, not
   const shown = await readLine(line);
   expect(shown).toContain(EN_MANAGE_REQUIRED);
   expect(shown).not.toContain(ROLE_PROSE);
-  expect(shown).not.toContain("perlu peranan manage");
+  expect(shown).not.toContain("manage or admin role is required");
 
   await expectSurvivesWindow(line, "the coded restore refusal");
   console.log(

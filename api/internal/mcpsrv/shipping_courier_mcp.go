@@ -30,7 +30,7 @@ import (
 // errCouriersUnavailable: the courier wiring is absent (a bare-mode deployment).
 // Refusing loudly is deliberate — a tool that answered "no providers configured"
 // would read as "this deployment has no couriers", which is a different fact.
-var errCouriersUnavailable = errCourierErr("sambungan pembekal penghantaran tidak tersedia")
+var errCouriersUnavailable = errCourierErr("shipping courier connection not available")
 
 // errCourierErr builds a plain error (small helper so the var block above reads
 // as a sentence).
@@ -193,8 +193,8 @@ func (s *Server) connectShippingCourier(
 		// The consent handoff contract, in the tool's own words: the link is
 		// HIS to open, on any device, at a time of his choosing, and the lane
 		// never handles his password.
-		out.HumanStep = "Hantar pautan ini kepada pemilik akaun untuk dibuka sendiri (mana-mana peranti). " +
-			"Jangan buka, jangan taip kata laluan, jangan minta kata laluan. Pautan ini luput — panggil tool ini semula untuk pautan baharu."
+		out.HumanStep = "Send this link to the account owner to open it themselves (any device). " +
+			"Do not open it, do not type the password, do not ask for the password. This link expires — call this tool again for a new link."
 	}
 	for _, st := range s.deps.Couriers.States(ctx, accountID) {
 		if st.Info.Name == outcome.Provider {

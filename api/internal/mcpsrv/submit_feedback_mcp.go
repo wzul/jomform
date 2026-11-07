@@ -64,12 +64,12 @@ func (s *Server) submitFeedback(ctx context.Context, _ *mcp.CallToolRequest, in 
 	// misconfiguration cannot mask the authorization decision (see listFeedback).
 	id := IdentityFromContext(ctx)
 	if id == nil {
-		return nil, submitFeedbackOut{}, errors.New("token tiada atau tidak sah")
+		return nil, submitFeedbackOut{}, errors.New("token missing or invalid")
 	}
 	if id.UserID == "" {
 		return nil, submitFeedbackOut{}, errors.New(
-			"maklum balas ialah data peribadi pengguna — API key tidak boleh memfailkannya. " +
-				"Guna token OAuth (terikat pada pengguna) atau hantar melalui papan pemuka /feedback.")
+			"feedback is users' personal data — an API key cannot file it. " +
+				"Use an OAuth token (bound to a user) or submit through the /feedback dashboard.")
 	}
 	// Gate 2: the credential's write scope.
 	if err := s.requireWriteScope(ctx); err != nil {

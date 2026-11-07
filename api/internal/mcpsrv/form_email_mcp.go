@@ -66,7 +66,7 @@ func (s *Server) getFormEmailSettings(
 	ctx context.Context, _ *mcp.CallToolRequest, in getFormEmailSettingsIn,
 ) (*mcp.CallToolResult, getFormEmailSettingsOut, error) {
 	if s.deps.Forms == nil {
-		return nil, getFormEmailSettingsOut{}, errors.New("forms tidak tersedia")
+		return nil, getFormEmailSettingsOut{}, errors.New("forms not available")
 	}
 	acc, err := s.resolveFormAccount(ctx, in.FormID)
 	if err != nil {
@@ -74,7 +74,7 @@ func (s *Server) getFormEmailSettings(
 	}
 	form, err := s.deps.Forms.GetByID(ctx, acc, in.FormID)
 	if err != nil {
-		return nil, getFormEmailSettingsOut{}, errors.New("borang tidak dijumpai")
+		return nil, getFormEmailSettingsOut{}, errors.New("form not found")
 	}
 	st, err := s.deps.Forms.FormEmailSettings(ctx, in.FormID)
 	if err != nil {
@@ -167,17 +167,17 @@ func (s *Server) setFormEmailSettings(
 	ctx context.Context, _ *mcp.CallToolRequest, in setFormEmailSettingsIn,
 ) (*mcp.CallToolResult, map[string]string, error) {
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	if in.FormID == "" {
-		return nil, nil, errors.New("form_id wajib")
+		return nil, nil, errors.New("form_id is required")
 	}
 	acc, err := s.requireFormWrite(ctx, in.FormID)
 	if err != nil {
 		return nil, nil, err
 	}
 	if _, err := s.deps.Forms.GetByID(ctx, acc, in.FormID); err != nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	// Read-modify-write: omit a field = keep its current value.
 	st, err := s.deps.Forms.FormEmailSettings(ctx, in.FormID)
@@ -230,17 +230,17 @@ func (s *Server) clearFormEmailOverrides(
 	ctx context.Context, _ *mcp.CallToolRequest, in clearFormEmailOverridesIn,
 ) (*mcp.CallToolResult, map[string]string, error) {
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	if in.FormID == "" {
-		return nil, nil, errors.New("form_id wajib")
+		return nil, nil, errors.New("form_id is required")
 	}
 	acc, err := s.requireFormWrite(ctx, in.FormID)
 	if err != nil {
 		return nil, nil, err
 	}
 	if _, err := s.deps.Forms.GetByID(ctx, acc, in.FormID); err != nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	if err := s.deps.Forms.ClearFormEmailOverrides(ctx, in.FormID); err != nil {
 		return nil, nil, err

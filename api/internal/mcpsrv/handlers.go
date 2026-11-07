@@ -120,14 +120,14 @@ type variationIn struct {
 // omitted, but validated when present).
 func validateVariationIn(v variationIn) error {
 	if v.Name == "" {
-		return fmt.Errorf("variation name wajib")
+		return fmt.Errorf("variation name is required")
 	}
 	// Issue #551: *int64 so missing/null is a rejection, not a silent 0.
 	if v.PriceSen == nil || *v.PriceSen < 0 {
-		return fmt.Errorf("variation price_sen mesti >= 0")
+		return fmt.Errorf("variation price_sen must be >= 0")
 	}
 	if v.Stock != nil && *v.Stock < 0 {
-		return fmt.Errorf("variation stok mesti >= 0")
+		return fmt.Errorf("variation stock must be >= 0")
 	}
 	if !urlguard.ValidList(v.Images) {
 		return fmt.Errorf("%s", urlguard.InvalidMessage("variations[].images"))
@@ -137,13 +137,13 @@ func validateVariationIn(v variationIn) error {
 	// monthly.
 	if v.BillingPeriod != nil && *v.BillingPeriod != "" &&
 		*v.BillingPeriod != "month" && *v.BillingPeriod != "year" {
-		return fmt.Errorf("variation billing_period mesti month|year")
+		return fmt.Errorf("variation billing_period must be month|year")
 	}
 	if v.TrialDays != nil && *v.TrialDays < 0 {
-		return fmt.Errorf("variation trial_days mesti >= 0")
+		return fmt.Errorf("variation trial_days must be >= 0")
 	}
 	if v.SubscriptionCharges != nil && *v.SubscriptionCharges < 1 {
-		return fmt.Errorf("variation subscription_charges mesti >= 1")
+		return fmt.Errorf("variation subscription_charges must be >= 1")
 	}
 	return nil
 }
@@ -182,19 +182,19 @@ func (s *Server) createProduct(ctx context.Context, _ *mcp.CallToolRequest, in c
 	// Card t_06851d88: a custom_amount product has no asking price — it is
 	// derived from the limits below — so the requirement does not apply to it.
 	if in.Name == "" {
-		return nil, productOut{}, fmt.Errorf("nama dan price_sen wajib")
+		return nil, productOut{}, fmt.Errorf("name and price_sen are required")
 	}
 	if in.PriceSen != nil && *in.PriceSen < 0 {
-		return nil, productOut{}, fmt.Errorf("price_sen mesti >= 0")
+		return nil, productOut{}, fmt.Errorf("price_sen must be >= 0")
 	}
 	if in.SubscriptionCharges != nil && *in.SubscriptionCharges < 1 {
-		return nil, productOut{}, fmt.Errorf("subscription_charges mesti >= 1 (atau null untuk infinite)")
+		return nil, productOut{}, fmt.Errorf("subscription_charges must be >= 1 (or null for infinite)")
 	}
 	// round 13c: schedule mode for the next-charge date.
 	schedMode := payments.ScheduleFromPayment
 	if in.ScheduleMode != nil && *in.ScheduleMode != "" {
 		if !payments.ValidScheduleMode(*in.ScheduleMode) {
-			return nil, productOut{}, fmt.Errorf("schedule_mode tidak sah: %q (from_payment|catch_up|skip_missed)", *in.ScheduleMode)
+			return nil, productOut{}, fmt.Errorf("invalid schedule_mode: %q (from_payment|catch_up|skip_missed)", *in.ScheduleMode)
 		}
 		schedMode = *in.ScheduleMode
 	}
@@ -210,16 +210,16 @@ func (s *Server) createProduct(ctx context.Context, _ *mcp.CallToolRequest, in c
 	}
 	if pType != dbstore.SaleTypeOneTime && pType != dbstore.SaleTypeSubscription &&
 		pType != dbstore.SaleTypeCustomAmount {
-		return nil, productOut{}, fmt.Errorf("type mesti one_time|subscription|custom_amount")
+		return nil, productOut{}, fmt.Errorf("type must be one_time|subscription|custom_amount")
 	}
 	if in.PriceSen == nil && pType != dbstore.SaleTypeCustomAmount {
-		return nil, productOut{}, fmt.Errorf("nama dan price_sen wajib")
+		return nil, productOut{}, fmt.Errorf("name and price_sen are required")
 	}
 	period := ""
 	if pType == dbstore.SaleTypeSubscription {
 		period = in.BillingPeriod
 		if period != "month" && period != "year" {
-			return nil, productOut{}, fmt.Errorf("subscription perlu billing_period month|year")
+			return nil, productOut{}, fmt.Errorf("subscription requires billing_period month|year")
 		}
 	}
 	// Validate variations (money stays integer sen; stock nil = unlimited).
@@ -380,7 +380,7 @@ func (s *Server) listSales(ctx context.Context, _ *mcp.CallToolRequest, in listS
 		return nil, nil, err
 	}
 	if s.deps.Sales == nil {
-		return nil, nil, fmt.Errorf("sales tidak tersedia")
+		return nil, nil, fmt.Errorf("sales not available")
 	}
 	// Issue #604 + the unfiltered-read defect: a response-mode form records no
 	// sales — its entries are submissions (issue #171). Reading `sales` for such
@@ -522,7 +522,7 @@ func (s *Server) confirmSale(ctx context.Context, _ *mcp.CallToolRequest, in con
 	}
 	sale, err := s.deps.Sales.ByRefCode(ctx, in.RefCode)
 	if err != nil || sale.AccountID != acc {
-		return nil, nil, fmt.Errorf("jualan tidak dijumpai")
+		return nil, nil, fmt.Errorf("sale not found")
 	}
 	if err := s.deps.Sales.SetStatus(ctx, sale.ID, dbstore.SaleConfirmed); err != nil {
 		return nil, nil, fmt.Errorf("db: %w", err)
@@ -560,7 +560,7 @@ func (s *Server) saleEmailStatusMCP(ctx context.Context, _ *mcp.CallToolRequest,
 	}
 	sale, err := s.deps.Sales.ByRefCode(ctx, in.RefCode)
 	if err != nil || sale.AccountID != accountID {
-		return nil, saleEmailStatusOut{}, fmt.Errorf("jualan tidak dijumpai")
+		return nil, saleEmailStatusOut{}, fmt.Errorf("sale not found")
 	}
 	out := saleEmailStatusOut{RefCode: sale.RefCode, Sent: sale.ReceiptMessageID != "", Events: []saleEmailEventOut{}}
 	if s.deps.EmailDeliveryEvents != nil {
@@ -607,7 +607,7 @@ func (s *Server) listSubscriptions(ctx context.Context, _ *mcp.CallToolRequest, 
 	switch in.Status {
 	case "", dbstore.SubActive, dbstore.SubPastDue, dbstore.SubCanceled, dbstore.SubCompleted:
 	default:
-		return nil, nil, fmt.Errorf("status tidak sah")
+		return nil, nil, fmt.Errorf("invalid status")
 	}
 	page, limit := in.Page, in.Limit
 	if page < 1 {
@@ -675,7 +675,7 @@ type accountOut struct {
 func (s *Server) getAccount(ctx context.Context, _ *mcp.CallToolRequest, _ emptyIn) (*mcp.CallToolResult, accountOut, error) {
 	id := IdentityFromContext(ctx)
 	if id == nil {
-		return nil, accountOut{}, fmt.Errorf("token tiada atau tidak sah")
+		return nil, accountOut{}, fmt.Errorf("token missing or invalid")
 	}
 	// Issue #307: for a user-level OAuth token the account is scoped per call
 	// (workspace_id/account_id or the user's first accessible account).
@@ -688,7 +688,7 @@ func (s *Server) getAccount(ctx context.Context, _ *mcp.CallToolRequest, _ empty
 		}
 	}
 	if accountID == "" {
-		return nil, accountOut{}, fmt.Errorf("tiada akaun dalam skop")
+		return nil, accountOut{}, fmt.Errorf("no account in scope")
 	}
 	acc, err := s.deps.Accounts.ByID(ctx, accountID)
 	if err != nil {

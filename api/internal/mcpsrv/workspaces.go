@@ -22,7 +22,7 @@ import (
 // workspacesStore returns the workspace store, erroring when not wired.
 func (s *Server) workspacesStore() (*dbstore.WorkspaceStore, error) {
 	if s.deps.Workspaces == nil {
-		return nil, errors.New("workspaces tidak tersedia")
+		return nil, errors.New("workspaces not available")
 	}
 	return s.deps.Workspaces, nil
 }
@@ -33,7 +33,7 @@ func (s *Server) workspacesStore() (*dbstore.WorkspaceStore, error) {
 func (s *Server) workspaceOwner(ctx context.Context) (string, error) {
 	id := IdentityFromContext(ctx)
 	if id == nil {
-		return "", fmt.Errorf("token tiada atau tidak sah")
+		return "", fmt.Errorf("token missing or invalid")
 	}
 	if id.UserID != "" {
 		return id.UserID, nil
@@ -58,11 +58,11 @@ func (s *Server) accessibleWorkspace(ctx context.Context, workspaceID string) (*
 	}
 	workspace, err := sp.ByID(ctx, workspaceID)
 	if err != nil || workspace == nil {
-		return nil, "", errors.New("workspace tidak dijumpai")
+		return nil, "", errors.New("workspace not found")
 	}
 	acc, ok, err := sp.AccessByID(ctx, workspaceID, owner)
 	if err != nil || !ok {
-		return nil, "", errors.New("workspace tidak dijumpai")
+		return nil, "", errors.New("workspace not found")
 	}
 	return workspace, acc.Role, nil
 }
@@ -108,7 +108,7 @@ func (s *Server) cnameHost() string {
 	if host := installurl.CNAMEHost(s.deps.AppBaseURL, s.deps.SelfHosted); host != "" {
 		return host
 	}
-	return "asal pemasangan anda"
+	return "your installation's origin"
 }
 
 func (s *Server) workspaceURL(slug string) string {
@@ -196,7 +196,7 @@ func (s *Server) createWorkspace(
 		return nil, nil, nerr
 	}
 	if name == "" || strings.TrimSpace(in.Slug) == "" {
-		return nil, nil, errors.New("name dan slug wajib")
+		return nil, nil, errors.New("name and slug are required")
 	}
 	slug, verr := validateWorkspaceSlug(in.Slug)
 	if verr != nil {
@@ -206,11 +206,11 @@ func (s *Server) createWorkspace(
 	// dbstore.scanWorkspace returns a non-nil *Workspace even when the query
 	// matched no row (it returns the struct it was filling, alongside
 	// pgx.ErrNoRows), so testing `existing != nil` was ALWAYS true and
-	// create_workspace answered "slug sudah digunakan" for every slug — the tool
+	// create_workspace answered "slug is already taken" for every slug — the tool
 	// could never create anything. Treat only a real row as taken; any other
 	// error is left to the INSERT below, which has the unique-constraint backstop.
 	if existing, berr := sp.BySlug(ctx, slug); berr == nil && existing != nil {
-		return nil, nil, errors.New("slug sudah digunakan")
+		return nil, nil, errors.New("slug is already taken")
 	} else if berr != nil && !errors.Is(berr, pgx.ErrNoRows) {
 		return nil, nil, fmt.Errorf("db: %w", berr)
 	}
@@ -245,7 +245,7 @@ func (s *Server) createWorkspace(
 		var pgErr *pgconn.PgError
 		if errors.Is(err, dbstore.ErrWorkspaceSlugTaken) ||
 			(errors.As(err, &pgErr) && pgErr.Code == "23505") {
-			return nil, nil, errors.New("slug sudah digunakan")
+			return nil, nil, errors.New("slug is already taken")
 		}
 		return nil, nil, fmt.Errorf("db: %w", err)
 	}
@@ -273,7 +273,7 @@ func (s *Server) setDefaultWorkspace(
 		return nil, nil, err
 	}
 	if s.deps.Users == nil {
-		return nil, nil, errors.New("users tidak tersedia")
+		return nil, nil, errors.New("users not available")
 	}
 	owner, err := s.workspaceOwner(ctx)
 	if err != nil {
@@ -291,11 +291,11 @@ func (s *Server) setDefaultWorkspace(
 	}
 	workspace, err := sp.ByID(ctx, in.WorkspaceID)
 	if err != nil || workspace == nil {
-		return nil, nil, errors.New("workspace tidak dijumpai")
+		return nil, nil, errors.New("workspace not found")
 	}
 	// The workspace must belong to the user (owner or member, issue #162).
 	if _, ok, aerr := sp.AccessByID(ctx, in.WorkspaceID, owner); aerr != nil || !ok {
-		return nil, nil, errors.New("workspace tidak dijumpai")
+		return nil, nil, errors.New("workspace not found")
 	}
 	if err := s.deps.Users.SetDefaultWorkspace(ctx, owner, in.WorkspaceID); err != nil {
 		return nil, nil, fmt.Errorf("db: %w", err)
@@ -359,19 +359,19 @@ func (s *Server) deleteWorkspaceMCP(
 	}
 	workspace, err := sp.ByID(ctx, in.WorkspaceID)
 	if err != nil || workspace == nil {
-		return nil, nil, errors.New("workspace tidak dijumpai")
+		return nil, nil, errors.New("workspace not found")
 	}
 	// Ownership, not membership: the caller must be the OWNER. A member who is
 	// an admin is refused with the same message as REST.
 	if workspace.Owner != owner {
-		return nil, nil, errors.New("hanya pemilik workspace boleh memadamnya")
+		return nil, nil, errors.New("only the workspace owner can delete it")
 	}
 	// Confirmation: the caller must name the workspace it is destroying.
 	if strings.TrimSpace(in.ConfirmSlug) != workspace.Slug {
 		return nil, map[string]any{
 			"status": "refused",
-			"error": "taip slug workspace untuk sahkan pemadaman: " + workspace.Slug +
-				". Pemadaman workspace tidak boleh dibatalkan.",
+			"error": "type the workspace slug to confirm the deletion: " + workspace.Slug +
+				". A workspace deletion cannot be undone.",
 			"workspace_id": workspace.ID, "slug": workspace.Slug,
 		}, nil
 	}
@@ -382,28 +382,28 @@ func (s *Server) deleteWorkspaceMCP(
 			if de.Reason == "last_workspace" {
 				return nil, map[string]any{
 					"status": "refused",
-					"error": "anda perlu sekurang-kurangnya satu workspace — cipta workspace baharu dahulu " +
-						"sebelum memadam yang terakhir.",
+					"error": "you need at least one workspace — create a new workspace first " +
+						"before deleting the last one.",
 					"workspace_id": workspace.ID, "last_workspace": true,
 				}, nil
 			}
 			return nil, map[string]any{
 				"status":       "refused",
-				"error":        "hanya pemilik workspace boleh memadamnya",
+				"error":        "only the workspace owner can delete it",
 				"workspace_id": workspace.ID,
 			}, nil
 		}
 		if errors.Is(err, dbstore.ErrWorkspaceNotFound) {
-			return nil, nil, errors.New("workspace tidak dijumpai")
+			return nil, nil, errors.New("workspace not found")
 		}
 		return nil, nil, fmt.Errorf("db: %w", err)
 	}
 	return nil, map[string]any{
 		"status": "trashed", "workspace_id": workspace.ID, "slug": workspace.Slug,
 		"name": workspace.Name, "deleted": deleted,
-		"note": "workspace masuk TONG SAMPAH — SEMUA data kekal (akaun, borang, produk, jualan, " +
-			"kunci API). Tiada apa-apa dimusnahkan. Pemilik boleh pulihkannya dari Settings → " +
-			"Workspace → Tong Sampah. Pemadaman KEKAL hanya melalui purge_workspace, dan chat tidak pernah boleh mencadangkannya — ia alat MCP pemilik sahaja.",
+		"note": "workspace moved to the TRASH — ALL data stays (accounts, forms, products, sales, " +
+			"API keys). Nothing is destroyed. The owner can restore it from Settings → " +
+			"Workspace → Trash. PERMANENT deletion only happens through purge_workspace, and chat can never suggest it — it is an owner-only MCP tool.",
 	}, nil
 }
 
@@ -533,11 +533,11 @@ func (s *Server) restoreWorkspaceMCP(
 	// tool exists to bring back.
 	workspace, err := sp.TrashedByID(ctx, in.WorkspaceID)
 	if err != nil || workspace == nil {
-		return nil, nil, errors.New("workspace tidak dijumpai dalam tong sampah")
+		return nil, nil, errors.New("workspace not found in the Trash")
 	}
 	if workspace.Owner != owner {
 		return nil, map[string]any{
-			"status": "refused", "error": "hanya pemilik workspace boleh memulihkannya",
+			"status": "refused", "error": "only the workspace owner can restore it",
 			"workspace_id": workspace.ID,
 		}, nil
 	}
@@ -545,22 +545,22 @@ func (s *Server) restoreWorkspaceMCP(
 		if errors.Is(err, dbstore.ErrWorkspaceSlugTaken) {
 			return nil, map[string]any{
 				"status": "refused",
-				"error": "slug '" + workspace.Slug + "' sudah diambil workspace lain semasa ia dalam " +
-					"tong sampah — tukar slug workspace itu dahulu, kemudian pulihkan semula. " +
-					"Tiada penamaan semula automatik.",
+				"error": "slug '" + workspace.Slug + "' was taken by another workspace while it was in the " +
+					"Trash — change that workspace's slug first, then restore again. " +
+					"Nothing is renamed automatically.",
 				"workspace_id": workspace.ID, "slug": workspace.Slug, "slug_taken": true,
 			}, nil
 		}
 		if errors.Is(err, dbstore.ErrWorkspaceNotFound) {
-			return nil, nil, errors.New("workspace tidak dijumpai dalam tong sampah")
+			return nil, nil, errors.New("workspace not found in the Trash")
 		}
 		return nil, nil, fmt.Errorf("db: %w", err)
 	}
 	return nil, map[string]any{
 		"status": "restored", "workspace_id": workspace.ID, "slug": workspace.Slug,
 		"name": workspace.Name,
-		"note": "workspace dipulihkan — akaun, borang, produk dan jualannya kembali seperti sediakala " +
-			"(tiada baris disentuh semasa dalam tong sampah).",
+		"note": "workspace restored — its accounts, forms, products and sales are back as they were " +
+			"(no row was touched while it was in the Trash).",
 	}, nil
 }
 
@@ -589,20 +589,20 @@ func (s *Server) purgeWorkspaceMCP(
 		// Deliberately the same refusal for "no such workspace" and "still
 		// live": purging a live row is not a thing, and saying so precisely
 		// would tell a caller whether a workspace they cannot touch exists.
-		return nil, nil, errors.New("workspace tidak dijumpai dalam tong sampah — " +
-			"hantar ke tong sampah dahulu guna delete_workspace")
+		return nil, nil, errors.New("workspace not found in the Trash — " +
+			"send it to the Trash first with delete_workspace")
 	}
 	if workspace.Owner != owner {
 		return nil, map[string]any{
-			"status": "refused", "error": "hanya pemilik workspace boleh memadamkannya secara kekal",
+			"status": "refused", "error": "only the workspace owner can permanently delete it",
 			"workspace_id": workspace.ID,
 		}, nil
 	}
 	if strings.TrimSpace(in.ConfirmSlug) != workspace.Slug {
 		return nil, map[string]any{
 			"status": "refused",
-			"error": "taip slug workspace untuk sahkan pemadaman kekal: " + workspace.Slug +
-				". Padam kekal tidak boleh dibatalkan.",
+			"error": "type the workspace slug to confirm the permanent deletion: " + workspace.Slug +
+				". A permanent delete cannot be undone.",
 			"workspace_id": workspace.ID, "slug": workspace.Slug,
 		}, nil
 	}
@@ -611,23 +611,23 @@ func (s *Server) purgeWorkspaceMCP(
 		if errors.Is(err, dbstore.ErrWorkspaceHasSales) {
 			return nil, map[string]any{
 				"status": "refused",
-				"error": "workspace ini mempunyai jualan, jadi ia tidak boleh dipadam kekal — " +
-					"jualan tidak pernah dimusnahkan atau dijadikan yatim. Biarkan ia dalam tong sampah " +
-					"(pulihkan bila perlu) atau selesaikan jualannya dahulu.",
+				"error": "this workspace has sales, so it cannot be permanently deleted — " +
+					"sales are never destroyed or orphaned. Leave it in the Trash " +
+					"(restore it when needed) or settle its sales first.",
 				"workspace_id": workspace.ID, "has_sales": true,
 			}, nil
 		}
 		if errors.Is(err, dbstore.ErrWorkspaceNotFound) {
-			return nil, nil, errors.New("workspace tidak dijumpai dalam tong sampah")
+			return nil, nil, errors.New("workspace not found in the Trash")
 		}
 		return nil, nil, fmt.Errorf("db: %w", err)
 	}
 	return nil, map[string]any{
 		"status": "purged", "workspace_id": workspace.ID, "slug": workspace.Slug,
 		"name": workspace.Name, "deleted": deleted,
-		"note": "workspace dipadam KEKAL. Tidak boleh dibatalkan. Akaun CHIP yang SUDAH ADA " +
-			"sebelum workspace ini (akaun signup yang dipakai semasa ia dicipta) tidak " +
-			"dimusnahkan — ia dilepaskan semula sebagai akaun tanpa workspace; lihat " +
+		"note": "workspace PERMANENTLY deleted. Cannot be undone. The CHIP account that ALREADY EXISTED " +
+			"before this workspace (the signup account used when it was created) is not " +
+			"destroyed — it is released back as an account without a workspace; see " +
 			"deleted.accounts_unlinked.",
 	}, nil
 }
@@ -660,7 +660,7 @@ func (s *Server) updateWorkspace(
 		return nil, nil, err
 	}
 	if strings.TrimSpace(in.Name) == "" && strings.TrimSpace(in.Slug) == "" {
-		return nil, nil, errors.New("name atau slug diperlukan")
+		return nil, nil, errors.New("name or slug is required")
 	}
 	owner, err := s.workspaceOwner(ctx)
 	if err != nil {
@@ -673,7 +673,7 @@ func (s *Server) updateWorkspace(
 		if !in.Confirm {
 			return nil, map[string]any{
 				"status":       "refused",
-				"error":        "menukar slug memindahkan alamat AWAM workspace (https://" + workspace.Slug + ".jomform.com) — semua pautan, iframe dan QR yang sudah tersebar akan berpindah ke alamat baharu. Set confirm=true untuk sahkan. Alamat lama kekal berfungsi sebagai alias (pindah kekal).",
+				"error":        "changing the slug moves the workspace's PUBLIC address (https://" + workspace.Slug + ".jomform.com) — every link, iframe and QR already in the wild moves to the new address. Set confirm=true to confirm. The old address keeps working as an alias (permanent redirect).",
 				"workspace_id": workspace.ID, "slug": workspace.Slug,
 			}, nil
 		}
@@ -683,7 +683,7 @@ func (s *Server) updateWorkspace(
 		if !isOwner {
 			return nil, map[string]any{
 				"status":       "refused",
-				"error":        "hanya PEMILIK workspace boleh menukar slug — slug ialah alamat awam workspace (pautan, iframe, QR). Nama sahaja boleh ditukar oleh ahli manage/admin.",
+				"error":        "only the workspace OWNER can change the slug — the slug is the workspace's public address (links, iframe, QR). The name alone can be changed by manage/admin members.",
 				"workspace_id": workspace.ID, "slug": workspace.Slug, "is_owner": false,
 			}, nil
 		}
@@ -702,9 +702,9 @@ func (s *Server) updateWorkspace(
 	if err != nil {
 		switch {
 		case errors.Is(err, dbstore.ErrWorkspaceSlugTaken):
-			return nil, nil, errors.New("slug sudah digunakan — slug itu milik workspace lain (hidup atau dikhaskan sebagai alias lama)")
+			return nil, nil, errors.New("slug is already taken — that slug belongs to another workspace (live, or reserved as an old alias)")
 		case errors.Is(err, dbstore.ErrWorkspaceSlugNotOwned):
-			return nil, nil, errors.New("hanya pemilik workspace boleh menukar slug")
+			return nil, nil, errors.New("only the workspace owner can change the slug")
 		case errors.Is(err, dbstore.ErrWorkspaceNameLength):
 			return nil, nil, err
 		case errors.Is(err, dbstore.ErrWorkspaceSlugLength),
@@ -734,9 +734,9 @@ func (s *Server) updateWorkspace(
 				"slug":         workspace.Slug,
 			}, nil
 		case errors.Is(err, dbstore.ErrWorkspaceNoChange):
-			return nil, nil, errors.New("tiada perubahan — nama dan slug sama seperti sekarang")
+			return nil, nil, errors.New("no change — the name and slug are the same as now")
 		case errors.Is(err, dbstore.ErrWorkspaceNotFound):
-			return nil, nil, errors.New("workspace tidak dijumpai")
+			return nil, nil, errors.New("workspace not found")
 		}
 		return nil, nil, fmt.Errorf("db: %w", err)
 	}
@@ -780,7 +780,7 @@ func (s *Server) updateProfilePhone(
 		return nil, nil, err
 	}
 	if s.deps.Users == nil {
-		return nil, nil, errors.New("users tidak tersedia")
+		return nil, nil, errors.New("users not available")
 	}
 	owner, err := s.workspaceOwner(ctx)
 	if err != nil {
@@ -795,11 +795,11 @@ func (s *Server) updateProfilePhone(
 				digits++
 			case c == '+' || c == ' ' || c == '-' || c == '(' || c == ')':
 			default:
-				return nil, nil, errors.New("nombor telefon tidak sah")
+				return nil, nil, errors.New("invalid phone number")
 			}
 		}
 		if digits < 8 || digits > 15 {
-			return nil, nil, errors.New("nombor telefon tidak sah")
+			return nil, nil, errors.New("invalid phone number")
 		}
 	}
 	if err := s.deps.Users.UpdatePhone(ctx, owner, phone); err != nil {
@@ -825,7 +825,7 @@ func (s *Server) updateProfileTimezone(
 		return nil, nil, err
 	}
 	if s.deps.Users == nil {
-		return nil, nil, errors.New("users tidak tersedia")
+		return nil, nil, errors.New("users not available")
 	}
 	owner, err := s.workspaceOwner(ctx)
 	if err != nil {
@@ -834,7 +834,7 @@ func (s *Server) updateProfileTimezone(
 	tz := strings.TrimSpace(in.Timezone)
 	if tz != "" {
 		if _, lerr := time.LoadLocation(tz); lerr != nil {
-			return nil, nil, errors.New("zona waktu tidak sah")
+			return nil, nil, errors.New("invalid timezone")
 		}
 	}
 	if err := s.deps.Users.UpdateTimezone(ctx, owner, tz); err != nil {
@@ -864,7 +864,7 @@ func (s *Server) updateProfileLanguage(
 		return nil, nil, err
 	}
 	if s.deps.Users == nil {
-		return nil, nil, errors.New("users tidak tersedia")
+		return nil, nil, errors.New("users not available")
 	}
 	owner, err := s.workspaceOwner(ctx)
 	if err != nil {
@@ -872,7 +872,7 @@ func (s *Server) updateProfileLanguage(
 	}
 	lang := strings.TrimSpace(in.Lang)
 	if !dbstore.ValidProfileLang(lang) {
-		return nil, nil, errors.New("bahasa tidak disokong (en, ms, zh, ta, ar)")
+		return nil, nil, errors.New("language not supported (en, ms, zh, ta, ar)")
 	}
 	if err := s.deps.Users.UpdateLang(ctx, owner, lang); err != nil {
 		return nil, nil, fmt.Errorf("db: %w", err)
@@ -955,7 +955,7 @@ func (s *Server) setWorkspaceSettings(
 		}
 	}
 	if in.MenuJSON != nil && *in.MenuJSON != "" && !jsonValid(*in.MenuJSON) {
-		return nil, nil, errors.New("menu_json bukan JSON yang sah")
+		return nil, nil, errors.New("menu_json is not valid JSON")
 	}
 	sp, err := s.workspacesStore()
 	if err != nil {
@@ -1007,7 +1007,7 @@ func (s *Server) setWorkspaceSettings(
 	// leave the storefront on an unrenderable language.
 	if in.DefaultLang != nil {
 		if !dbstore.ValidProfileLang(*in.DefaultLang) || strings.TrimSpace(*in.DefaultLang) == "" {
-			return nil, nil, errors.New("bahasa tidak disokong (en, ms, zh, ta, ar)")
+			return nil, nil, errors.New("language not supported (en, ms, zh, ta, ar)")
 		}
 		st.DefaultLang = strings.TrimSpace(*in.DefaultLang)
 	}

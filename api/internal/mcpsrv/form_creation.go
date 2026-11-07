@@ -59,7 +59,7 @@ func (s *Server) setFormTheme(
 	ctx context.Context, _ *mcp.CallToolRequest, in setFormThemeIn,
 ) (*mcp.CallToolResult, map[string]string, error) {
 	if in.FormID == "" {
-		return nil, nil, errors.New("form_id wajib")
+		return nil, nil, errors.New("form_id is required")
 	}
 	// Issue #307: resolve + RBAC-gate the owning account across the user's workspaces.
 	acc, err := s.requireFormWrite(ctx, in.FormID)
@@ -68,20 +68,20 @@ func (s *Server) setFormTheme(
 	}
 	f, err := s.deps.Forms.GetByID(ctx, acc, in.FormID)
 	if err != nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	theme := orEmptyMap(f.Theme)
 	// Layout/spacing are validated against a small allowlist so the renderer
 	// can map them to known CSS without trusting arbitrary strings.
 	if in.Layout != "" {
 		if in.Layout != "centered" && in.Layout != "full_width" && in.Layout != "split" {
-			return nil, nil, errors.New("layout mesti centered|full_width|split")
+			return nil, nil, errors.New("layout must be centered|full_width|split")
 		}
 		theme["layout"] = in.Layout
 	}
 	if in.Spacing != "" {
 		if in.Spacing != "compact" && in.Spacing != "comfortable" && in.Spacing != "spacious" {
-			return nil, nil, errors.New("spacing mesti compact|comfortable|spacious")
+			return nil, nil, errors.New("spacing must be compact|comfortable|spacious")
 		}
 		theme["spacing"] = in.Spacing
 	}
@@ -89,10 +89,10 @@ func (s *Server) setFormTheme(
 	// allowlist the renderer uses (empty = unset → clear the key, restoring the
 	// default small / thumbnail-left look).
 	if in.ProductImageSize != "" && !validProductImageSize(in.ProductImageSize) {
-		return nil, nil, errors.New("product_image_size mesti small|medium|large|hidden")
+		return nil, nil, errors.New("product_image_size must be small|medium|large|hidden")
 	}
 	if in.ProductImageLayout != "" && !validProductImageLayout(in.ProductImageLayout) {
-		return nil, nil, errors.New("product_image_layout mesti thumbnail-left|image-top")
+		return nil, nil, errors.New("product_image_layout must be thumbnail-left|image-top")
 	}
 	setThemeStr(theme, "product_image_size", in.ProductImageSize)
 	setThemeStr(theme, "product_image_layout", in.ProductImageLayout)
@@ -180,7 +180,7 @@ func (s *Server) registerFormFields(
 	ctx context.Context, _ *mcp.CallToolRequest, in registerFormFieldsIn,
 ) (*mcp.CallToolResult, map[string]string, error) {
 	if in.FormID == "" {
-		return nil, nil, errors.New("form_id wajib")
+		return nil, nil, errors.New("form_id is required")
 	}
 	// Issue #307: resolve + RBAC-gate the owning account across the user's workspaces.
 	acc, err := s.requireFormWrite(ctx, in.FormID)
@@ -189,7 +189,7 @@ func (s *Server) registerFormFields(
 	}
 	f, err := s.deps.Forms.GetByID(ctx, acc, in.FormID)
 	if err != nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	// Validate the contract before persisting anything.
 	if err := formfields.ValidateContract(in.Fields); err != nil {

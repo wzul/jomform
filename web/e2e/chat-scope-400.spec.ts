@@ -234,7 +234,7 @@ const NON_SCOPE_400_CODE = "request.badRequest";
  * deliberately NOT the scope sentence: the stub must carry the shape a real server
  * sends, or the test would prove nothing about the page telling them apart.
  */
-const NON_SCOPE_400_WIRE_TEXT = "you need the manage or admin role dalam workspace ini";
+const NON_SCOPE_400_WIRE_TEXT = "a manage or admin role is required in this workspace";
 
 /**
  * The ROLE refusal (t_1900adef). Same 400, same scoped request shape, and the same

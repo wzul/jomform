@@ -12,7 +12,7 @@
 // resolution the REST edge performs for ?workspace= (issue #158).
 // The WRITE does not — it gates through requireWorkspaceWriteRole, which needs an
 // EXPLICIT workspace because the manage-or-admin role it checks is a role IN a
-// workspace, so an empty id is refused ("workspace tidak dijumpai") before
+// workspace, so an empty id is refused ("workspace not found") before
 // accountAndScope is ever reached. Both input schemas used to promise "Kosong =
 // akaun anda sendiri"; that was true only of the read, so the promise now lives
 // only on the read. A write tool here must not advertise a fallback it does not
@@ -33,7 +33,7 @@ import (
 // errShippingUnavailable is returned when the shipping store is not wired (a
 // bare-mode deployment). Refusing loudly is deliberate: a missing store must
 // never look like "no rates", which on the submit path would be free shipping.
-var errShippingUnavailable = errors.New("kadar penghantaran tidak tersedia")
+var errShippingUnavailable = errors.New("shipping rates not available")
 
 // shippingRateIn is one rate row of a zone: a price, an optional weight band and
 // an optional free-shipping threshold. Money is integer SEN.

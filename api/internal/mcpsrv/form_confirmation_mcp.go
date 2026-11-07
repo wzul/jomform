@@ -31,14 +31,14 @@ func (s *Server) getFormConfirmations(
 	ctx context.Context, _ *mcp.CallToolRequest, in getFormConfirmationsIn,
 ) (*mcp.CallToolResult, map[string]any, error) {
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	acc, err := s.resolveFormAccount(ctx, in.FormID)
 	if err != nil {
 		return nil, nil, err
 	}
 	if _, err := s.deps.Forms.GetByID(ctx, acc, in.FormID); err != nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	confs, err := s.deps.Forms.Confirmations(ctx, in.FormID)
 	if err != nil {
@@ -84,17 +84,17 @@ func (s *Server) setFormConfirmations(
 	ctx context.Context, _ *mcp.CallToolRequest, in setFormConfirmationsIn,
 ) (*mcp.CallToolResult, map[string]string, error) {
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	if in.FormID == "" {
-		return nil, nil, errors.New("form_id wajib")
+		return nil, nil, errors.New("form_id is required")
 	}
 	acc, err := s.requireFormWrite(ctx, in.FormID)
 	if err != nil {
 		return nil, nil, err
 	}
 	if _, err := s.deps.Forms.GetByID(ctx, acc, in.FormID); err != nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	if err := s.applyConfirmations(ctx, in.FormID, in.Confirmations); err != nil {
 		return nil, nil, err

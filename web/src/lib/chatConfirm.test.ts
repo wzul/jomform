@@ -11,7 +11,7 @@
 // not recognise to 400, and one such class arrives AFTER the token is claimed —
 // chat/proposal.go returns `fmt.Errorf("server refused: %s", …)` when a tool
 // refuses to execute, and mcpsrv's write-role gate
-// (callscope.go's "perlu peranan manage atau admin dalam workspace ini") is one
+// (callscope.go's "a manage or admin role is required in this workspace") is one
 // producer. A read_only member confirming a prepared change therefore read advice
 // they could not act on: the request carried ?workspace=<their workspace>, and the
 // refusal they needed to understand was the role.
@@ -426,8 +426,8 @@ test("the unexecutable card claims neither a failure nor an expiry on the page",
 //
 //   1. THE SERVER THREW THE CODE AWAY. errcode.go keys its code by wire MESSAGE,
 //      and it keyed this refusal as the exact literal the REST edge writes
-//      ("perlu peranan manage atau admin") while the write gate emits one word
-//      longer ("… dalam workspace ini"), so ErrCodeFor answered "" and writeErr
+//      ("a manage or admin role is required") while the write gate emits one word
+//      longer ("… in this workspace"), so ErrCodeFor answered "" and writeErr
 //      re-coded the 400 as the untranslatable class code. Fixed on the Go side
 //      (a lead-in rule, pinned by chat_role_refusal_errcode_test.go); what THIS
 //      file pins is the client half — the page's constant must equal the server's
@@ -441,7 +441,7 @@ test("a 400 naming the role code is its own outcome, never the generic failure",
   const roleBody = {
     // The gate's own wire prose, exactly as the confirm route surfaces it
     // (api/internal/mcpsrv's RoleManageRequiredMessage).
-    error: "perlu peranan manage atau admin dalam workspace ini",
+    error: "a manage or admin role is required in this workspace",
     code: "role.manageRequired",
   };
   // (a) THE MAPPING, executed.

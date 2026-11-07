@@ -93,7 +93,7 @@ func (s *Server) purgeTestAccounts(
 		}
 	}
 	if s.deps.Users == nil {
-		return nil, out, errors.New("user store tidak dikonfigurasi")
+		return nil, out, errors.New("user store not configured")
 	}
 
 	res, err := s.deps.Users.PurgeTestAccounts(ctx, dbstore.TestPurgeOptions{
@@ -103,10 +103,10 @@ func (s *Server) purgeTestAccounts(
 	if err != nil {
 		switch {
 		case errors.Is(err, dbstore.ErrNotATestAccount):
-			return nil, out, fmt.Errorf("%w — tool ini hanya memadam akaun yang ditanda is_test; "+
-				"akaun pelanggan sebenar tidak akan disentuh", err)
+			return nil, out, fmt.Errorf("%w — this tool only deletes accounts flagged is_test; "+
+				"real customer accounts are never touched", err)
 		case errors.Is(err, dbstore.ErrProtectedAccount):
-			return nil, out, fmt.Errorf("%w — akaun ini dilindungi dan mesti kekal hidup", err)
+			return nil, out, fmt.Errorf("%w — this account is protected and must stay alive", err)
 		}
 		return nil, out, err
 	}
@@ -127,15 +127,15 @@ func (s *Server) purgeTestAccounts(
 	out.BlockedCount = len(out.Blocked)
 	out.Scanned = res.Scanned
 
-	verb := "AKAN dipadam"
+	verb := "WILL be deleted"
 	if in.Confirm {
-		verb = "TELAH dipadam"
+		verb = "ALREADY deleted"
 	}
-	out.Note = fmt.Sprintf("%d akaun ujian %s, %d TERSEKAT (masih memegang jualan/langganan atau "+
-		"dirujuk data lain — tidak disentuh), %d diimbas. Akaun dilindungi dan akaun bukan-ujian "+
-		"tidak pernah disentuh.", out.RemovedCount, verb, out.BlockedCount, out.Scanned)
+	out.Note = fmt.Sprintf("%d test accounts %s, %d BLOCKED (still holding sales/subscriptions or "+
+		"referenced by other data — not touched), %d scanned. Protected accounts and non-test accounts "+
+		"are never touched.", out.RemovedCount, verb, out.BlockedCount, out.Scanned)
 	if in.Confirm && out.RemovedCount == 0 && out.BlockedCount == 0 {
-		out.Note = "Tiada akaun ujian bertanda — tiada apa dipadam (selamat dijalankan berulang)."
+		out.Note = "No test accounts flagged — nothing deleted (safe to run repeatedly)."
 	}
 
 	// Every super-admin action is audited; the report fields are part of the

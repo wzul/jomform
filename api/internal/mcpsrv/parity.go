@@ -76,22 +76,22 @@ func (s *Server) updateProduct(
 	if in.Type != "" {
 		if in.Type != dbstore.SaleTypeOneTime && in.Type != dbstore.SaleTypeSubscription &&
 			in.Type != dbstore.SaleTypeCustomAmount {
-			return nil, nil, fmt.Errorf("type mesti one_time|subscription|custom_amount")
+			return nil, nil, fmt.Errorf("type must be one_time|subscription|custom_amount")
 		}
 		typPtr = &in.Type
 	}
 	var periodPtr *string
 	if in.BillingPeriod != "" {
 		if in.BillingPeriod != "month" && in.BillingPeriod != "year" {
-			return nil, nil, fmt.Errorf("billing_period mesti month|year")
+			return nil, nil, fmt.Errorf("billing_period must be month|year")
 		}
 		periodPtr = &in.BillingPeriod
 	}
 	if in.TrialDays != nil && *in.TrialDays < 0 {
-		return nil, nil, fmt.Errorf("trial_days mesti >= 0")
+		return nil, nil, fmt.Errorf("trial_days must be >= 0")
 	}
 	if in.SubscriptionCharges != nil && *in.SubscriptionCharges != nil && **in.SubscriptionCharges < 1 {
-		return nil, nil, fmt.Errorf("subscription_charges mesti >= 1 (atau null untuk infinite)")
+		return nil, nil, fmt.Errorf("subscription_charges must be >= 1 (or null for infinite)")
 	}
 	var imagesPtr *[]string
 	if in.Images != nil {
@@ -113,7 +113,7 @@ func (s *Server) updateProduct(
 	}
 	// round 13c: validate the schedule mode before it reaches the store.
 	if in.ScheduleMode != nil && *in.ScheduleMode != "" && !payments.ValidScheduleMode(*in.ScheduleMode) {
-		return nil, nil, fmt.Errorf("schedule_mode tidak sah: %q (from_payment|catch_up|skip_missed)", *in.ScheduleMode)
+		return nil, nil, fmt.Errorf("invalid schedule_mode: %q (from_payment|catch_up|skip_missed)", *in.ScheduleMode)
 	}
 	// Card t_06851d88: pay-what-you-want limits. A partial write is judged as a
 	// MERGED triple against the stored row (raising min past an old suggested
@@ -187,11 +187,11 @@ func (s *Server) listProductVariations(
 		return nil, nil, err
 	}
 	if in.ProductID == "" {
-		return nil, nil, fmt.Errorf("product_id wajib")
+		return nil, nil, fmt.Errorf("product_id is required")
 	}
 	// Ownership check: the product must belong to the account.
 	if _, err := s.deps.Products.Get(ctx, acc, in.ProductID); err != nil {
-		return nil, nil, fmt.Errorf("produk tidak dijumpai")
+		return nil, nil, fmt.Errorf("product not found")
 	}
 	if s.deps.ProductVariations == nil {
 		return nil, newListOut([]variationOut{}), nil
@@ -229,10 +229,10 @@ func (s *Server) createProductVariation(
 	ctx context.Context, _ *mcp.CallToolRequest, in createVariationIn,
 ) (*mcp.CallToolResult, variationOut, error) {
 	if in.ProductID == "" {
-		return nil, variationOut{}, fmt.Errorf("product_id wajib")
+		return nil, variationOut{}, fmt.Errorf("product_id is required")
 	}
 	if s.deps.ProductVariations == nil {
-		return nil, variationOut{}, fmt.Errorf("variasi produk tidak tersedia")
+		return nil, variationOut{}, fmt.Errorf("product variations not available")
 	}
 	if _, err := s.requireProductWrite(ctx, in.ProductID); err != nil {
 		return nil, variationOut{}, err
@@ -275,22 +275,22 @@ func (s *Server) updateProductVariation(
 	ctx context.Context, _ *mcp.CallToolRequest, in updateVariationIn,
 ) (*mcp.CallToolResult, variationOut, error) {
 	if in.ProductID == "" || in.VariationID == "" {
-		return nil, variationOut{}, fmt.Errorf("product_id dan variation_id wajib")
+		return nil, variationOut{}, fmt.Errorf("product_id and variation_id are required")
 	}
 	if s.deps.ProductVariations == nil {
-		return nil, variationOut{}, fmt.Errorf("variasi produk tidak tersedia")
+		return nil, variationOut{}, fmt.Errorf("product variations not available")
 	}
 	if _, err := s.requireProductWrite(ctx, in.ProductID); err != nil {
 		return nil, variationOut{}, err
 	}
 	if in.Name != nil && *in.Name == "" {
-		return nil, variationOut{}, fmt.Errorf("nama variasi tidak boleh kosong")
+		return nil, variationOut{}, fmt.Errorf("variation name cannot be empty")
 	}
 	if in.PriceSen != nil && *in.PriceSen < 0 {
-		return nil, variationOut{}, fmt.Errorf("variation price_sen mesti >= 0")
+		return nil, variationOut{}, fmt.Errorf("variation price_sen must be >= 0")
 	}
 	if in.Stock != nil && *in.Stock < 0 {
-		return nil, variationOut{}, fmt.Errorf("variation stok mesti >= 0")
+		return nil, variationOut{}, fmt.Errorf("variation stock must be >= 0")
 	}
 	if in.Images != nil && !urlguard.ValidList(*in.Images) {
 		return nil, variationOut{}, fmt.Errorf("%s", urlguard.InvalidMessage("variations[].images"))
@@ -298,13 +298,13 @@ func (s *Server) updateProductVariation(
 	// Issue #623: an unknown period is rejected, not silently dropped.
 	if in.BillingPeriod != nil && !in.ClearBillingPeriod &&
 		*in.BillingPeriod != "" && *in.BillingPeriod != "month" && *in.BillingPeriod != "year" {
-		return nil, variationOut{}, fmt.Errorf("variation billing_period mesti month|year")
+		return nil, variationOut{}, fmt.Errorf("variation billing_period must be month|year")
 	}
 	if in.TrialDays != nil && *in.TrialDays < 0 {
-		return nil, variationOut{}, fmt.Errorf("variation trial_days mesti >= 0")
+		return nil, variationOut{}, fmt.Errorf("variation trial_days must be >= 0")
 	}
 	if in.SubscriptionCharges != nil && *in.SubscriptionCharges < 1 {
-		return nil, variationOut{}, fmt.Errorf("variation subscription_charges mesti >= 1")
+		return nil, variationOut{}, fmt.Errorf("variation subscription_charges must be >= 1")
 	}
 	if err := s.deps.ProductVariations.Update(ctx, in.ProductID, in.VariationID,
 		in.Name, in.PriceSen, &in.Stock, in.Images, nil,
@@ -312,7 +312,7 @@ func (s *Server) updateProductVariation(
 		in.TrialDays, in.ClearTrialDays,
 		in.SubscriptionCharges, in.ClearSubscriptionCharges); err != nil {
 		if err == dbstore.ErrVariationNotFound {
-			return nil, variationOut{}, fmt.Errorf("variasi tidak dijumpai untuk produk ini")
+			return nil, variationOut{}, fmt.Errorf("variation not found for this product")
 		}
 		return nil, variationOut{}, fmt.Errorf("db: %w", err)
 	}
@@ -337,17 +337,17 @@ func (s *Server) deleteProductVariation(
 	ctx context.Context, _ *mcp.CallToolRequest, in deleteVariationIn,
 ) (*mcp.CallToolResult, map[string]string, error) {
 	if in.ProductID == "" || in.VariationID == "" {
-		return nil, nil, fmt.Errorf("product_id dan variation_id wajib")
+		return nil, nil, fmt.Errorf("product_id and variation_id are required")
 	}
 	if s.deps.ProductVariations == nil {
-		return nil, nil, fmt.Errorf("variasi produk tidak tersedia")
+		return nil, nil, fmt.Errorf("product variations not available")
 	}
 	if _, err := s.requireProductWrite(ctx, in.ProductID); err != nil {
 		return nil, nil, err
 	}
 	if err := s.deps.ProductVariations.Delete(ctx, in.ProductID, in.VariationID); err != nil {
 		if err == dbstore.ErrVariationNotFound {
-			return nil, nil, fmt.Errorf("variasi tidak dijumpai untuk produk ini")
+			return nil, nil, fmt.Errorf("variation not found for this product")
 		}
 		return nil, nil, fmt.Errorf("db: %w", err)
 	}
@@ -432,10 +432,10 @@ func (s *Server) getFormChipMapping(
 	ctx context.Context, _ *mcp.CallToolRequest, in getFormChipMappingIn,
 ) (*mcp.CallToolResult, map[string]string, error) {
 	if s.deps.Forms == nil {
-		return nil, nil, errors.New("forms tidak tersedia")
+		return nil, nil, errors.New("forms not available")
 	}
 	if in.FormID == "" {
-		return nil, nil, errors.New("form_id wajib")
+		return nil, nil, errors.New("form_id is required")
 	}
 	acc, err := s.resolveFormAccount(ctx, in.FormID)
 	if err != nil {
@@ -443,7 +443,7 @@ func (s *Server) getFormChipMapping(
 	}
 	f, err := s.deps.Forms.GetByID(ctx, acc, in.FormID)
 	if err != nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	mapping := chipMappingFromConfig(f)
 	if mapping == nil {
@@ -464,7 +464,7 @@ func (s *Server) setFormChipMapping(
 	ctx context.Context, _ *mcp.CallToolRequest, in setFormChipMappingIn,
 ) (*mcp.CallToolResult, map[string]string, error) {
 	if in.FormID == "" {
-		return nil, nil, errors.New("form_id wajib")
+		return nil, nil, errors.New("form_id is required")
 	}
 	acc, err := s.requireFormWrite(ctx, in.FormID)
 	if err != nil {
@@ -472,7 +472,7 @@ func (s *Server) setFormChipMapping(
 	}
 	f, err := s.deps.Forms.GetByID(ctx, acc, in.FormID)
 	if err != nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	cfg := orEmptyMap(f.Config)
 	if in.Mapping == nil || len(in.Mapping) == 0 {
@@ -569,13 +569,13 @@ func (s *Server) upsertForm(
 		}
 	}
 	if in.Title == "" {
-		return nil, nil, errors.New("title wajib")
+		return nil, nil, errors.New("title is required")
 	}
 	if in.StartAt != nil && in.EndAt != nil && in.EndAt.Before(*in.StartAt) {
-		return nil, nil, errors.New("tarikh tamat mesti selepas tarikh mula")
+		return nil, nil, errors.New("end date must be after start date")
 	}
 	if in.EntryLimit != nil && *in.EntryLimit < 0 {
-		return nil, nil, errors.New("had penyertaan tidak sah")
+		return nil, nil, errors.New("invalid entry limit")
 	}
 	// Issue #501: upsert_form takes the config and theme maps verbatim from
 	// the agent. The builder image-block src (config.blocks[].src), the
@@ -705,7 +705,7 @@ func (s *Server) upsertForm(
 	if in.CustomHTML != "" || in.CustomFields != nil {
 		existing, gerr := s.deps.Forms.GetByID(ctx, acc, in.FormID)
 		if gerr != nil {
-			return nil, nil, errors.New("borang tidak dijumpai")
+			return nil, nil, errors.New("form not found")
 		}
 		merged := orEmptyMap(existing.Config)
 		if err := applyCustomFormConfig(merged, in.CustomHTML, in.CustomFields); err != nil {
@@ -765,7 +765,7 @@ func (s *Server) upsertForm(
 			return nil, nil, err
 		}
 	}
-	// The title is non-empty here (the "title wajib" refusal above), and
+	// The title is non-empty here (the "title is required" refusal above), and
 	// Forms.Update keeps the stored value for an empty one, so an upsert can
 	// never blank a form's title (card t_0b7980f5).
 	if err := s.deps.Forms.Update(ctx, acc, in.FormID, in.Title, in.Config, in.Theme); err != nil {
@@ -816,11 +816,11 @@ func (s *Server) upsertForm(
 // and existing rules not in the list are deleted.
 func (s *Server) applyFormNotifications(ctx context.Context, formID string, in []notificationIn) error {
 	if s.deps.Notifications == nil {
-		return errors.New("notifications tidak tersedia")
+		return errors.New("notifications not available")
 	}
 	for _, n := range in {
 		if !validNotificationEvent(n.Event) {
-			return errors.New("event tidak sah: " + n.Event)
+			return errors.New("invalid event: " + n.Event)
 		}
 	}
 	existing, err := s.deps.Notifications.ListByForm(ctx, formID)
@@ -864,10 +864,10 @@ func (s *Server) applyConfirmations(ctx context.Context, formID string, in []con
 	confs := make([]*dbstore.Confirmation, 0, len(in))
 	for _, c := range in {
 		if strings.TrimSpace(c.Name) == "" {
-			return errors.New("nama pengesahan wajib")
+			return errors.New("confirmation name is required")
 		}
 		if c.Type != dbstore.ConfirmationTypeMessage && c.Type != dbstore.ConfirmationTypeRedirect {
-			return errors.New("jenis pengesahan tidak sah")
+			return errors.New("invalid confirmation type")
 		}
 		if c.Type == dbstore.ConfirmationTypeRedirect {
 			// Issue #549: the ONE shared URL rule (urlguard), not a hand-rolled
@@ -970,8 +970,8 @@ func jsonValid(s string) bool {
 // It states BOTH halves (t_39906c0a): the form cannot take money AND collects
 // nothing — the legacy and block payment layouts both gate submit on a selected
 // product, so `acknowledge=true` is not a way to collect answers.
-const errPublishNeedsAck = "Borang bayaran ini tiada produk — ia tidak boleh menerima bayaran " +
-	"dan tidak mengumpul apa-apa. Tambah produk dahulu, atau hantar acknowledge=true untuk teruskan."
+const errPublishNeedsAck = "This payment form has no products — it cannot accept payment " +
+	"and collects nothing. Add a product first, or send acknowledge=true to continue."
 
 // publishFormIn extends publish_form for the private status (issue #176):
 // status=private requires a password; status=published/draft/unlisted clears it.
@@ -1003,7 +1003,7 @@ func (s *Server) publishFormMCP(
 	// reading after the write would lose that.
 	f, err := s.deps.Forms.GetByID(ctx, acc, in.FormID)
 	if err != nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	// Card t_fadfe9f7: a form cannot go LIVE on an account with no live
 	// workspace. The published row would carry workspace_id NULL (the
@@ -1038,7 +1038,7 @@ func (s *Server) publishFormMCP(
 		}
 	case dbstore.FormStatusPrivate:
 		if len(in.Password) < 4 {
-			return nil, nil, errors.New("password mesti sekurang-kurangnya 4 aksara")
+			return nil, nil, errors.New("password must be at least 4 characters")
 		}
 		hash, err := auth.HashPassword(in.Password)
 		if err != nil {
@@ -1048,7 +1048,7 @@ func (s *Server) publishFormMCP(
 			return nil, nil, err
 		}
 	default:
-		return nil, nil, errors.New("status mesti published|private|draft")
+		return nil, nil, errors.New("status must be published|private|draft")
 	}
 	// THE EDGE: the row is written above, so a card the CDN cached while the form
 	// was published/unlisted is dropped here, in the same call (see
@@ -1080,7 +1080,7 @@ func (s *Server) setFormPassword(
 	hash := ""
 	if in.Password != "" {
 		if len(in.Password) < 4 {
-			return nil, nil, errors.New("password mesti sekurang-kurangnya 4 aksara")
+			return nil, nil, errors.New("password must be at least 4 characters")
 		}
 		hash, err = auth.HashPassword(in.Password)
 		if err != nil {
@@ -1103,7 +1103,7 @@ func (s *Server) deleteFormMCP(
 	// The status it is LEAVING decides whether the CDN holds a public card for it.
 	f, err := s.deps.Forms.GetByID(ctx, acc, in.FormID)
 	if err != nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	if err := s.deps.Forms.SetStatus(ctx, acc, in.FormID, dbstore.FormStatusDraft); err != nil {
 		return nil, nil, err
@@ -1129,7 +1129,7 @@ func (s *Server) deleteFormMCPSoft(
 	// deleted_at IS NULL), so its cached card has to leave the edge with it.
 	f, err := s.deps.Forms.GetByID(ctx, acc, in.FormID)
 	if err != nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	if err := s.deps.Forms.SoftDelete(ctx, acc, in.FormID); err != nil {
 		return nil, nil, err
@@ -1165,13 +1165,13 @@ func (s *Server) bulkFormsMCP(
 	ctx context.Context, _ *mcp.CallToolRequest, in bulkFormsIn,
 ) (*mcp.CallToolResult, map[string]any, error) {
 	if in.Action != "publish" && in.Action != "draft" && in.Action != "delete" {
-		return nil, nil, errors.New("action mesti publish|draft|delete")
+		return nil, nil, errors.New("action must be publish|draft|delete")
 	}
 	if len(in.IDs) == 0 {
-		return nil, nil, errors.New("ids wajib")
+		return nil, nil, errors.New("ids is required")
 	}
 	if len(in.IDs) > 500 {
-		return nil, nil, errors.New("ids terlalu banyak (maks 500)")
+		return nil, nil, errors.New("too many ids (max 500)")
 	}
 	// Issue #307: a user-level agent may bulk-operate across all of their
 	// workspaces, but only up to their role in each. So we resolve each form's
@@ -1187,7 +1187,7 @@ func (s *Server) bulkFormsMCP(
 		ids = append(ids, id)
 	}
 	if len(ids) == 0 {
-		return nil, nil, errors.New("ids mesti diisi")
+		return nil, nil, errors.New("ids must not be empty")
 	}
 	var updated int64
 	// Onboarding gap: ids the bulk publish would have flipped live with nothing
@@ -1341,8 +1341,8 @@ func (s *Server) bulkFormsMCP(
 	}
 	if len(needsProducts) > 0 {
 		out["needs_products"] = needsProducts
-		out["needs_products_reason"] = "borang bayaran tanpa produk tidak diterbitkan — " +
-			"ia tidak mengumpul apa-apa; tambah produk dahulu, atau hantar acknowledge=true"
+		out["needs_products_reason"] = "a payment form without products is not published — " +
+			"it collects nothing; add a product first, or send acknowledge=true"
 	}
 	return nil, out, nil
 }
@@ -1403,7 +1403,7 @@ func (s *Server) listDeletedProducts(
 	ctx context.Context, _ *mcp.CallToolRequest, _ emptyIn,
 ) (*mcp.CallToolResult, *listOutput[trashedProductOut], error) {
 	if s.deps.Products == nil {
-		return nil, nil, errors.New("products tidak tersedia")
+		return nil, nil, errors.New("products not available")
 	}
 	accs, err := s.accountScopes(ctx, false)
 	if err != nil {
@@ -1448,7 +1448,7 @@ func (s *Server) requireTrashedProductWrite(ctx context.Context, productID strin
 		return "", err
 	}
 	if s.deps.Products == nil {
-		return "", errors.New("products tidak tersedia")
+		return "", errors.New("products not available")
 	}
 	acc, err := s.resolveEntityAccount(ctx, func(acc string) error {
 		_, err := s.deps.Products.GetTrashed(ctx, acc, productID)
@@ -1508,8 +1508,8 @@ func (s *Server) purgeProductMCP(
 	if !textutil.SameTypedValue(in.ConfirmName, p.Name) {
 		return nil, map[string]any{
 			"status": "refused",
-			"error": "taip nama produk untuk sahkan pemadaman kekal (produk: " + p.Name + "). " +
-				"Pemadaman kekal tidak boleh dibatalkan.",
+			"error": "type the product name to confirm the permanent deletion (product: " + p.Name + "). " +
+				"Permanent deletion cannot be undone.",
 			"product_id": in.ProductID, "name": p.Name,
 		}, nil
 	}
@@ -1519,16 +1519,16 @@ func (s *Server) purgeProductMCP(
 			n, _ := s.deps.Products.CountSalesByProduct(ctx, acc, in.ProductID)
 			return nil, map[string]any{
 				"status": "refused",
-				"error": "produk ini mempunyai jualan — sejarah jualan tidak boleh dimusnahkan " +
-					"dengan memadam produk. Ia kekal dalam tong sampah.",
+				"error": "this product has sales — sales history cannot be destroyed " +
+					"by deleting the product. It stays in the Trash.",
 				"product_id": in.ProductID, "sales_count": n,
 			}, nil
 		case errors.Is(err, dbstore.ErrProductHasSubscriptions):
 			n, _ := s.deps.Products.CountSubscriptionsByProduct(ctx, acc, in.ProductID)
 			return nil, map[string]any{
 				"status": "refused",
-				"error": "produk ini masih dirujuk subscription — batalkan atau pindahkan " +
-					"langganan itu dahulu. Ia kekal dalam tong sampah.",
+				"error": "this product is still referenced by a subscription — cancel or move " +
+					"that subscription first. It stays in the Trash.",
 				"product_id": in.ProductID, "subscription_count": n,
 			}, nil
 		}
@@ -1550,10 +1550,10 @@ func (s *Server) bulkProductsMCP(
 	ctx context.Context, _ *mcp.CallToolRequest, in bulkProductsIn,
 ) (*mcp.CallToolResult, map[string]any, error) {
 	if len(in.IDs) == 0 {
-		return nil, nil, errors.New("ids wajib")
+		return nil, nil, errors.New("ids is required")
 	}
 	if len(in.IDs) > 500 {
-		return nil, nil, errors.New("ids terlalu banyak (maks 500)")
+		return nil, nil, errors.New("too many ids (max 500)")
 	}
 	seen := make(map[string]struct{}, len(in.IDs))
 	ids := make([]string, 0, len(in.IDs))
@@ -1565,7 +1565,7 @@ func (s *Server) bulkProductsMCP(
 		ids = append(ids, id)
 	}
 	if len(ids) == 0 {
-		return nil, nil, errors.New("ids mesti diisi")
+		return nil, nil, errors.New("ids must not be empty")
 	}
 	var updated int64
 	for _, id := range ids {
@@ -1615,7 +1615,7 @@ func (s *Server) getFormRestrictions(
 	ctx context.Context, _ *mcp.CallToolRequest, in formRefIn,
 ) (*mcp.CallToolResult, formRestrictionsOut, error) {
 	if s.deps.Forms == nil {
-		return nil, formRestrictionsOut{}, errors.New("forms tidak tersedia")
+		return nil, formRestrictionsOut{}, errors.New("forms not available")
 	}
 	acc, err := s.resolveFormAccount(ctx, in.FormID)
 	if err != nil {
@@ -1623,7 +1623,7 @@ func (s *Server) getFormRestrictions(
 	}
 	f, err := s.deps.Forms.GetByID(ctx, acc, in.FormID)
 	if err != nil {
-		return nil, formRestrictionsOut{}, errors.New("borang tidak dijumpai")
+		return nil, formRestrictionsOut{}, errors.New("form not found")
 	}
 	return nil, formRestrictionsOut{
 		FormID: f.ID, StartAt: f.StartAt, EndAt: f.EndAt, EntryLimit: f.EntryLimit,
@@ -1647,17 +1647,17 @@ func (s *Server) setFormRestrictions(
 	ctx context.Context, _ *mcp.CallToolRequest, in setFormRestrictionsIn,
 ) (*mcp.CallToolResult, map[string]string, error) {
 	if in.FormID == "" {
-		return nil, nil, errors.New("form_id wajib")
+		return nil, nil, errors.New("form_id is required")
 	}
 	acc, err := s.requireFormWrite(ctx, in.FormID)
 	if err != nil {
 		return nil, nil, err
 	}
 	if in.StartAt != nil && in.EndAt != nil && in.EndAt.Before(*in.StartAt) {
-		return nil, nil, errors.New("tarikh tamat mesti selepas tarikh mula")
+		return nil, nil, errors.New("end date must be after start date")
 	}
 	if in.EntryLimit != nil && *in.EntryLimit < 0 {
-		return nil, nil, errors.New("had penyertaan tidak sah")
+		return nil, nil, errors.New("invalid entry limit")
 	}
 	if err := s.deps.Forms.UpdateRestrictions(ctx, acc, in.FormID,
 		in.StartAt, in.EndAt, in.EntryLimit, in.PendingMessage, in.ExpiredMessage, in.LimitMessage); err != nil {

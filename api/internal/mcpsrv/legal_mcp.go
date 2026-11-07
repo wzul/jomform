@@ -41,7 +41,7 @@ func (s *Server) getLegalPage(
 		return nil, nil, err
 	}
 	if !validLegalPageType(in.PageType) {
-		return nil, nil, errors.New("page_type mesti privacy|terms|refund")
+		return nil, nil, errors.New("page_type must be privacy|terms|refund")
 	}
 	sp, err := s.workspacesStore()
 	if err != nil {
@@ -50,7 +50,7 @@ func (s *Server) getLegalPage(
 	page, err := sp.LegalPage(ctx, in.WorkspaceID, in.PageType)
 	if err != nil {
 		if errors.Is(err, dbstore.ErrLegalPageNotFound) {
-			return nil, nil, errors.New("halaman belum ditetapkan")
+			return nil, nil, errors.New("page not set yet")
 		}
 		return nil, nil, err
 	}
@@ -88,10 +88,10 @@ func (s *Server) generateLegalPage(
 		return nil, nil, err
 	}
 	if !validLegalPageType(in.PageType) {
-		return nil, nil, errors.New("page_type mesti privacy|terms|refund")
+		return nil, nil, errors.New("page_type must be privacy|terms|refund")
 	}
 	if s.deps.LLM == nil {
-		return nil, nil, errors.New("penjanaan LLM tidak tersedia")
+		return nil, nil, errors.New("LLM generation not available")
 	}
 	content, err := s.deps.LLM.GenerateLegalPage(ctx, in.PageType, llm.BusinessDetails{
 		BusinessName:   in.BusinessName,
@@ -130,10 +130,10 @@ func (s *Server) setLegalPage(
 		return nil, nil, err
 	}
 	if !validLegalPageType(in.PageType) {
-		return nil, nil, errors.New("page_type mesti privacy|terms|refund")
+		return nil, nil, errors.New("page_type must be privacy|terms|refund")
 	}
 	if in.Mode != dbstore.LegalModeAuto && in.Mode != dbstore.LegalModeManual {
-		return nil, nil, errors.New("mode mesti auto|manual")
+		return nil, nil, errors.New("mode must be auto|manual")
 	}
 	sp, err := s.workspacesStore()
 	if err != nil {

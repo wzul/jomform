@@ -41,7 +41,7 @@ func (s *Server) listEvents(
 		return nil, nil, err
 	}
 	if s.deps.Events == nil {
-		return nil, nil, errors.New("event store tidak dikonfigurasi")
+		return nil, nil, errors.New("event store not configured")
 	}
 	f := dbstore.EventFilter{AccountIDs: accs, EventName: in.EventName}
 	if in.From != "" {

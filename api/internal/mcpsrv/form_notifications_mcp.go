@@ -42,14 +42,14 @@ func (s *Server) getFormNotifications(
 	ctx context.Context, _ *mcp.CallToolRequest, in getFormNotificationsIn,
 ) (*mcp.CallToolResult, *listOutput[notificationOut], error) {
 	if s.deps.Forms == nil || s.deps.Notifications == nil {
-		return nil, nil, errors.New("notifications tidak tersedia")
+		return nil, nil, errors.New("notifications not available")
 	}
 	acc, err := s.resolveFormAccount(ctx, in.FormID)
 	if err != nil {
 		return nil, nil, err
 	}
 	if _, err := s.deps.Forms.GetByID(ctx, acc, in.FormID); err != nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	list, err := s.deps.Notifications.ListByForm(ctx, in.FormID)
 	if err != nil {
@@ -88,22 +88,22 @@ func (s *Server) setFormNotifications(
 	ctx context.Context, _ *mcp.CallToolRequest, in setFormNotificationsIn,
 ) (*mcp.CallToolResult, map[string]string, error) {
 	if s.deps.Forms == nil || s.deps.Notifications == nil {
-		return nil, nil, errors.New("notifications tidak tersedia")
+		return nil, nil, errors.New("notifications not available")
 	}
 	if in.FormID == "" {
-		return nil, nil, errors.New("form_id wajib")
+		return nil, nil, errors.New("form_id is required")
 	}
 	acc, err := s.requireFormWrite(ctx, in.FormID)
 	if err != nil {
 		return nil, nil, err
 	}
 	if _, err := s.deps.Forms.GetByID(ctx, acc, in.FormID); err != nil {
-		return nil, nil, errors.New("borang tidak dijumpai")
+		return nil, nil, errors.New("form not found")
 	}
 	// Validate events up front.
 	for _, n := range in.Notifications {
 		if !validNotificationEvent(n.Event) {
-			return nil, nil, errors.New("event tidak sah: " + n.Event)
+			return nil, nil, errors.New("invalid event: " + n.Event)
 		}
 	}
 	// Read the current rules to know which to delete.

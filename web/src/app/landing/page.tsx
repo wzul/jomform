@@ -224,6 +224,25 @@ export default function Landing() {
                   {t("land.weddingmcp")}
                 </a>
               </div>
+              {/* How to set it up — the real product paths, not marketing.
+                  Every step names a control the shipped product has, and no
+                  step claims a capability the code lacks. There is no guide
+                  page for these yet, so the list ends on the honest "coming
+                  soon" note rather than a dead /docs/guides link
+                  (src/lib/landingUseCases.test.ts guards both). */}
+              <div className="mt-6 rounded-xl border border-slate-100 bg-slate-50 p-5 text-left">
+                <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
+                  {t("land.setup")}
+                </p>
+                <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-slate-600">
+                  <li>{t("land.weddingstep1")}</li>
+                  <li>{t("land.weddingstep2")}</li>
+                  <li>{t("land.weddingstep3")}</li>
+                  <li>{t("land.weddingstep4")}</li>
+                  <li>{t("land.weddingstep5")}</li>
+                </ol>
+                <p className="mt-3 text-xs text-slate-500">{t("land.guidesoon")}</p>
+              </div>
             </div>
           </div>
         </div>
@@ -264,6 +283,25 @@ export default function Landing() {
                 >
                   {t("land.qrcta")}
                 </a>
+              </div>
+              {/* How to set it up — the real product paths, not marketing.
+                  Every step names a control the shipped product has, and no
+                  step claims a capability the code lacks. There is no guide
+                  page for these yet, so the list ends on the honest "coming
+                  soon" note rather than a dead /docs/guides link
+                  (src/lib/landingUseCases.test.ts guards both). */}
+              <div className="mt-6 rounded-xl border border-slate-100 bg-slate-50 p-5 text-left">
+                <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
+                  {t("land.setup")}
+                </p>
+                <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-slate-600">
+                  <li>{t("land.qrstep1")}</li>
+                  <li>{t("land.qrstep2")}</li>
+                  <li>{t("land.qrstep3")}</li>
+                  <li>{t("land.qrstep4")}</li>
+                  <li>{t("land.qrstep5")}</li>
+                </ol>
+                <p className="mt-3 text-xs text-slate-500">{t("land.guidesoon")}</p>
               </div>
             </div>
           </div>
@@ -337,6 +375,25 @@ export default function Landing() {
                   {t("land.tuitioncta")}
                 </a>
               </div>
+              {/* How to set it up — the real product paths, not marketing.
+                  Every step names a control the shipped product has, and no
+                  step claims a capability the code lacks. There is no guide
+                  page for these yet, so the list ends on the honest "coming
+                  soon" note rather than a dead /docs/guides link
+                  (src/lib/landingUseCases.test.ts guards both). */}
+              <div className="mt-6 rounded-xl border border-slate-100 bg-slate-50 p-5 text-left">
+                <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
+                  {t("land.setup")}
+                </p>
+                <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-slate-600">
+                  <li>{t("land.tuitionstep1")}</li>
+                  <li>{t("land.tuitionstep2")}</li>
+                  <li>{t("land.tuitionstep3")}</li>
+                  <li>{t("land.tuitionstep4")}</li>
+                  <li>{t("land.tuitionstep5")}</li>
+                </ol>
+                <p className="mt-3 text-xs text-slate-500">{t("land.guidesoon")}</p>
+              </div>
             </div>
           </div>
         </div>
@@ -377,6 +434,24 @@ export default function Landing() {
                 >
                   {t("land.canvacta")}
                 </a>
+              </div>
+              {/* How to set it up — the real product paths, not marketing.
+                  Every step names a control the shipped product has, and no
+                  step claims a capability the code lacks. There is no guide
+                  page for these yet, so the list ends on the honest "coming
+                  soon" note rather than a dead /docs/guides link
+                  (src/lib/landingUseCases.test.ts guards both). */}
+              <div className="mt-6 rounded-xl border border-slate-100 bg-slate-50 p-5 text-left">
+                <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
+                  {t("land.setup")}
+                </p>
+                <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-slate-600">
+                  <li>{t("land.canvastep1")}</li>
+                  <li>{t("land.canvastep2")}</li>
+                  <li>{t("land.canvastep3")}</li>
+                  <li>{t("land.canvastep4")}</li>
+                </ol>
+                <p className="mt-3 text-xs text-slate-500">{t("land.guidesoon")}</p>
               </div>
             </div>
           </div>
@@ -425,6 +500,24 @@ export default function Landing() {
                   {t("land.affmcp")}
                 </a>
               </div>
+              {/* How to set it up — the real product paths, not marketing.
+                  Every step names a control the shipped product has, and no
+                  step claims a capability the code lacks. There is no guide
+                  page for these yet, so the list ends on the honest "coming
+                  soon" note rather than a dead /docs/guides link
+                  (src/lib/landingUseCases.test.ts guards both). */}
+              <div className="mt-6 rounded-xl border border-slate-100 bg-slate-50 p-5 text-left">
+                <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
+                  {t("land.setup")}
+                </p>
+                <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-slate-600">
+                  <li>{t("land.affstep1")}</li>
+                  <li>{t("land.affstep2")}</li>
+                  <li>{t("land.affstep3")}</li>
+                  <li>{t("land.affstep4")}</li>
+                </ol>
+                <p className="mt-3 text-xs text-slate-500">{t("land.guidesoon")}</p>
+              </div>
             </div>
           </div>
         </div>
@@ -472,6 +565,105 @@ export default function Landing() {
                 >
                   {t("land.membershipcta")}
                 </a>
+              </div>
+              {/* How to set it up — the real product paths, not marketing.
+                  Every step names a control the shipped product has, and no
+                  step claims a capability the code lacks. There is no guide
+                  page for these yet, so the list ends on the honest "coming
+                  soon" note rather than a dead /docs/guides link
+                  (src/lib/landingUseCases.test.ts guards both). */}
+              <div className="mt-6 rounded-xl border border-slate-100 bg-slate-50 p-5 text-left">
+                <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
+                  {t("land.setup")}
+                </p>
+                <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-slate-600">
+                  <li>{t("land.membershipstep1")}</li>
+                  <li>{t("land.membershipstep2")}</li>
+                  <li>{t("land.membershipstep3")}</li>
+                  <li>{t("land.membershipstep4")}</li>
+                </ol>
+                <p className="mt-3 text-xs text-slate-500">{t("land.guidesoon")}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* use case showcase — collect donations (card t_41666fb1). The copy
+          describes what SHIPS TODAY, led by the pay-what-you-want product
+          (custom_amount, migration 000085_custom_amount_products): the donor
+          types the amount on the form and the SERVER validates it against that
+          product's min_price_sen (floored at 100 sen = RM1.00), max_price_sen
+          and suggested_price_sen before it prices the sale
+          (api/internal/httpapi/custom_amount.go). Fixed-denomination products
+          — one product per RM10 / RM50 / RM100 — remain a supported
+          ALTERNATIVE, which is what the third step offers.
+          Donationstep2 starts from tpl-donation (migration 000027), the
+          payment-mode form with its product block, name, email and message
+          fields; a paid donation is a sale row, so /sales lists it with the
+          donor's name and email. Deliberately absent, and negated by the guard
+          in web/src/lib/landingUseCases.test.ts: a donor wall and a progress
+          bar — no code renders either. If products.type moves again, that
+          guard reads the migration and fails with the copy to re-read. */}
+      <section className="mx-auto max-w-4xl border-t border-slate-100 px-6 py-16">
+        <div className="mt-6 rounded-2xl border border-slate-200 bg-gradient-to-br from-pink-50 via-white to-white p-8">
+          <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-pink-100 text-4xl">
+              🤲
+            </div>
+            <div className="text-center sm:text-left">
+              <h2 className="text-xl font-bold text-slate-900 sm:text-2xl">
+                {t("land.donationtitle")}
+              </h2>
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-600">
+                {t("land.donationbody")}
+              </p>
+              <ul className="mt-5 grid grid-cols-1 gap-2 text-sm text-slate-600 sm:grid-cols-2">
+                <li className="flex items-center gap-2">
+                  <span className="text-[var(--jf-primary)]">✓</span> {t("land.donation1")}
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="text-[var(--jf-primary)]">✓</span> {t("land.donation2")}
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="text-[var(--jf-primary)]">✓</span> {t("land.donation3")}
+                </li>
+                <li className="flex items-center gap-2">
+                  <span className="text-[var(--jf-primary)]">✓</span> {t("land.donation4")}
+                </li>
+              </ul>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:justify-start">
+                <a
+                  href="/builder"
+                  className="rounded-lg bg-[var(--jf-primary)] px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+                >
+                  {t("land.donationcta")}
+                </a>
+                <a
+                  href="/mcp"
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  {t("land.donationmcp")}
+                </a>
+              </div>
+              {/* How to set it up — the real product paths, not marketing.
+                  Every step names a control the shipped product has, and no
+                  step claims a capability the code lacks. There is no guide
+                  page for these yet, so the list ends on the honest "coming
+                  soon" note rather than a dead /docs/guides link
+                  (src/lib/landingUseCases.test.ts guards both). */}
+              <div className="mt-6 rounded-xl border border-slate-100 bg-slate-50 p-5 text-left">
+                <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
+                  {t("land.setup")}
+                </p>
+                <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-slate-600">
+                  <li>{t("land.donationstep1")}</li>
+                  <li>{t("land.donationstep2")}</li>
+                  <li>{t("land.donationstep3")}</li>
+                  <li>{t("land.donationstep4")}</li>
+                  <li>{t("land.donationstep5")}</li>
+                </ol>
+                <p className="mt-3 text-xs text-slate-500">{t("land.guidesoon")}</p>
               </div>
             </div>
           </div>

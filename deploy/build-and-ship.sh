@@ -61,6 +61,13 @@
 # Usage:
 #   ./deploy/build-and-ship.sh [--skip-tests] [--remote-build] [VERSION]
 #
+#   VERSION (or VERSION_OVERRIDE in the environment) may only RESTATE the tag on HEAD: the
+#   version comes from deploy/require-release-tag.sh, and a contradicting override is refused
+#   instead of silently ignored.
+#
+# Exit: 0 shipped · 1 refused or failed · 4 HEAD carries no release tag · 5 VERSION_OVERRIDE
+#       contradicts the tag on HEAD
+#
 #   --skip-tests    DANGER: bypass the pre-build preflight (scripts/preflight.sh,
 #                   every gate it lists) and print a loud warning naming them.
 #                   Only for a genuine emergency (e.g. an urgent hotfix while the
@@ -180,13 +187,17 @@ REMOTE_BUILD_SSH_PORT="${REMOTE_BUILD_SSH_PORT:-22}"
 REMOTE_BUILD_FLAG=0
 
 die() { echo "ERROR: $*" >&2; exit 1; }
+# die_rc — same message shape, but the exit code is the one the FAILING STEP chose, so a
+# caller can tell "no release tag" (4) from "the override contradicts the tag" (5) instead of
+# reading both as a generic 1.
+die_rc() { local rc=$1; shift; echo "ERROR: $*" >&2; exit "$rc"; }
 info() { echo "==> $*"; }
 
 # usage() prints this script's own header comment (from line 2 down to the
 # `set -euo pipefail` line) with the leading "# " stripped.
 usage() { sed -n '2,/^set -euo pipefail/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; }
 
-VERSION_OVERRIDE=""
+VERSION_OVERRIDE="${VERSION_OVERRIDE:-}"
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help)   usage; exit 0 ;;
@@ -199,6 +210,14 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+# The version stamp is resolved by deploy/require-release-tag.sh, which runs as a CHILD
+# process — so the override must be EXPORTED and must not be reset here. Both shapes are
+# accepted (env and positional) and both mean the same thing: a restatement of the tag that
+# must equal it. Until this export existed, `VERSION_OVERRIDE=v9.9.9 ./deploy/build-and-ship.sh`
+# on a v1.0.0 tree stamped v1.0.0 and shipped: the override was silently discarded, so a
+# caller could not make the ship refuse a tree it thought it was not shipping.
+export VERSION_OVERRIDE
 
 # --remote-build names no host of its own on purpose: the host must be explicit in
 # the environment, so a release can never be built somewhere nobody chose.
@@ -225,12 +244,39 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 3. Resolve provenance stamps from git (tag first, then build).
+# 3. Resolve provenance stamps from git — A DEPLOY SHIPS A RELEASE, so HEAD must be
+#    tagged. This used to be `git describe --tags --always`, which silently stamped an
+#    untagged HEAD with a raw SHA: the deploy happened with no release decision behind
+#    it, and tags became a by-product of deploying (measured 2026-11-07: 806 tags on
+#    1,341 commits, 102 in seven days). The rule now lives in
+#    deploy/require-release-tag.sh, which deploy/release_selftest.sh tests directly.
 # ---------------------------------------------------------------------------
-VERSION="${VERSION_OVERRIDE:-$(git describe --tags --always)}"
+VERSION="$(bash "$REPO_ROOT/deploy/require-release-tag.sh")" || {
+  rc=$?
+  case "$rc" in
+    4) die_rc 4 "refusing to build: HEAD carries no release tag — cut a release with ./deploy/cut-release.sh" ;;
+    5) die_rc 5 "refusing to build: VERSION_OVERRIDE=${VERSION_OVERRIDE:-} does not match the tag on HEAD — a release is a TAG, not an override (see deploy/require-release-tag.sh)" ;;
+    *) die_rc "$rc" "refusing to build: deploy/require-release-tag.sh exited $rc" ;;
+  esac
+}
 COMMIT="$(git rev-parse --short HEAD)"
 BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 info "stamps: version=$VERSION commit=$COMMIT date=$BUILD_DATE"
+
+# The release rules are TESTED before they are used, here, because this is the only path that
+# ships: require-release-tag (above), cut-release's version arithmetic, and the mirror sync.
+# Hermetic — throwaway git repos, no network, no docker — so it cannot be the reason a release
+# waits on a resource. SKIP_RELEASE_SELFTEST=1 is for a machine with no git binary at all.
+if [ -x "$REPO_ROOT/deploy/release_selftest.sh" ] && [ "${SKIP_RELEASE_SELFTEST:-0}" != 1 ]; then
+  selftest_log="${TMPDIR:-/tmp}/release-selftest.$$.log"
+  if bash "$REPO_ROOT/deploy/release_selftest.sh" >"$selftest_log" 2>&1; then
+    info "release rules selftest: passed ($(grep -c '^  ok' "$selftest_log" 2>/dev/null || echo '?') checks)"
+    rm -f "$selftest_log"
+  else
+    tail -25 "$selftest_log" >&2 || true
+    die "the release rules selftest FAILED — refusing to build (full log: $selftest_log)"
+  fi
+fi
 
 # ---------------------------------------------------------------------------
 # 4. Preflight.

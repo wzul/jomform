@@ -117,6 +117,16 @@ make_sandbox() {
   mkdir -p "$d/scripts" "$d/deploy" "$d/api"
   cp "$REPO_ROOT/$BUILD_SHIP" "$d/$BUILD_SHIP"
   : > "$d/api/Dockerfile"
+  # build-and-ship resolves its version through deploy/require-release-tag.sh, a CHILD process.
+  # That rule (a deploy ships a TAGGED tree) is deploy/release_selftest.sh's subject, not this
+  # harness's: here the version only has to be stable so the preflight call site can be reached
+  # and measured. Stubbing it pins v9.9.9 with no tag, no docker and no gate.
+  cat > "$d/deploy/require-release-tag.sh" <<'RRT_STUB'
+#!/usr/bin/env bash
+# sandbox stub: this harness measures the preflight CALL SITE, not the tag rule.
+printf 'v9.9.9\n'
+RRT_STUB
+  chmod +x "$d/deploy/require-release-tag.sh"
   cat > "$d/scripts/gate_result.sh" <<'GR_STUB'
 gr_short_sha() { printf '%.7s\n' "$1"; }
 GR_STUB

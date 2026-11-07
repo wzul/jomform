@@ -23,6 +23,16 @@ import { activeWorkspaceScope, enterWorkspace, workspaceQuery, workspaceUrl } fr
 import { defaultNotificationEvent, formEntriesAction } from "../../lib/formMode";
 import { acknowledgmentBody, publishConfirmText, publishErrorText, publishOutcome } from "../../lib/publishResult";
 import { apiErr } from "../../lib/apiErr";
+// t_f76f81eb: the slug field applies the SAME rule the API enforces, so it can
+// never offer a value the server refuses (charset + length + the reserved
+// names JomForm owns or serves). lib/formSlug.ts mirrors dbstore.ValidateFormSlug
+// and a cross-language test fails when the two drift.
+import {
+  formSlugBlocked,
+  formSlugProblem,
+  normalizeFormSlug,
+  type FormSlugProblem,
+} from "../../lib/formSlug";
 // t_106955f6: the General Save writes the theme it READ laid over the keys this
 // tab owns — the API's PATCH replaces the whole jsonb, so an owned-keys-only map
 // deleted `layout`/`spacing`/`background`/`font`/`custom_css` on every save.
@@ -695,6 +705,19 @@ function FormSettingsInner() {
     setMsg(text);
   }, []);
 
+  // t_f76f81eb: the one place the slug field and the slug save turn a refused
+  // slug into a sentence. Both keys are spelled out here (not composed at
+  // runtime) because lib/i18nKeys.test.ts requires every t() call site in the
+  // tree to be statically resolvable — a computed key would drop these two out
+  // of its coverage. A reserved name and a malformed one need different
+  // remedies ("pick another name" vs "fix the characters"), so they must never
+  // collapse into one message.
+  const slugProblemText = useCallback(
+    (problem: FormSlugProblem) =>
+      problem === "reserved" ? t("apiErr.formSlugReserved") : t("apiErr.formSlugInvalid"),
+    [t],
+  );
+
   // Issue #438: QR ordering flow — QR generation for the form's public URL.
   const [qrTable, setQrTable] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
@@ -704,6 +727,10 @@ function FormSettingsInner() {
   // General
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
+  // t_f76f81eb: the verdict of the SAME rule the API enforces on the value in
+  // the field. Drives the inline refusal AND the save gate, so the field can
+  // never send a slug the server refuses.
+  const slugProblem = formSlugProblem(slug);
   const [status, setStatus] = useState<"draft" | "private" | "published" | "unlisted">("draft");
   const [accessPw, setAccessPw] = useState("");
   const [fsTheme, setFsTheme] = useState(DEFAULT_FORM_THEME);
@@ -1116,7 +1143,21 @@ function FormSettingsInner() {
     // logo_url and allow_embed are NOT fields of this PATCH (its body is
     // title|slug|config|theme) — they belong to PUT /forms/{id}/settings and
     // are written below, by the same function the Confirmation tab's Save uses.
-    const payload = { slug: slug.toLowerCase().replace(/[^a-z0-9-]/g, "-"), title, theme };
+    //
+    // t_f76f81eb: the slug is REFUSED here rather than sent and rejected. The
+    // rule the API enforces (charset, 1-40, and the names JomForm owns or serves
+    // — login/api/docs/privacy) is applied by lib/formSlug.ts before the
+    // request, so the field can never offer a value the server 400s. The one
+    // exception is a value the form ALREADY has: a row stored before this rule
+    // existed keeps its slug, and re-saving its settings must not be blocked by
+    // a name nobody is trying to claim now (the store only refuses NEW claims).
+    const nextSlug = normalizeFormSlug(slug);
+    const blocked = formSlugBlocked(nextSlug, form?.slug || "");
+    if (blocked) {
+      showMsgFail(slugProblemText(blocked));
+      return;
+    }
+    const payload = { slug: nextSlug, title, theme };
     const r = await fetch(`/api/rest/forms/${id}${workspaceQuery()}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -1937,8 +1978,10 @@ function FormSettingsInner() {
                         <input
                           id="fs-slug"
                           value={slug}
-                          onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
+                          onChange={(e) => setSlug(normalizeFormSlug(e.target.value))}
                           className={`${inputCls} font-mono`}
+                          aria-invalid={slugProblem === "reserved" ? true : undefined}
+                          aria-describedby={slugProblem === "reserved" ? "fs-slug-error" : undefined}
                         />
                         {/* The rename is not obvious from a bare "Slug (URL)"
                             label: a merchant needs to know the save MOVES the
@@ -1946,6 +1989,23 @@ function FormSettingsInner() {
                             the field reads as cosmetic (the reported defect was
                             exactly that — a field that looked like it worked). */}
                         <p className="mt-1 text-jf-2xs text-slate-500">{t("fs.slugHint")}</p>
+                        {/* t_f76f81eb: a well-formed but RESERVED name (login,
+                            api, docs, privacy, …) is refused by the API, and the
+                            field normalises rather than rejects, so without this
+                            line the only way to learn it would be a 400 after
+                            the save. Rendered from the same rule the save gate
+                            uses (lib/formSlug.ts), so the two cannot disagree.
+                            A value the form ALREADY has is not flagged: a row
+                            stored before the rule keeps its slug. */}
+                        {slugProblem && slug !== (form?.slug || "") && (
+                          <p
+                            id="fs-slug-error"
+                            role="alert"
+                            className="mt-1 text-jf-2xs font-medium text-red-700"
+                          >
+                            {slugProblemText(slugProblem)}
+                          </p>
+                        )}
                       </div>
                       <div>
                         <label className={labelCls}>{t("bld.status")}</label>

@@ -935,33 +935,13 @@ func (h *RESTHandlers) publicHostSlugFor(ctx context.Context, accountID string) 
 	return slug
 }
 
-// uniqueFormSlug generates a URL-safe slug for a new form (issue #176). It
-// prefers a slugified form title, falling back to a random token when the
-// title yields nothing usable, and appends a random suffix until the slug is
-// free within the account's workspace (uniqueness is per-workspace, #77).
+// uniqueFormSlug generates a URL-safe slug for a new form (issue #176). The
+// derivation, the per-workspace uniqueness loop and the reserved-label avoidance
+// live in dbstore.FormStore.UniqueSlug — ONE generator for both create doors
+// (card t_f76f81eb). REST and MCP used to carry identical copies, which is how
+// a generator can drift into minting a value its own validator refuses.
 func (h *RESTHandlers) uniqueFormSlug(ctx context.Context, accountID, title string) string {
-	base := strings.ToLower(strings.TrimSpace(title))
-	base = slugUnsafe.ReplaceAllString(base, "-")
-	base = strings.Trim(base, "-")
-	if base == "" {
-		base = "f-" + randHex(4)
-	}
-	if len(base) > 40 {
-		base = base[:40]
-	}
-	base = strings.Trim(base, "-")
-	if base == "" {
-		base = "f-" + randHex(4)
-	}
-	// Ensure uniqueness within the workspace; append a random suffix on collision.
-	for i := 0; i < 5; i++ {
-		taken, err := h.Forms.SlugExists(ctx, accountID, base)
-		if err != nil || !taken {
-			return base
-		}
-		base = base + "-" + randHex(2)
-	}
-	return base + "-" + randHex(4)
+	return h.Forms.UniqueSlug(ctx, accountID, title)
 }
 
 // randHex returns n random bytes hex-encoded (lowercase).

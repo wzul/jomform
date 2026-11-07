@@ -80,7 +80,7 @@ function serverSpecificCodes(): string[] {
  * constants are the shape/scope codes and pretending otherwise would put the
  * token in a table that never returns it.
  */
-const NOT_A_ERRCODE_CONSTANT = new Set(["reserved_subdomain"]);
+const NOT_A_ERRCODE_CONSTANT = new Set(["reserved_subdomain", "form.slugReserved"]);
 
 function undeclaredMappings(keys: string[]): string[] {
   const declared = new Set(serverSpecificCodes());

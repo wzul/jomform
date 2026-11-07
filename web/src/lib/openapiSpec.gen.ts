@@ -2319,7 +2319,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
         "x-jomform-access": "read"
       },
       "post": {
-        "description": "A blank slug is generated from the title and uniquified within the workspace. An explicit slug is used as given, and must be unique among the workspace's live forms: a slug another live form already serves is refused with 409 form.slugInUse (the same code and sentence a slug rename onto it answers). The form is created as a draft; publish it with POST /v1/rest/forms/{id}/publish.",
+        "description": "A blank slug is generated from the title and uniquified within the workspace. An explicit slug must be a usable URL path segment — 1-40 characters of a-z, 0-9 and hyphens, and not a name JomForm reserves for itself (a workspace-claim label such as login/api/docs, or a route served on the same host such as privacy/terms/refund/healthz): a malformed slug is refused with 400 form.slugInvalid and a reserved one with 400 form.slugReserved, before anything is stored. The slug must also be unique among the workspace's live forms: a slug another live form already serves is refused with 409 form.slugInUse (the same code and sentence a slug rename onto it answers). The form is created as a draft; publish it with POST /v1/rest/forms/{id}/publish.",
         "operationId": "createForm",
         "requestBody": {
           "content": {
@@ -2702,7 +2702,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
         "x-jomform-access": "read"
       },
       "patch": {
-        "description": "Partial update: an omitted title, config, theme or slug keeps the stored value, so a body that renames the form does not have to resend its title. An empty title (or slug) also means \"leave unchanged\" — this route never blanks a form's title. A slug another live form already serves is refused with 409 form.slugInUse, and nothing else in the same request is written; a malformed slug is 400 form.slugInvalid. A rename leaves a temporary 301 from the old URL.",
+        "description": "Partial update: an omitted title, config, theme or slug keeps the stored value, so a body that renames the form does not have to resend its title. An empty title (or slug) also means \"leave unchanged\" — this route never blanks a form's title. A slug is held to the same rule as create: 1-40 characters of a-z, 0-9 and hyphens and not a name JomForm reserves, so a malformed slug is 400 form.slugInvalid and a reserved one 400 form.slugReserved. A slug another live form already serves is refused with 409 form.slugInUse, and nothing else in the same request is written. A rename leaves a temporary 301 from the old URL.",
         "operationId": "updateForm",
         "parameters": [
           {

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"regexp"
 	"strings"
 	"time"
 
@@ -25,8 +24,9 @@ import (
 	"github.com/wzul/jomform/api/internal/urlguard"
 )
 
-// slugUnsafe matches any character that is not URL-safe for a form slug.
-var slugUnsafe = regexp.MustCompile(`[^a-z0-9-]+`)
+// slugUnsafe was the MCP copy of the slugify rule; the generator moved to
+// dbstore.FormStore.UniqueSlug (card t_f76f81eb), which is the one place a
+// candidate slug is derived now.
 
 // ── Products update ──────────────────────────────────────────────────────
 
@@ -499,7 +499,7 @@ type upsertFormIn struct {
 	// description promises — an omitted slug auto-generates one on create
 	// (issue #176) and keeps the stored one on update — so the three now agree.
 	// Pinned in both directions by upsert_form_slug_optional_test.go.
-	Slug   string         `json:"slug,omitempty" jsonschema:"Unique URL slug (optional): empty = generate automatically on create, keep the existing slug on update. a-z, 0-9, hyphens; 1-40 characters."`
+	Slug   string         `json:"slug,omitempty" jsonschema:"Unique URL slug (optional): empty = generate automatically on create, keep the existing slug on update. a-z, 0-9, hyphens; 1-40 characters; not a name JomForm reserves for itself (login, api, docs, privacy, …)."`
 	Title  string         `json:"title" jsonschema:"Form title"`
 	Config map[string]any `json:"config,omitempty" jsonschema:"Block config — take an example from get_form"`
 	// Issue #254: optional custom styling/theme (colors, fonts, logo, layout,
@@ -915,30 +915,11 @@ func applyCustomFormConfig(cfg map[string]any, html string, fields []customform.
 }
 
 // uniqueFormSlug generates a URL-safe, per-workspace-unique slug for a new form
-// (issue #176). Prefers a slugified title, falls back to a random token, and
-// appends a random suffix until the slug is free.
+// (issue #176). The derivation and the uniqueness loop live in
+// dbstore.FormStore.UniqueSlug — ONE generator for both create doors (card
+// t_f76f81eb); this wrapper only keeps the call sites stable.
 func (s *Server) uniqueFormSlug(ctx context.Context, accountID, title string) string {
-	base := strings.ToLower(strings.TrimSpace(title))
-	base = slugUnsafe.ReplaceAllString(base, "-")
-	base = strings.Trim(base, "-")
-	if base == "" {
-		base = "f-" + randHex(4)
-	}
-	if len(base) > 40 {
-		base = base[:40]
-	}
-	base = strings.Trim(base, "-")
-	if base == "" {
-		base = "f-" + randHex(4)
-	}
-	for i := 0; i < 5; i++ {
-		taken, err := s.deps.Forms.SlugExists(ctx, accountID, base)
-		if err != nil || !taken {
-			return base
-		}
-		base = base + "-" + randHex(2)
-	}
-	return base + "-" + randHex(4)
+	return s.deps.Forms.UniqueSlug(ctx, accountID, title)
 }
 
 // randHex returns n random bytes hex-encoded (lowercase).

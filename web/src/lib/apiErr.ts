@@ -150,6 +150,13 @@ export const API_ERROR_KEYS: Record<string, Key> = {
   // different slug for THIS form, and each sentence has to give its own remedy.
   "form.slugInUse": "apiErr.formSlugInUse",
   "form.slugInvalid": "apiErr.formSlugInvalid",
+  // The reserved-name refusal for a form slug (card t_f76f81eb). Like
+  // `reserved_subdomain` above it is NOT a `Code*` constant in errcode.go: the
+  // token lives in urlguard (FormSlugReservedCode, mirrored by lib/formSlug.ts)
+  // and both form write paths carry it verbatim, because the wire message NAMES
+  // the refused label and so can never be a key in the message→code table it is
+  // a POLICY answer, not a shape one.
+  "form.slugReserved": "apiErr.formSlugReserved",
   // The custom_js scan refusal (#388) — card t_2717ba30. The server assembles
   // this 400 around the scan's own reason ("custom_js ditolak: active code
   // execution marker: eval("), so before this code existed it shipped as

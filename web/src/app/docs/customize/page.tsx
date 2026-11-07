@@ -314,7 +314,15 @@ export default function CustomizeDocsPage() {
         <span className="font-mono text-xs">0-9</span> and dashes (uppercase and spaces are
         normalised), and it must be free within your workspace — a rename onto a slug another of
         your forms already serves is refused with an error rather than silently overwriting either
-        form&apos;s URL.
+        form&apos;s URL. A name JomForm keeps for itself is refused as well, on both creating and{" "}
+        renaming a form: the labels it uses for its own addresses (for example{" "}
+        <span className="font-mono text-xs">login</span>,{" "}
+        <span className="font-mono text-xs">api</span>,{" "}
+        <span className="font-mono text-xs">docs</span>) and the paths it already serves on the same
+        domain (<span className="font-mono text-xs">privacy</span>,{" "}
+        <span className="font-mono text-xs">terms</span>,{" "}
+        <span className="font-mono text-xs">refund</span>). The refusal names the rule, so pick a
+        different slug — nothing is stored when a slug is refused.
       </p>
       <p className="mt-2 text-sm leading-relaxed text-slate-600">
         Renaming never orphans the URL you already handed out: the old slug keeps working through a{" "}

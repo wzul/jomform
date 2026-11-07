@@ -944,6 +944,18 @@ export const DICT = {
     ta: "இந்தப் பணியிடத்தில் உள்ள மற்றொரு படிவம் ஏற்கனவே அந்த URL-இல் வழங்கப்படுகிறது. வேறு slug-ஐத் தேர்ந்தெடுக்கவும்.",
     ar: "نموذج آخر في مساحة العمل هذه يُقدَّم بالفعل على هذا الرابط. اختر slug مختلفاً.",
   },
+  // The reserved-name refusal for a form slug (card t_f76f81eb). A form slug
+  // that names something JomForm owns or serves on the same host (login, api,
+  // docs, privacy, …) is refused with urlguard's `form.slugReserved` token. The
+  // server's own sentence can never be printed here: it is English and the API
+  // does not know the dashboard's language (#6177).
+  "apiErr.formSlugReserved": {
+    en: "This name is reserved — JomForm uses it for its own addresses. Choose a different slug.",
+    ms: "Nama ini dikhaskan — JomForm menggunakannya untuk alamatnya sendiri. Pilih slug lain.",
+    zh: "此名称已被保留——JomForm 将其用于自己的地址。请选择其他 Slug。",
+    ta: "இந்தப் பெயர் ஒதுக்கப்பட்டுள்ளது — JomForm அதை அதன் சொந்த முகவரிகளுக்குப் பயன்படுத்துகிறது. வேறு slug-ஐத் தேர்ந்தெடுக்கவும்.",
+    ar: "هذا الاسم محجوز — تستخدمه JomForm لعناوينها الخاصة. اختر slug مختلفاً.",
+  },
   "apiErr.formSlugInvalid": {
     en: "A slug must be 1-40 characters of a-z, 0-9 or dashes.",
     ms: "Slug mesti 1-40 aksara daripada a-z, 0-9 atau sengkang.",

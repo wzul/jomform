@@ -419,6 +419,9 @@ export const DICT = {
   "prod.inactiveNote": { en: "Archived (hidden from buyers)", ms: "Diarkib (disorok dari pembeli)", zh: "已归档（对买家隐藏）", ta: "தொகுக்கப்பட்டது (வாங்குபவர்களுக்கு மறைக்கப்பட்டது)", ar: "مؤرشف (مخفي عن المشترين)" },
   // issue #151: dedicated product editor page + variations
   "prod.newTitle": { en: "New product", ms: "Produk baharu", zh: "新建商品", ta: "புதிய தயாரிப்பு", ar: "منتج جديد" },
+  // Card t_7eb3b623: the row's link to the full-page editor — the inline dialog
+  // is the quick edit, this is where variations and images live.
+  "prod.openEditor": { en: "Open editor", ms: "Buka editor", zh: "打开编辑器", ta: "எடிட்டரைத் திற", ar: "فتح المحرر" },
   "prod.backToProducts": { en: "← Back to products", ms: "← Balik ke produk", zh: "← 返回商品", ta: "← தயாரிப்புகளுக்குத் திரும்பு", ar: "← العودة إلى المنتجات" },
   "prod.productType": { en: "Product type", ms: "Jenis produk", zh: "商品类型", ta: "தயாரிப்பு வகை", ar: "نوع المنتج" },
   "prod.simple": { en: "Simple", ms: "Simple", zh: "简单", ta: "எளிய", ar: "بسيط" },

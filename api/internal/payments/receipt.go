@@ -264,7 +264,7 @@ func (s *Service) SendSaleReceipt(ctx context.Context, ref SaleRef) {
 				Type: "receipt", To: ref.BuyerEmail,
 				Subject: subj, Body: rendered, Lang: lang,
 				AccountID: ref.WorkspaceID, SaleRef: ref.RefCode, SaleID: ref.SaleID,
-				PDFFilename: "resit-" + ref.RefCode + ".pdf", PDFData: pdf,
+				PDFFilename: receiptAttachmentName(ref.RefCode), PDFData: pdf,
 			}); err != nil {
 				slog.Warn("receipt_enqueue_failed", "ref", ref.RefCode, "err", err)
 			}
@@ -324,6 +324,16 @@ func (s *Service) resolveMerchantEmail(ctx context.Context, ref SaleRef, merchan
 	return to
 }
 
+// receiptAttachmentName is the file name of the receipt PDF in the buyer's mail
+// client. It is a token rather than prose, but it is ENGLISH like the document
+// it names ("receipt-", not "resit-"): the file name is the part of the receipt
+// a buyer sees before opening anything, and a reader who does not know Malay
+// reads "resit-JF-1234.pdf" as an unknown word at exactly the moment they are
+// looking for their payment proof. Card t_129664c9.
+func receiptAttachmentName(refCode string) string {
+	return "receipt-" + refCode + ".pdf"
+}
+
 // sendReceipt delivers the buyer receipt (with PDF attachment when available).
 //
 // The recipient was already checked at (*email.Sender).SendReceipt — the
@@ -333,7 +343,7 @@ func (s *Service) resolveMerchantEmail(ctx context.Context, ref SaleRef, merchan
 func (s *Service) sendReceipt(ctx context.Context, ref SaleRef, lang, subject, body string, html bool, persistReceiptMessageID func(string)) {
 	if pdf, err := s.ReceiptPDF(ref); err == nil && len(pdf) > 0 {
 		messageID, err := s.Receipts.Sender.SendReceiptWithAttachment(ref.BuyerEmail, subject, body, lang,
-			"resit-"+ref.RefCode+".pdf", pdf)
+			receiptAttachmentName(ref.RefCode), pdf)
 		if err != nil {
 			if errors.Is(err, email.ErrSuppressed) {
 				slog.Warn("receipt_suppressed_skipped", "ref", ref.RefCode, "to", ref.BuyerEmail)

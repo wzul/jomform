@@ -86,7 +86,7 @@ async function createAgainst(status: number, body: unknown) {
 const EMPTY_ACCOUNT: PickerFacts = { checking: false, loadError: "", workspaceCount: 0 };
 
 test("a 409 on create leaves the picker in its create-form mode", async () => {
-  const r = await createAgainst(409, { error: "slug sudah digunakan", code: "workspace.slugTaken" });
+  const r = await createAgainst(409, { error: "slug already in use", code: "workspace.slugTaken" });
   assert.equal(r.ok, false, "a 409 was reported as a success");
 
   // The refusal the page keeps on screen, and the mode it keeps it in.
@@ -107,7 +107,7 @@ test("a 409 on create leaves the picker in its create-form mode", async () => {
 });
 
 test("the create refusal is the translated slug-taken sentence, not the generic one", async () => {
-  const r = await createAgainst(409, { error: "slug sudah digunakan", code: "workspace.slugTaken" });
+  const r = await createAgainst(409, { error: "slug already in use", code: "workspace.slugTaken" });
   assert.equal(r.ok, false);
   const key = (r as { errorKey: string }).errorKey;
 

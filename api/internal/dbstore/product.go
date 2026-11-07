@@ -63,14 +63,14 @@ var ErrProductNotFound = errors.New("product not found")
 // live in `sales.items` JSONB, so the delete itself would succeed and silently
 // detach every sale from the product it records. Sales are history: history is
 // never destroyed by deleting the thing that produced it.
-var ErrProductHasSales = errors.New("produk ini mempunyai jualan")
+var ErrProductHasSales = errors.New("this product has sales")
 
 // ErrProductHasSubscriptions refuses a permanent purge of a product a customer
 // is still subscribed to. `subscriptions.product_id` is ON DELETE RESTRICT, so
 // without this named refusal the delete would surface as a raw SQLSTATE 23503
 // and a 500 — a billing commitment is not something a purge may quietly take
 // with it, and the caller is told which obstacle to clear.
-var ErrProductHasSubscriptions = errors.New("produk ini masih ada langganan aktif")
+var ErrProductHasSubscriptions = errors.New("this product still has an active subscription")
 
 // ProductStore wraps pgx for products.
 type ProductStore struct{ pool *pgxpool.Pool }
@@ -625,7 +625,7 @@ func (s *ProductStore) DecrementStock(ctx context.Context, productID string, qty
 }
 
 // ErrOutOfStock rejects submissions past available inventory.
-var ErrOutOfStock = errors.New("produk telah habis (out of stock)")
+var ErrOutOfStock = errors.New("product is sold out (out of stock)")
 
 // Update modifies a product's editable fields (nil = unchanged).
 // Fields covered: name, description, price_sen, images[], stock, active, type,

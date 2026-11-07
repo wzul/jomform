@@ -20,12 +20,12 @@ func TestValidateContract(t *testing.T) {
 		f    []Field
 		want string
 	}{
-		{"missing field_id", []Field{{Type: "name", Label: "Nama"}}, "field_id wajib"},
-		{"bad field_id", []Field{{FieldID: "a b", Type: "name", Label: "Nama"}}, "field_id tidak sah"},
-		{"duplicate field_id", []Field{{FieldID: "x", Type: "name", Label: "A"}, {FieldID: "x", Type: "email", Label: "B"}}, "didaftar dua kali"},
-		{"missing type", []Field{{FieldID: "x", Label: "A"}}, "type wajib"},
-		{"unknown type", []Field{{FieldID: "x", Type: "hacker", Label: "A"}}, "type \"hacker\" tidak sah"},
-		{"missing label", []Field{{FieldID: "x", Type: "name"}}, "label wajib"},
+		{"missing field_id", []Field{{Type: "name", Label: "Nama"}}, "field_id is required"},
+		{"bad field_id", []Field{{FieldID: "a b", Type: "name", Label: "Nama"}}, "invalid field_id"},
+		{"duplicate field_id", []Field{{FieldID: "x", Type: "name", Label: "A"}, {FieldID: "x", Type: "email", Label: "B"}}, "is registered twice"},
+		{"missing type", []Field{{FieldID: "x", Label: "A"}}, "type is required"},
+		{"unknown type", []Field{{FieldID: "x", Type: "hacker", Label: "A"}}, `invalid type "hacker"`},
+		{"missing label", []Field{{FieldID: "x", Type: "name"}}, "label is required"},
 	}
 	for _, c := range cases {
 		err := ValidateContract(c.f)

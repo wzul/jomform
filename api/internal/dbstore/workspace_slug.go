@@ -57,7 +57,7 @@ var (
 //
 //	ErrWorkspaceSlugReserved — the "*jomform" TAIL rule. The caller's own input
 //	                           is shaped badly, so the answer is the generic
-//	                           slug wording ("slug tidak sah") and the generic
+//	                           slug wording ("invalid slug") and the generic
 //	                           slug code.
 //	ErrWorkspaceSlugReservedSubdomain — a POLICY refusal about a name that is
 //	                           perfectly well formed. Its answer names WHY (the

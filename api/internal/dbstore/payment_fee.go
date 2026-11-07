@@ -58,11 +58,11 @@ func NewPaymentFeeStore(pool *pgxpool.Pool) *PaymentFeeStore {
 
 // ErrFeeRateInvalid is the refusal for a rate the schema would also reject.
 // Exported so the REST/MCP callers render one message for it.
-var ErrFeeRateInvalid = errors.New("kadar caj tidak sah: peratus mesti antara 0% dan 99.99%, caj tetap mesti 0 atau lebih")
+var ErrFeeRateInvalid = errors.New("invalid fee rate: the percentage must be between 0% and 99.99%, the fixed fee must be 0 or more")
 
 // ErrFeeUnknownMethod is the refusal for a rate stored against a method CHIP
 // does not offer JomForm a per-method choice for.
-var ErrFeeUnknownMethod = errors.New("kaedah bayaran tidak sah")
+var ErrFeeUnknownMethod = errors.New("invalid payment method")
 
 // validFeeMethods mirrors the payment_fee_rates_method_chk constraint. Keeping
 // the list here (and the CHECK in the migration) means a bad method is refused
@@ -255,7 +255,7 @@ func (s *FormStore) FeeOverrideFor(ctx context.Context, accountID, formID string
 // refused rather than silently stored (the CHECK constraint enforces the same).
 func (s *FormStore) SetFeeOverride(ctx context.Context, accountID, formID, override string) error {
 	if override != "" && override != FeeOverrideOff {
-		return errors.New("overriden caj tidak sah")
+		return errors.New("invalid fee override")
 	}
 	tag, err := s.pool.Exec(ctx,
 		`UPDATE forms SET fee_override=$3 WHERE id=$2 AND account_id=$1`,

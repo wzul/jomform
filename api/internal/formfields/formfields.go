@@ -154,23 +154,23 @@ func ValidateContract(fields []Field) error {
 		fl.FieldID = strings.TrimSpace(fl.FieldID)
 		fl.Label = strings.TrimSpace(fl.Label)
 		if fl.FieldID == "" {
-			return fmt.Errorf("medan #%d: field_id wajib", i+1)
+			return fmt.Errorf("field #%d: field_id is required", i+1)
 		}
 		if fieldIDUnsafe.MatchString(fl.FieldID) {
-			return fmt.Errorf("medan #%d: field_id tidak sah (hanya a-z, 0-9, _ , -)", i+1)
+			return fmt.Errorf("field #%d: invalid field_id (only a-z, 0-9, _ , -)", i+1)
 		}
 		if seen[fl.FieldID] {
-			return fmt.Errorf("medan #%d: field_id %q didaftar dua kali", i+1, fl.FieldID)
+			return fmt.Errorf("field #%d: field_id %q is registered twice", i+1, fl.FieldID)
 		}
 		seen[fl.FieldID] = true
 		if fl.Type == "" {
-			return fmt.Errorf("medan #%d: type wajib", i+1)
+			return fmt.Errorf("field #%d: type is required", i+1)
 		}
 		if !ValidTypes[fl.Type] {
-			return fmt.Errorf("medan #%d: type %q tidak sah", i+1, fl.Type)
+			return fmt.Errorf("field #%d: invalid type %q", i+1, fl.Type)
 		}
 		if fl.Label == "" {
-			return fmt.Errorf("medan #%d: label wajib", i+1)
+			return fmt.Errorf("field #%d: label is required", i+1)
 		}
 	}
 	return nil

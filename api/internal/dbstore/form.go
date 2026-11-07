@@ -128,7 +128,7 @@ var ErrFormHasSales = errors.New("form has sales")
 // violate the index (SQLSTATE 23505), which without this mapping escaped as a
 // 500. Two live forms can never share a slug, so the restore is refused by name
 // rather than silently renaming the row into a URL nobody was told about.
-var ErrFormSlugTaken = errors.New("slug borang itu telah diambil borang lain")
+var ErrFormSlugTaken = errors.New("that form slug has been taken by another form")
 
 // validFormStatus reports whether status is one of the accepted form statuses
 // (draft | private | published | unlisted).
@@ -668,7 +668,7 @@ func classifyStatusWrite(matched, blocked int64) error {
 // putting an unlabelled card in the gallery.
 func (s *FormStore) SetStatus(ctx context.Context, accountID, id, status string) error {
 	if !validFormStatus(status) {
-		return errors.New("status mesti draft|private|published|unlisted")
+		return errors.New("status must be draft|private|published|unlisted")
 	}
 	var matched, blocked int64
 	if err := s.pool.QueryRow(ctx, setStatusSQL, accountID, id, status).Scan(&matched, &blocked); err != nil {
@@ -687,7 +687,7 @@ func (s *FormStore) SetStatus(ctx context.Context, accountID, id, status string)
 // gallery-metadata rule of SetStatus applies unchanged (issue #594).
 func (s *FormStore) SetStatusWithPassword(ctx context.Context, accountID, id, status, passwordHash string) error {
 	if !validFormStatus(status) {
-		return errors.New("status mesti draft|private|published|unlisted")
+		return errors.New("status must be draft|private|published|unlisted")
 	}
 	var matched, blocked int64
 	if err := s.pool.QueryRow(ctx, setStatusWithPasswordSQL,
@@ -1584,7 +1584,7 @@ func (s *FormStore) CardFormsForIDs(ctx context.Context, accountID string, formI
 // by TemplateStatusBlocked, which the handler reports back to the caller.
 func (s *FormStore) SetStatusMany(ctx context.Context, accountID string, formIDs []string, status string) (int64, error) {
 	if !validFormStatus(status) {
-		return 0, errors.New("status mesti draft|private|published|unlisted")
+		return 0, errors.New("status must be draft|private|published|unlisted")
 	}
 	// galleryMetadataMissingSQL refers to `forms` columns via bare names, so
 	// the UPDATE's table must stay named `forms` (no alias).

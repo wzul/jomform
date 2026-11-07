@@ -78,11 +78,11 @@ func (s *Sale) OutstandingSen() int64 {
 // the rejection reason rather than a bare error.
 var (
 	// ErrRefundAmountInvalid: amount_sen must be a positive integer.
-	ErrRefundAmountInvalid = errors.New("amount_sen mesti positif")
+	ErrRefundAmountInvalid = errors.New("amount_sen must be positive")
 	// ErrRefundExceedsBalance: refunded_sen + amount_sen > total_sen.
-	ErrRefundExceedsBalance = errors.New("jumlah refund melebihi baki yang boleh dipulangkan")
+	ErrRefundExceedsBalance = errors.New("the refund amount exceeds the refundable balance")
 	// ErrRefundNoOutstanding: nothing is left to refund on this sale.
-	ErrRefundNoOutstanding = errors.New("jualan ini tiada baki untuk dipulangkan")
+	ErrRefundNoOutstanding = errors.New("this sale has no refundable balance left")
 )
 
 // SaleClient is the buyer info JSON blob. It mirrors the CHIP client fields

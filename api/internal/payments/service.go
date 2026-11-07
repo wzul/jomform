@@ -58,9 +58,9 @@ func New(chipClient *chip.Client, accounts *dbstore.AccountStore, sales *dbstore
 
 var (
 	// ErrNotConfigured: the account has no CHIP keys set up.
-	ErrNotConfigured = errors.New("chip belum dikonfigurasi akaun ini")
+	ErrNotConfigured = errors.New("CHIP is not configured for this account")
 	// ErrNotFound: sale/reference does not exist.
-	ErrNotFound = errors.New("jualan tidak dijumpai")
+	ErrNotFound = errors.New("sale not found")
 )
 
 // accountSecrets decrypts the account's stored CHIP credentials.

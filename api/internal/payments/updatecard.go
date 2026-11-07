@@ -28,7 +28,7 @@ import (
 
 // ErrNoCardUpdate signals a callback for a purchase that is not a pending
 // card-update re-tokenize (e.g. a stale/duplicate event).
-var ErrNoCardUpdate = errors.New("bukan kemas kini kad yang belum selesai")
+var ErrNoCardUpdate = errors.New("not a pending card update")
 
 // CreateUpdateCardPurchase creates a new CHIP token purchase for the
 // subscription's customer so they can authorize a new card. On success the

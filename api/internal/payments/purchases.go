@@ -687,7 +687,7 @@ func (s *Service) completeIfLimitReached(ctx context.Context, sub *dbstore.Subsc
 // means capture the full original amount.
 func (s *Service) CaptureSale(ctx context.Context, sale *dbstore.Sale, amountSen *int64) error {
 	if sale.ChipPurchaseID == "" || !sale.SkipCapture {
-		return errors.New("bukan jualan authorize (skip_capture)")
+		return errors.New("not an authorize sale (skip_capture)")
 	}
 	secret, err := s.decryptSecret(ctx, sale.AccountID)
 	if err != nil {
@@ -702,7 +702,7 @@ func (s *Service) CaptureSale(ctx context.Context, sale *dbstore.Sale, amountSen
 // ReleaseSale voids an authorization so the card is never charged.
 func (s *Service) ReleaseSale(ctx context.Context, sale *dbstore.Sale) error {
 	if sale.ChipPurchaseID == "" || !sale.SkipCapture {
-		return errors.New("bukan jualan authorize (skip_capture)")
+		return errors.New("not an authorize sale (skip_capture)")
 	}
 	secret, err := s.decryptSecret(ctx, sale.AccountID)
 	if err != nil {
@@ -759,7 +759,7 @@ var ErrRefundNotRefundable = errors.New("the sale is not in a refundable status 
 // ErrRefundAmountInvalid identifying the guard that fired.
 func (s *Service) RefundSale(ctx context.Context, sale *dbstore.Sale, amountSen *int64) (*RefundResult, error) {
 	if sale.ChipPurchaseID == "" {
-		return nil, errors.New("jualan tiada purchase CHIP")
+		return nil, errors.New("the sale has no CHIP purchase")
 	}
 	if amountSen != nil && *amountSen <= 0 {
 		return nil, dbstore.ErrRefundAmountInvalid

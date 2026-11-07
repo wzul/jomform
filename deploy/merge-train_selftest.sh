@@ -32,6 +32,17 @@
 #   M. --land with a personal/corporate or empty identity -> exit 2 BEFORE the gate is paid
 #      for, because a landing may only ever carry a *@users.noreply.github.com identity.
 #
+# The land token (--land serialises only the base-read→push window):
+#   R. free -> the run proceeds past the token to base resolution; held -> exit 7 (LAND-BUSY)
+#      with "nothing was gated or landed" and NO base read (the token is taken FIRST); a lane
+#      that arrives while it is held WAITS and then proceeds; a verify-only run is never
+#      blocked by it.
+#   R2. the token is NOT inherited by the train's children: with a long-running gate stub the
+#      token is HELD while the train lives and FREE the instant the train is killed — even
+#      though the stub is still running. A token carried by an inherited descriptor (the
+#      `exec 9>>` shape) outlives the train, and the next --land lane waits LAND_WAIT for a
+#      train that is already gone.
+#
 # The gate is narrowed to `gofmt` (2 s) because this proves the TRAIN's decision
 # logic, not gate coverage. A batch may only LAND on a full green — the script
 # refuses `--land --only`.
@@ -424,6 +435,156 @@ grep -q 'test' <<<"$OUT" && ok "--gate-deps still prints the dependency table" |
 OUT=$(cd "$CLONE" && printf 'api/internal/payments/fee.go\n' | PREFLIGHT_TEST_PACKAGES="$Q2PKGS" ./scripts/preflight.sh --classify 2>&1); RC=$?
 [ $RC -eq 0 ] && ok "--classify still exits 0 with a package list exported" || bad "--classify exited $RC with the list exported: $(printf '%s' "$OUT" | head -2)"
 grep -qx 'test' <<<"$OUT" && ok "--classify still classifies api/ to the test gate" || bad "--classify no longer names test for an api path: [$OUT]"
+
+echo "== R. --land holds the land token: free proceeds, held exits 7 with nothing gated, a lane waits"
+LANDTOK=$PREFLIGHT_RESULT_DIR/train-land.lock
+# R1: token free -> the run proceeds to base resolution (proves the token is not a wall when
+# nobody holds it). The bogus base is deliberate: it fails AFTER the token step.
+OUT=$(LAND_WAIT=2 run --base no-such-base --land 999:train-good1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 2 ] && ok "token free: exit 2 at the bogus base, not blocked" || bad "expected exit 2, got $RC"
+grep -q 'base ref not found' <<<"$OUT" && ok "token free: reached base resolution" || bad "did not reach base resolution"
+grep -q 'LAND-BUSY' <<<"$OUT" && bad "reported LAND-BUSY with no holder" || ok "no false LAND-BUSY"
+
+# R-2: token HELD -> exit 7 and NOTHING past the token (no base read, no gate). The absence of
+# the base error is the ordering proof: the token is taken BEFORE the base is resolved.
+flock -x "$LANDTOK" -c 'sleep 6' &
+HOLDER=$!
+sleep 0.3
+OUT=$(LAND_WAIT=1 run --base no-such-base --land 999:train-good1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 7 ] && ok "token held: exit 7 (LAND-BUSY), not a silent success" || bad "expected exit 7, got $RC"
+grep -q 'LAND-BUSY waited 1s' <<<"$OUT" && ok "names the wait it paid" || bad "wait not named"
+grep -q 'nothing was gated or landed' <<<"$OUT" && ok "says nothing was gated or landed" || bad "no explicit no-op claim"
+grep -q 'base ref not found' <<<"$OUT" \
+  && bad "read the base BEFORE taking the token (ordering is wrong)" \
+  || ok "never read the base — the token is taken first"
+
+# R-3: a run that arrives WHILE the token is held WAITS, then proceeds — it does not die and it
+# does not read a base it cannot land on. This is the behaviour the two merge lanes need.
+wait $HOLDER 2>/dev/null
+flock -x "$LANDTOK" -c 'sleep 3' &
+HOLDER3=$!
+sleep 0.3
+t0=$(date +%s)
+OUT=$(LAND_WAIT=30 run --base no-such-base --land 999:train-good1); RC=$?
+t1=$(date +%s)
+wait $HOLDER3 2>/dev/null
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 2 ] && ok "after the holder released, the run proceeded (exit 2 at the bogus base)" \
+  || bad "expected exit 2 after release, got $RC"
+grep -q 'LAND-BUSY' <<<"$OUT" && bad "gave up at the token instead of waiting it out" \
+  || ok "waited the holder out instead of dying"
+[ $((t1-t0)) -ge 2 ] && ok "actually waited for the token ($((t1-t0))s)" \
+  || bad "did not wait ($((t1-t0))s) — the token is not serialising anything"
+
+# R-4: a VERIFY-ONLY run must not be blocked by the land token (it never pushes, and blocking
+# it would serialise work that is safe to parallelise).
+flock -x "$LANDTOK" -c 'sleep 5' &
+HOLDER2=$!
+sleep 0.3
+t0=$(date +%s)
+OUT=$(TRAIN_GATE_CMD="bash $STUB" LAND_WAIT=1 run --base "$BASE" --only gofmt train-good1); RC=$?
+t1=$(date +%s)
+printf '%s\n' "$OUT" | sed 's/^/    /'
+wait $HOLDER2 2>/dev/null
+[ $RC -eq 0 ] && ok "verify-only run ignored the held land token (exit 0)" || bad "expected exit 0, got $RC"
+[ $((t1-t0)) -lt 5 ] && ok "verify-only run did not wait on the land token ($((t1-t0))s)" \
+  || bad "verify-only run waited $((t1-t0))s on a token it does not need"
+
+echo "== R2. the land token is HELD for the gate and FREE the moment the train dies (never inherited)"
+# The defect this guards: `exec 9>>"$LAND_LOCK"` + `flock -w … 9` leaks a descriptor into
+# every child born after the token, and FLOCK lives on the open file DESCRIPTION — so a
+# gate stub (or a hung npm/playwright/preflight) keeps the lock after the train is gone.
+# The next `--land` lane then waits the whole LAND_WAIT (5400 s) for a train that no longer
+# exists, and a hung gate holds it without limit. The token must therefore be taken by a
+# WRAPPER that closes the descriptor in the child (`flock --close`), and the release must
+# be observable while the gate is still running.
+#
+# This case is also a bite proof for the ABSENCE of a token: if `--land` never takes one,
+# the "held during the gate" assertion below fails.
+RLAND_DIR="$S/gate-leak"; mkdir -p "$RLAND_DIR"
+RLAND_TOK=$RLAND_DIR/train-land.lock
+RLONG_STUB=$S/gate-stub-long.sh
+RPIDFILE=$S/gate-stub-long.pid
+rm -f "$RPIDFILE"
+cat > "$RLONG_STUB" <<STUBEOF
+#!/usr/bin/env bash
+printf '%s\n' "\$\$" > "$RPIDFILE"
+exec sleep 300
+STUBEOF
+chmod +x "$RLONG_STUB"
+RLOG=$S/leak.log
+PREFLIGHT_RESULT_DIR=$RLAND_DIR TRAIN_GATE_CMD="bash $RLONG_STUB" LAND_WAIT=10 \
+  "$HERE/merge-train.sh" --base "$BASE" --land 999:train-good1 >"$RLOG" 2>&1 &
+RPID=$!
+_i=0
+while [ ! -s "$RPIDFILE" ] && [ "$_i" -lt 300 ]; do sleep 0.1; _i=$((_i+1)); done
+STUBPID=$(sed -n 1p "$RPIDFILE" 2>/dev/null)
+if [ -n "$STUBPID" ] && kill -0 "$STUBPID" 2>/dev/null; then
+  ok "the gate stub is running (pid $STUBPID) — the token window is open"
+  # R1: the token is held for the WHOLE gate, not just for a moment at the start.
+  if flock -n "$RLAND_TOK" -c true 2>/dev/null; then
+    bad "the land token was FREE while the gate was running — --land did not take it (or the gate runs outside it)"
+  else
+    ok "the land token is HELD while the gate runs"
+  fi
+  # Kill the TRAIN only (never the stub, never a process group): the stub must outlive it.
+  train_pid() {   # $1 = candidate pid -> prints it when it is the merge-train script
+    [ "$(cat "/proc/$1/comm" 2>/dev/null)" = bash ] || return 1
+    tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null | grep -q 'merge-train\.sh' || return 1
+    printf '%s\n' "$1"
+  }
+  find_train() {  # DEEPEST process under $1 that is the train (the flock wrapper mentions it too)
+    local p=$1 c r found=""
+    train_pid "$p" >/dev/null && found=$p
+    for c in $(pgrep -P "$p" 2>/dev/null); do
+      r=$(find_train "$c") && found=$r
+    done
+    [ -n "$found" ] && printf '%s\n' "$found"
+  }
+  TPID=$(find_train "$RPID")
+  if [ -z "$TPID" ]; then
+    bad "could not find the train process under pid $RPID"
+  else
+    kill -TERM "$TPID" 2>/dev/null
+    _i=0
+    while kill -0 "$TPID" 2>/dev/null && [ "$_i" -lt 100 ]; do sleep 0.1; _i=$((_i+1)); done
+    wait "$RPID" 2>/dev/null
+    kill -0 "$TPID" 2>/dev/null && bad "the train (pid $TPID) ignored SIGTERM" \
+      || ok "the train (pid $TPID) is gone"
+    # R2: the stub is STILL ALIVE and the token must already be free.
+    if kill -0 "$STUBPID" 2>/dev/null; then
+      ok "the gate stub outlived the train (pid $STUBPID still running)"
+      RNFD=0
+      for _f in "/proc/$STUBPID/fd"/*; do
+        [ "$(readlink "$_f" 2>/dev/null)" = "$RLAND_TOK" ] && RNFD=$((RNFD+1))
+      done
+      [ "$RNFD" = 0 ] \
+        && ok "the stub inherited no descriptor on the token (0 fds)" \
+        || bad "the stub still holds $RNFD fd(s) on the token — the lock outlives the train"
+      if flock -n "$RLAND_TOK" -c true 2>/dev/null; then
+        ok "the token is FREE while the orphaned gate still runs (the next lane can land)"
+      else
+        bad "the token is still HELD by the orphaned gate — a second --land lane would wait LAND_WAIT for a train that is gone"
+      fi
+    else
+      bad "the gate stub died with the train — this case needs the stub to survive it"
+    fi
+    kill -TERM "$STUBPID" 2>/dev/null
+    _i=0
+    while kill -0 "$STUBPID" 2>/dev/null && [ "$_i" -lt 100 ]; do sleep 0.1; _i=$((_i+1)); done
+    flock -n "$RLAND_TOK" -c true 2>/dev/null \
+      && ok "the token is still free after the stub was cleaned up" \
+      || bad "the token stayed held after every holder was killed"
+  fi
+else
+  bad "the gate stub never started — the train did not reach the gate"
+  sed 's/^/    /' "$RLOG"
+  kill -TERM "$RPID" 2>/dev/null
+  wait "$RPID" 2>/dev/null
+fi
+rm -f "$RLONG_STUB"
 
 printf '\nmerge-train selftest: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || { _selftest_keep=1; exit 1; }

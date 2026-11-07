@@ -45,6 +45,10 @@
 #   --land           after green, merge each PR with `gh pr merge --squash --author-email` in
 #                    order, then assert origin/main's tree equals the tested candidate tree AND
 #                    that every landed commit carries $MERGE_AUTHOR_EMAIL
+#                    --land also holds the LAND TOKEN (flock) from BEFORE the base is read, so a
+#                    second lane waits cheaply instead of gating a tree it can no longer land.
+#                    Env: LAND_LOCK (default ${PREFLIGHT_RESULT_DIR:-/var/lib/jomform/gate}/
+#                    train-land.lock), LAND_WAIT (seconds to wait, default 5400; 0 = fail now)
 #   --keep           leave the candidate worktree behind for inspection
 #   --bisect-mode    linear (default) | none
 #   --check-authors <range>
@@ -56,12 +60,24 @@
 # Exit: 0 green, 1 red (a culprit ref is named), 2 usage, 3 conflict,
 #       4 main moved under us / landed tree != tested tree,
 #       5 the BASE was already red — nothing was attributed to this batch,
-#       6 a landed commit is authored by something other than $MERGE_AUTHOR_EMAIL
+#       6 a landed commit is authored by something other than $MERGE_AUTHOR_EMAIL,
+#       7 LAND-BUSY: waited LAND_WAIT for the land token — nothing was gated or landed
 set -o pipefail
 
 PROG=${0##*/}
 die() { printf '%s: %s\n' "$PROG" "$*" >&2; exit 2; }
 say() { printf '%s\n' "$PROG: $*"; }
+
+# The land token re-execs this script under `flock`, so the script's own path must still
+# resolve AFTER the run has cd'd to the repo root. Resolve it once, here, while $0 is
+# relative to the caller's cwd. The original argv is kept for the same reason: the option
+# loop below SHIFTS it away, and a re-exec with an empty argv would gate nothing.
+SELF=$0
+case "$SELF" in
+  /*) ;;
+  *) SELF=$(cd "$(dirname "$SELF")" && pwd)/$(basename "$SELF") ;;
+esac
+ORIG_ARGV=("$@")
 
 # ---------------------------------------------------------------- author identity
 # The repo rule: the private repo seeds a public OSS repo, so the PERSONAL address must never
@@ -297,6 +313,45 @@ esac
 # The repo root is the one that owns this script's tree.
 ROOT=$(git rev-parse --show-toplevel) || die "not in a git repo"
 cd "$ROOT" || die "cannot cd $ROOT"
+
+# ---------------------------------------------------------------- the land token
+# Two lanes may verify concurrently, but only ONE may enter the window between reading the
+# base and pushing the merge. Without this, the second `--land` run reads the same base,
+# waits out the (serialised) gate, and then dies on `main moved under us` — a full gate's
+# wall time spent to land nothing, and the card returns to the queue to repeat it.
+#
+# The token is taken BEFORE the base is resolved, so a waiting lane starts on a base that
+# is still current when it gets to land. Verify-only runs (no --land) do not take it: they
+# never push, and blocking them would serialise work that is safe to parallelise.
+#
+# WHY `flock --close <file> <cmd>` AND NOT `exec 9>>file` + `flock 9`: bash does NOT set
+# FD_CLOEXEC on a descriptor opened by a redirection, and FLOCK lives on the open file
+# DESCRIPTION — so every child born after the token (git, the systemd-run preflight, npm,
+# gh) inherits fd 9 and keeps the lock alive after the train itself is gone. Measured: with
+# a gate stub still running, a SIGTERM to the train left the stub and its `sleep` holding
+# the token, and a second lane waited the full LAND_WAIT (5400 s) for a train that no longer
+# existed. `LAND_WAIT` bounds the WAITER, not the HOLDER, so a hung gate would hold it
+# forever. `--close` closes the descriptor in the child (0 fds on the token), the wrapper
+# keeps the lock for exactly as long as the train lives, and killing the train releases it.
+LAND_LOCK="${LAND_LOCK:-${PREFLIGHT_RESULT_DIR:-/var/lib/jomform/gate}/train-land.lock}"
+LAND_WAIT="${LAND_WAIT:-5400}"
+if [ "$LAND" = 1 ]; then
+  if [ -z "${_LAND_TOKEN:-}" ]; then
+    # Outer run: take the token once, then RE-EXEC this script under it. `_LAND_TOKEN` is
+    # exported so the re-executed copy runs the body instead of forking another flock.
+    _lockdir=${LAND_LOCK%/*}
+    [ -d "$_lockdir" ] || mkdir -p "$_lockdir" 2>/dev/null || true
+    command -v flock >/dev/null 2>&1 \
+      || die "--land needs flock(1) for the land token: $LAND_LOCK"
+    export _LAND_TOKEN=1 LAND_LOCK LAND_WAIT
+    flock --close -w "$LAND_WAIT" -E 7 "$LAND_LOCK" "$SELF" "${ORIG_ARGV[@]}"; _rc=$?
+    if [ "$_rc" = 7 ]; then
+      say "LAND-BUSY waited ${LAND_WAIT}s for the land token ($LAND_LOCK) — nothing was gated or landed"
+    fi
+    exit "$_rc"
+  fi
+  say "land token held ($LAND_LOCK); the base read below is the base we land on"
+fi
 
 git rev-parse --verify --quiet "$BASE" >/dev/null || die "base ref not found: $BASE"
 BASE_SHA=$(git rev-parse "$BASE")

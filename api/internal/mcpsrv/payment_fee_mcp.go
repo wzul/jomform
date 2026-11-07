@@ -26,11 +26,11 @@ import (
 // bare-mode deployment). Refusing loudly is deliberate: a missing store must
 // never read as "the fee is off", which would silently drop a charge the
 // merchant configured.
-var errPaymentFeesUnavailable = errors.New("tetapan caj pemprosesan tidak tersedia")
+var errPaymentFeesUnavailable = errors.New("processing fee settings not available")
 
 // errPaymentFeeAckRequired mirrors the REST PUT's refusal: a method may not be
 // enabled without the merchant's pass-on acknowledgement.
-var errPaymentFeeAckRequired = errors.New("tick pengakuan pendedahan sebelum mengaktifkan caj pemprosesan")
+var errPaymentFeeAckRequired = errors.New("tick the disclosure acknowledgement before enabling the processing fee")
 
 // feeRateIn is one method's rate: basis points (100 = 1%) and integer sen.
 type feeRateIn struct {

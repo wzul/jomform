@@ -3,6 +3,9 @@ package dbstore
 
 import (
 	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // EmailSettings is the per-workspace receipt/notification email configuration.
@@ -23,10 +26,22 @@ type EmailSettings struct {
 	HTML                bool   `json:"html"`
 }
 
-// EmailSettings reads (creating a default row when missing) the per-workspace
-// email settings. A new row stores no receipt template at all: both text fields
-// are empty, which the sender resolves to the built-in receipt in the buyer's
-// language rather than to one stored language.
+// EmailSettings reads the per-workspace email settings.
+//
+// A workspace with no stored row reads as the built-in defaults and is NOT
+// materialised: a read must never write. This used to INSERT a default row from
+// the error branch, so a plain page load — a single GET with no save — created
+// one and owned `updated_at`, making that column useless as "did this merchant
+// edit their email settings?". The row is created where a write belongs: the
+// first SaveEmailSettings (the PUT handler) upserts it.
+//
+// A new row stores no receipt template at all: both text fields are empty,
+// which the sender resolves to the built-in receipt in the buyer's language
+// rather than to one stored language.
+//
+// Only pgx.ErrNoRows means "no row yet". Every other failure is returned, so a
+// dropped connection or a renamed column surfaces as an error instead of being
+// answered with the defaults and HTTP 200.
 func (s *WorkspaceStore) EmailSettings(ctx context.Context, workspaceID string) (*EmailSettings, error) {
 	st := &EmailSettings{WorkspaceID: workspaceID, ReceiptEnabled: true}
 	err := s.pool.QueryRow(ctx,
@@ -36,12 +51,10 @@ func (s *WorkspaceStore) EmailSettings(ctx context.Context, workspaceID string) 
 		workspaceID).Scan(&st.ReceiptSubject, &st.ReceiptBody, &st.ReceiptEnabled,
 		&st.NotifyMerchant, &st.MerchantNotifyEmail, &st.HTML)
 	if err != nil {
-		// default row
-		_, ierr := s.pool.Exec(ctx,
-			`INSERT INTO workspace_email_settings (workspace_id) VALUES ($1) ON CONFLICT DO NOTHING`, workspaceID)
-		if ierr != nil {
-			return nil, ierr
+		if errors.Is(err, pgx.ErrNoRows) {
+			return st, nil
 		}
+		return nil, err
 	}
 	return st, nil
 }

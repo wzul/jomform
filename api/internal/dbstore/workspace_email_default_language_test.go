@@ -71,7 +71,9 @@ func TestNewWorkspaceStoresNoReceiptTemplate(t *testing.T) {
 	wsID := emailSettingsFixture(t, ctx, p, "new")
 	ws := NewWorkspaceStore(p)
 
-	// First read materialises the row (EmailSettings inserts a default row).
+	// First read: a workspace with no stored row answers the defaults in memory
+	// and writes nothing (the read-never-materialises contract; the dedicated
+	// guard lives in workspace_email_read_no_write_test.go).
 	got, err := ws.EmailSettings(ctx, wsID)
 	if err != nil {
 		t.Fatalf("EmailSettings: %v", err)
@@ -80,10 +82,21 @@ func TestNewWorkspaceStoresNoReceiptTemplate(t *testing.T) {
 		t.Errorf("a new workspace's stored receipt is not empty: subject=%q body=%q — a column DEFAULT "+
 			"is pinning one language into a field the dashboard renders verbatim", got.ReceiptSubject, got.ReceiptBody)
 	}
+	// A read no longer materialises the row (a GET must never write), so the
+	// row is created where a write does: a bare INSERT that takes the column
+	// DEFAULTs — the value every workspace is born with, and the one 000083
+	// emptied.
+	if n := countRows(t, ctx, p, `SELECT COUNT(*) FROM workspace_email_settings WHERE workspace_id=$1`, wsID); n != 0 {
+		t.Fatalf("reading the settings materialised a row: rows=%d, want 0 (a read must not write)", n)
+	}
+	if _, err := p.Exec(ctx,
+		`INSERT INTO workspace_email_settings (workspace_id) VALUES ($1)`, wsID); err != nil {
+		t.Fatalf("materialise the email settings row: %v", err)
+	}
 	// The row really exists now, and a SECOND read (the one that used to return
 	// the Malay column DEFAULT) is empty too.
 	if n := countRows(t, ctx, p, `SELECT COUNT(*) FROM workspace_email_settings WHERE workspace_id=$1`, wsID); n != 1 {
-		t.Fatalf("workspace_email_settings rows for a new workspace = %d, want 1 (materialised on read)", n)
+		t.Fatalf("workspace_email_settings rows for a new workspace = %d, want 1 (row written explicitly)", n)
 	}
 	again, err := ws.EmailSettings(ctx, wsID)
 	if err != nil {

@@ -451,10 +451,12 @@ func (s *WorkspaceStore) LegacyUnscopedAccount(ctx context.Context, ownerUserID 
 //     carrying table is synced explicitly here, as migration 000012 did.
 //   - affiliates.workspace_id is NOT NULL (000047), so no affiliate row can be
 //     sitting on an unscoped account — there is nothing to move for it.
-//   - workspace_settings / workspace_email_settings are materialised lazily by
-//     their own accessors (Settings / EmailSettings INSERT ... ON CONFLICT DO
-//     NOTHING), and workspace_legal_pages / workspace_invites are per-workspace
-//     content that simply does not exist yet. None need a row at provisioning.
+//   - workspace_settings is materialised lazily by its accessor (Settings
+//     INSERT ... ON CONFLICT DO NOTHING); workspace_email_settings is not
+//     materialised at all — its accessor (EmailSettings) answers the built-in
+//     defaults in memory and writes nothing, so the row appears with the first
+//     save. workspace_legal_pages / workspace_invites are per-workspace content
+//     that simply does not exist yet. None need a row at provisioning.
 func (s *WorkspaceStore) ProvisionLegacyWorkspace(ctx context.Context, ownerUserID, name, wantSlug string) (*Workspace, error) {
 	sp := &Workspace{}
 	tx, err := s.pool.Begin(ctx)

@@ -17,11 +17,14 @@ import (
 )
 
 // feeGridRates / feeGridFixed / feeGridAmounts are the combinations the card
-// requires, exactly as written there.
+// requires, exactly as written there. The amounts must include the
+// pay-what-you-want values the card t_06851d88 grid asks for (100, 101, 999,
+// 10000, 123456) — a buyer-typed amount is arbitrary, so the guarantee has to
+// hold for every sen value, not only for round catalogue prices.
 var (
 	feeGridRates   = []int64{0, 50, 100, 140, 200, 300} // basis points
 	feeGridFixed   = []int64{0, 100, 200}               // sen
-	feeGridAmounts = []int64{1, 100, 1000, 10000, 123456, 100000000}
+	feeGridAmounts = []int64{1, 100, 101, 999, 1000, 10000, 123456, 100000000}
 )
 
 // grossUpFn prices one combination: it returns the total the buyer pays and the

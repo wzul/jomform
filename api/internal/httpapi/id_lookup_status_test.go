@@ -308,7 +308,7 @@ func TestIDTakingRoutesAnswer404ForUnresolvableIDs(t *testing.T) {
 	// whose error class is not_found (that is the error_class log field and the
 	// metric bucket respondErr would otherwise count as internal).
 	for _, tc := range idShapes(uuid.NewString(), theirsProduct.ID) {
-		if err := products.Update(ctx, accA, tc.id, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil); !errors.Is(err, dbstore.ErrProductNotFound) {
+		if err := products.Update(ctx, accA, tc.id, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil); !errors.Is(err, dbstore.ErrProductNotFound) {
 			t.Errorf("Products.Update(%s) err = %v, want dbstore.ErrProductNotFound", tc.name, err)
 		} else if class := errorClass(err); class != "not_found" {
 			t.Errorf("errorClass(Products.Update(%s)) = %q, want not_found", tc.name, class)

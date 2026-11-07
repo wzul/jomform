@@ -364,6 +364,21 @@ const antiSpamFormLimitPerHour = 15
 // arrive at least antiSpamMinRenderTime later.
 const antiSpamRenderField = "jf_ts"
 
+// submitItem is one line the buyer's page posts.
+//
+// AmountSen (card t_06851d88) is the buyer's own amount for a custom_amount
+// (pay-what-you-want) product. It is a json.Number — NOT an int64 — so a value
+// like 100.5 is READ as a non-integer sen amount and refused with a sentence,
+// instead of failing the whole body decode into a generic "incomplete" answer
+// (or, worse, being rounded). Money stays integer sen: the server parses this
+// as an int and never accepts a fraction.
+type submitItem struct {
+	ProductID   string       `json:"product_id"`
+	VariationID string       `json:"variation_id"`
+	Quantity    int64        `json:"quantity"`
+	AmountSen   *json.Number `json:"amount_sen,omitempty"`
+}
+
 // submitInput is the JSON body of a public form submit (payment mode). Shared
 // by handleSubmit and the anti-spam checks so the field shape stays in sync.
 type submitInput struct {
@@ -380,11 +395,7 @@ type submitInput struct {
 		RegistrationNum string `json:"registration_number"`
 		TaxNumber       string `json:"tax_number"`
 	} `json:"client"`
-	Items []struct {
-		ProductID   string `json:"product_id"`
-		VariationID string `json:"variation_id"`
-		Quantity    int64  `json:"quantity"`
-	} `json:"items"`
+	Items         []submitItem      `json:"items"`
 	PaymentMethod string            `json:"payment_method"`         // chip | bank_direct
 	SkipCapture   bool              `json:"skip_capture,omitempty"` // authorize now, capture later
 	Fields        map[string]string `json:"fields,omitempty"`

@@ -59,12 +59,18 @@ type restProduct struct {
 	SubscriptionCharges *int     `json:"subscription_charges,omitempty"` // nil = infinite
 	// ScheduleMode is the next-charge date policy (round 13c). Always present:
 	// the column is NOT NULL DEFAULT 'from_payment'.
-	ScheduleMode string          `json:"schedule_mode"`
-	Active       bool            `json:"active"`
-	Stock        *int            `json:"stock,omitempty"` // nil = unlimited
-	Variations   []restVariation `json:"variations,omitempty"`
-	CreatedAt    string          `json:"created_at,omitempty"`
-	UpdatedAt    string          `json:"updated_at,omitempty"`
+	ScheduleMode string `json:"schedule_mode"`
+	Active       bool   `json:"active"`
+	Stock        *int   `json:"stock,omitempty"` // nil = unlimited
+	// Card t_06851d88: pay-what-you-want limits (custom_amount only), in
+	// integer sen. max_price_sen omitted = no cap; suggested_price_sen omitted
+	// = no pre-filled amount.
+	MinPriceSen       int64           `json:"min_price_sen,omitempty"`
+	MaxPriceSen       *int64          `json:"max_price_sen,omitempty"`
+	SuggestedPriceSen *int64          `json:"suggested_price_sen,omitempty"`
+	Variations        []restVariation `json:"variations,omitempty"`
+	CreatedAt         string          `json:"created_at,omitempty"`
+	UpdatedAt         string          `json:"updated_at,omitempty"`
 }
 
 // toRestProduct maps a store Product to the REST JSON shape (money stays
@@ -78,6 +84,9 @@ func toRestProduct(p *dbstore.Product) restProduct {
 		Stock:               p.Stock,
 		SubscriptionCharges: p.SubscriptionCharges,
 		ScheduleMode:        p.ScheduleMode,
+		MinPriceSen:         p.MinPriceSen,
+		MaxPriceSen:         p.MaxPriceSen,
+		SuggestedPriceSen:   p.SuggestedPriceSen,
 		CreatedAt:           p.CreatedAt.UTC().Format(time.RFC3339),
 	}
 	if !p.UpdatedAt.IsZero() {
@@ -226,6 +235,12 @@ func (h *RESTHandlers) updateProduct(w http.ResponseWriter, r *http.Request, act
 		SubscriptionCharges **int            `json:"subscription_charges"` // nil = keep; &nil = infinite; &N = fixed count
 		// round 13c: next-charge date policy after a successful charge.
 		ScheduleMode *string `json:"schedule_mode"` // nil = keep
+		// Card t_06851d88: custom-amount (pay-what-you-want) limits, integer
+		// sen. nil = keep; ** = distinguish "sent as null" (clear the cap /
+		// the suggestion) from "not sent".
+		MinPriceSen       *int64  `json:"min_price_sen"`
+		MaxPriceSen       **int64 `json:"max_price_sen"`
+		SuggestedPriceSen **int64 `json:"suggested_price_sen"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid json")
@@ -245,8 +260,9 @@ func (h *RESTHandlers) updateProduct(w http.ResponseWriter, r *http.Request, act
 	}
 	var typPtr, periodPtr *string
 	if in.Type != nil {
-		if *in.Type != dbstore.SaleTypeOneTime && *in.Type != dbstore.SaleTypeSubscription {
-			writeErr(w, http.StatusBadRequest, "type mesti one_time|subscription")
+		if *in.Type != dbstore.SaleTypeOneTime && *in.Type != dbstore.SaleTypeSubscription &&
+			*in.Type != dbstore.SaleTypeCustomAmount {
+			writeErr(w, http.StatusBadRequest, "type mesti one_time|subscription|custom_amount")
 			return
 		}
 		typPtr = in.Type
@@ -290,9 +306,59 @@ func (h *RESTHandlers) updateProduct(w http.ResponseWriter, r *http.Request, act
 			"schedule_mode tidak sah (from_payment|catch_up|skip_missed)")
 		return
 	}
+	// Card t_06851d88: custom-amount (pay-what-you-want) limits. A partial
+	// update is judged as a MERGED triple against the stored row (raising
+	// min_price_sen past an old suggested_price_sen only fails as a triple), so
+	// the row is read whenever the type or any limit is actually being written.
+	if typPtr != nil || in.MinPriceSen != nil || in.MaxPriceSen != nil || in.SuggestedPriceSen != nil {
+		cur, gerr := h.Products.Get(r.Context(), actx.Account.ID, r.PathValue("id"))
+		if gerr != nil {
+			respondErr(w, r, gerr)
+			return
+		}
+		effType := cur.Type
+		if typPtr != nil {
+			effType = *typPtr
+		}
+		if effType == dbstore.SaleTypeCustomAmount {
+			var setMax bool
+			var newMax *int64
+			if in.MaxPriceSen != nil {
+				setMax, newMax = true, *in.MaxPriceSen
+			}
+			var setSug bool
+			var newSug *int64
+			if in.SuggestedPriceSen != nil {
+				setSug, newSug = true, *in.SuggestedPriceSen
+			}
+			vals, msg := mergeCustomAmountLimits(cur.MinPriceSen, cur.MaxPriceSen, cur.SuggestedPriceSen,
+				in.MinPriceSen, setMax, newMax, setSug, newSug)
+			if msg != "" {
+				writeErr(w, http.StatusBadRequest, msg)
+				return
+			}
+			if in.Variations != nil && len(*in.Variations) > 0 {
+				writeErr(w, http.StatusBadRequest, "a custom_amount product cannot have variations")
+				return
+			}
+			// The merged triple is written back whole, and price_sen follows it:
+			// the buyer chooses the charge, so price_sen is only the display
+			// fallback and must not be editable independently.
+			priceSen := vals.PriceSen
+			in.PriceSen = &priceSen
+			in.MinPriceSen = &vals.MinSen
+			in.MaxPriceSen = &vals.MaxSen
+			in.SuggestedPriceSen = &vals.SuggestSen
+		} else if in.MinPriceSen != nil || in.MaxPriceSen != nil || in.SuggestedPriceSen != nil {
+			writeErr(w, http.StatusBadRequest,
+				"min_price_sen, max_price_sen and suggested_price_sen apply only to type custom_amount")
+			return
+		}
+	}
 	err := h.Products.Update(r.Context(), actx.Account.ID, r.PathValue("id"),
 		in.Name, in.Description, in.PriceSen, in.Images, in.Stock, in.Active,
-		typPtr, periodPtr, in.TrialDays, in.SubscriptionCharges, in.ScheduleMode)
+		typPtr, periodPtr, in.TrialDays, in.SubscriptionCharges, in.ScheduleMode,
+		in.MinPriceSen, in.MaxPriceSen, in.SuggestedPriceSen)
 	if err != nil {
 		respondErr(w, r, err)
 		return
@@ -592,13 +658,36 @@ func (h *RESTHandlers) createProduct(w http.ResponseWriter, r *http.Request, act
 		SubscriptionCharges *int            `json:"subscription_charges"` // nil = infinite
 		// round 13c: next-charge date policy after a successful charge.
 		ScheduleMode *string `json:"schedule_mode"`
+		// Card t_06851d88: pay-what-you-want (type=custom_amount) limits, in
+		// integer sen. min_price_sen is required for that type (>= RM1.00);
+		// max_price_sen null = no cap; suggested_price_sen is the pre-filled
+		// amount. price_sen is DERIVED from them for this type.
+		MinPriceSen       *int64 `json:"min_price_sen"`
+		MaxPriceSen       *int64 `json:"max_price_sen"`
+		SuggestedPriceSen *int64 `json:"suggested_price_sen"`
+	}
+	if err := decodeJSON(r, &in); err != nil || in.Name == "" {
+		writeErr(w, http.StatusBadRequest, "nama dan price_sen wajib")
+		return
+	}
+	pType := in.Type
+	if pType == "" {
+		pType = dbstore.SaleTypeOneTime
+	}
+	if pType != dbstore.SaleTypeOneTime && pType != dbstore.SaleTypeSubscription &&
+		pType != dbstore.SaleTypeCustomAmount {
+		writeErr(w, http.StatusBadRequest, "type mesti one_time|subscription|custom_amount")
+		return
 	}
 	// Issue #551: price_sen is a POINTER so a missing or explicit `null` is
 	// distinguishable from a legitimate 0. Previously a plain int64 meant
 	// `{"price_sen":null}` decoded to 0 with NO error, so a client sending a
 	// non-finite price (JSON.stringify(Infinity) === null) silently created a
 	// RM 0.00 product which could then be sold and charged at zero.
-	if err := decodeJSON(r, &in); err != nil || in.Name == "" || in.PriceSen == nil || *in.PriceSen < 0 {
+	//
+	// Card t_06851d88: a custom_amount product has NO asking price — its price
+	// is derived from the limits below — so the requirement does not apply.
+	if in.PriceSen == nil && pType != dbstore.SaleTypeCustomAmount {
 		writeErr(w, http.StatusBadRequest, "nama dan price_sen wajib")
 		return
 	}
@@ -617,14 +706,8 @@ func (h *RESTHandlers) createProduct(w http.ResponseWriter, r *http.Request, act
 		writeErr(w, http.StatusBadRequest, urlguard.InvalidMessage("images"))
 		return
 	}
-	pType := in.Type
-	if pType == "" {
-		pType = dbstore.SaleTypeOneTime
-	}
-	if pType != dbstore.SaleTypeOneTime && pType != dbstore.SaleTypeSubscription {
-		writeErr(w, http.StatusBadRequest, "type mesti one_time|subscription")
-		return
-	}
+	// Card t_06851d88: pType was resolved above (before the price check), so a
+	// custom_amount product is no longer rejected as an unknown type here.
 	period := ""
 	if pType == dbstore.SaleTypeSubscription {
 		period = in.BillingPeriod
@@ -639,6 +722,38 @@ func (h *RESTHandlers) createProduct(w http.ResponseWriter, r *http.Request, act
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
+	// Card t_06851d88: a custom_amount product's price comes from its limits,
+	// never from the client's price_sen — the buyer's validated amount is what
+	// gets charged, and price_sen is only the display fallback (suggested,
+	// else the floor).
+	priceSen := int64(0)
+	if in.PriceSen != nil {
+		priceSen = *in.PriceSen
+	}
+	var minSen int64
+	var maxSen, suggestSen *int64
+	if pType == dbstore.SaleTypeCustomAmount {
+		if in.MinPriceSen == nil {
+			writeErr(w, http.StatusBadRequest,
+				"custom_amount requires min_price_sen (at least 100 sen / RM1.00)")
+			return
+		}
+		if len(in.Variations) > 0 {
+			writeErr(w, http.StatusBadRequest, "a custom_amount product cannot have variations")
+			return
+		}
+		vals, msg := mergeCustomAmountLimits(0, nil, nil,
+			in.MinPriceSen, true, in.MaxPriceSen, true, in.SuggestedPriceSen)
+		if msg != "" {
+			writeErr(w, http.StatusBadRequest, msg)
+			return
+		}
+		minSen, maxSen, suggestSen, priceSen = vals.MinSen, vals.MaxSen, vals.SuggestSen, vals.PriceSen
+	} else if in.MinPriceSen != nil || in.MaxPriceSen != nil || in.SuggestedPriceSen != nil {
+		writeErr(w, http.StatusBadRequest,
+			"min_price_sen, max_price_sen and suggested_price_sen apply only to type custom_amount")
+		return
+	}
 	schedMode := payments.ScheduleFromPayment
 	if in.ScheduleMode != nil && *in.ScheduleMode != "" {
 		if !payments.ValidScheduleMode(*in.ScheduleMode) {
@@ -650,10 +765,13 @@ func (h *RESTHandlers) createProduct(w http.ResponseWriter, r *http.Request, act
 	}
 	p := &dbstore.Product{
 		AccountID: actx.Account.ID, Name: in.Name, Description: in.Description,
-		PriceSen: *in.PriceSen, Images: in.Images, Type: pType,
+		PriceSen: priceSen, Images: in.Images, Type: pType,
 		BillingPeriod: period, TrialDays: in.TrialDays, Active: true,
 		Stock: in.Stock, SubscriptionCharges: in.SubscriptionCharges,
-		ScheduleMode: schedMode,
+		ScheduleMode:      schedMode,
+		MinPriceSen:       minSen,
+		MaxPriceSen:       maxSen,
+		SuggestedPriceSen: suggestSen,
 	}
 	if err := h.Products.Create(r.Context(), p); err != nil {
 		respondErr(w, r, err)

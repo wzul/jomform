@@ -22,6 +22,11 @@ Parity checklist (dashboard → MCP):
   `update_product`, `archive_product`
   (`archive_product` is "not on sale", NOT the bin — it stays in the list as
   Archived).
+  Card t_06851d88: create_product and update_product also accept the
+  pay-what-you-want limits of a custom_amount product — min_price_sen,
+  max_price_sen and suggested_price_sen, all integer sen — and validate them
+  with the same rule the dashboard uses, so an agent can create a donation
+  product the checkout will actually price.
 - Product trash (soft delete → restore or permanent purge) → `delete_product`,
   `list_deleted_products`, `restore_product`, `purge_product`.
   `delete_product` moves a product to the bin (a DIFFERENT state from

@@ -65,6 +65,12 @@ const (
 	CodeOrderDiscountTooLarge  = "order.discountTooLarge"
 	CodeOrderTotalTooLarge     = "order.totalTooLarge"
 	CodeOrderTotalChanged      = "order.totalChanged"
+	// Buyer-chosen amount (pay-what-you-want / custom_amount products). The
+	// client sends `amount_sen`; these are the four ways the server refuses it.
+	CodeOrderAmountRequired    = "order.amountRequired"
+	CodeOrderAmountInvalid     = "order.amountInvalid"
+	CodeOrderAmountTooLow      = "order.amountTooLow"
+	CodeOrderAmountTooHigh     = "order.amountTooHigh"
 	CodeOrderFeeMethodRequired = "order.feeMethodRequired"
 	CodeOrderFeeMethodInvalid  = "order.feeMethodInvalid"
 	CodeOrderFeeInactive       = "order.feeInactive"
@@ -230,6 +236,34 @@ var catalog = map[string]map[string]string{
 		"zh": "付款总额已变化，请重新载入此页面。",
 		"ta": "கட்டண மொத்தம் மாறிவிட்டது. இந்தப் பக்கத்தை மீண்டும் ஏற்றவும்.",
 		"ar": "تغيّر المبلغ الإجمالي. يرجى إعادة تحميل الصفحة.",
+	},
+	CodeOrderAmountRequired: {
+		"en": "Please enter an amount",
+		"ms": "Sila masukkan jumlah",
+		"zh": "请输入金额",
+		"ta": "தயவுசெய்து ஒரு தொகையை உள்ளிடவும்",
+		"ar": "يرجى إدخال المبلغ",
+	},
+	CodeOrderAmountInvalid: {
+		"en": "The amount must be a whole number of sen",
+		"ms": "Jumlah mesti nombor bulat dalam sen",
+		"zh": "金额必须是整数（以仙为单位）",
+		"ta": "தொகை சেনில் முழு எண்ணாக இருக்க வேண்டும்",
+		"ar": "يجب أن يكون المبلغ عددًا صحيحًا من السنت",
+	},
+	CodeOrderAmountTooLow: {
+		"en": "The amount must be at least {min}",
+		"ms": "Jumlah mesti sekurang-kurangnya {min}",
+		"zh": "金额至少须为 {min}",
+		"ta": "தொகை குறைந்தது {min} ஆக இருக்க வேண்டும்",
+		"ar": "يجب أن يكون المبلغ {min} على الأقل",
+	},
+	CodeOrderAmountTooHigh: {
+		"en": "The amount must not exceed {max}",
+		"ms": "Jumlah tidak boleh melebihi {max}",
+		"zh": "金额不得超过 {max}",
+		"ta": "தொகை {max} ஐ விட அதிகமாக இருக்கக் கூடாது",
+		"ar": "يجب ألا يتجاوز المبلغ {max}",
 	},
 	CodeOrderFeeMethodRequired: {
 		"en": "Please choose a payment method",

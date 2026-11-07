@@ -95,6 +95,13 @@ type langStrings struct {
 	ShipQuotedAtCheckout string
 	// Issue #249: per-product quantity selector label.
 	Quantity string
+	// Card t_06851d88: pay-what-you-want product block. The label above the
+	// amount input, the two range sentences (one with an upper bound, one
+	// without), and the client-side alert when a checked product has no amount.
+	AmountLabel         string // "Amount"
+	AmountHintFrom      string // "Any amount from {amount}"
+	AmountHintRange     string // "Any amount between {min} and {max}"
+	AmountRequiredAlert string // "Please enter an amount"
 	// Issue #183: optional public-form footer link labels.
 	PrivacyLabel string
 	TermsLabel   string
@@ -181,6 +188,10 @@ var formLangs = map[string]langStrings{
 		ShipFallback: "Others", ShipFreeOver: "Free over {amount}",
 		ShipQuotedAtCheckout: "Estimate — final delivery fee is quoted at checkout",
 		Quantity:             "Quantity",
+		AmountLabel:          "Amount",
+		AmountHintFrom:       "Any amount from {amount}",
+		AmountHintRange:      "Any amount between {min} and {max}",
+		AmountRequiredAlert:  "Please enter an amount",
 		PrivacyLabel:         "Privacy Policy", TermsLabel: "Terms of Service", RefundLabel: "Refund Policy",
 		PendingMessage: "This form is not open yet. Please check back later.",
 		ExpiredMessage: "This form has closed. Thank you for your interest.",
@@ -240,6 +251,10 @@ var formLangs = map[string]langStrings{
 		ShipFallback: "Lain-lain", ShipFreeOver: "Percuma melebihi {amount}",
 		ShipQuotedAtCheckout: "Anggaran — kadar penghantaran akhir disebut semasa bayar",
 		Quantity:             "Kuantiti",
+		AmountLabel:          "Jumlah",
+		AmountHintFrom:       "Sebarang jumlah dari {amount}",
+		AmountHintRange:      "Sebarang jumlah antara {min} dan {max}",
+		AmountRequiredAlert:  "Sila masukkan jumlah",
 		PrivacyLabel:         "Polisi Privasi", TermsLabel: "Terma & Syarat", RefundLabel: "Polisi Bayaran Balik",
 		PendingMessage: "Borang ini belum dibuka lagi. Sila kembali semula kemudian.",
 		ExpiredMessage: "Borang ini telah ditutup. Terima kasih atas minat anda.",
@@ -296,6 +311,10 @@ var formLangs = map[string]langStrings{
 		ShipFallback: "其他", ShipFreeOver: "{amount} 以上免运费",
 		ShipQuotedAtCheckout: "预估 — 最终运费在结账时报价",
 		Quantity:             "数量",
+		AmountLabel:          "金额",
+		AmountHintFrom:       "任意金额，从 {amount} 起",
+		AmountHintRange:      "{min} 至 {max} 之间的任意金额",
+		AmountRequiredAlert:  "请输入金额",
 		PrivacyLabel:         "隐私政策", TermsLabel: "服务条款", RefundLabel: "退款政策",
 		PendingMessage: "此表单尚未开放，请稍后再来。",
 		ExpiredMessage: "此表单已关闭，感谢您的关注。",
@@ -352,6 +371,10 @@ var formLangs = map[string]langStrings{
 		ShipFallback: "மற்றவை", ShipFreeOver: "{amount}க்கு மேல் இலவசம்",
 		ShipQuotedAtCheckout: "மதிப்பீடு — இறுதி ஷிப்பிங் கட்டணம் பணம் செலுத்தும்போது கணக்கிடப்படும்",
 		Quantity:             "அளவு",
+		AmountLabel:          "தொகை",
+		AmountHintFrom:       "{amount} முதல் எந்தத் தொகையும்",
+		AmountHintRange:      "{min} மற்றும் {max} இடையே எந்தத் தொகையும்",
+		AmountRequiredAlert:  "தயவுசெய்து ஒரு தொகையை உள்ளிடவும்",
 		PrivacyLabel:         "தனியுரிமைக் கொள்கை", TermsLabel: "சேவை விதிமுறைகள்", RefundLabel: "பணத்திருப்புக் கொள்கை",
 		PendingMessage: "இந்த படிவம் இன்னும் திறக்கப்படவில்லை. பின்னர் மீண்டும் வரவும்.",
 		ExpiredMessage: "இந்த படிவம் மூடப்பட்டது. உங்கள் ஆர்வத்திற்கு நன்றி.",
@@ -408,6 +431,10 @@ var formLangs = map[string]langStrings{
 		ShipFallback: "أخرى", ShipFreeOver: "مجاني أكثر من {amount}",
 		ShipQuotedAtCheckout: "تقدير — تُحتسب رسوم الشحن النهائية عند الدفع",
 		Quantity:             "الكمية",
+		AmountLabel:          "المبلغ",
+		AmountHintFrom:       "أي مبلغ ابتداءً من {amount}",
+		AmountHintRange:      "أي مبلغ بين {min} و {max}",
+		AmountRequiredAlert:  "يرجى إدخال المبلغ",
 		PrivacyLabel:         "سياسة الخصوصية", TermsLabel: "شروط الخدمة", RefundLabel: "سياسة الاسترداد",
 		PendingMessage: "هذا النموذج غير مفتوح بعد. يرجى العودة لاحقاً.",
 		ExpiredMessage: "تم إغلاق هذا النموذج. شكراً لاهتمامك.",

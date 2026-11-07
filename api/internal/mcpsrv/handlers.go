@@ -28,6 +28,13 @@ type productOut struct {
 	ScheduleMode        string   `json:"schedule_mode" jsonschema:"next-charge-date policy"` // round 13c
 	Active              bool     `json:"active"`
 	Stock               *int     `json:"stock,omitempty"`
+	// Card t_06851d88: pay-what-you-want limits (type custom_amount), integer
+	// sen. max_price_sen omitted = no cap; suggested_price_sen omitted = no
+	// pre-filled amount. price_sen on such a product is only the display
+	// fallback — the buyer's validated amount is what is charged.
+	MinPriceSen       int64  `json:"min_price_sen,omitempty"`
+	MaxPriceSen       *int64 `json:"max_price_sen,omitempty"`
+	SuggestedPriceSen *int64 `json:"suggested_price_sen,omitempty"`
 	// Issue #153: variations for variable products (empty for simple products).
 	Variations []variationOut `json:"variations,omitempty"`
 }
@@ -53,6 +60,9 @@ func (s *Server) listProducts(ctx context.Context, _ *mcp.CallToolRequest, _ emp
 			TrialDays: p.TrialDays, Active: p.Active, Stock: p.Stock,
 			SubscriptionCharges: p.SubscriptionCharges,
 			ScheduleMode:        p.ScheduleMode,
+			MinPriceSen:         p.MinPriceSen,
+			MaxPriceSen:         p.MaxPriceSen,
+			SuggestedPriceSen:   p.SuggestedPriceSen,
 		}
 		// Issue #153: include variations for variable products.
 		if s.deps.ProductVariations != nil {
@@ -68,8 +78,8 @@ func (s *Server) listProducts(ctx context.Context, _ *mcp.CallToolRequest, _ emp
 type createProductIn struct {
 	Name                string        `json:"name" jsonschema:"product name"`
 	Description         string        `json:"description,omitempty" jsonschema:"product description"`
-	PriceSen            *int64        `json:"price_sen" jsonschema:"price in SEN (RM25.00 = 2500)"`
-	Type                string        `json:"type" jsonschema:"one_time or subscription"`
+	PriceSen            *int64        `json:"price_sen" jsonschema:"price in SEN (RM25.00 = 2500). Omit for type custom_amount, whose price is derived from min_price_sen/suggested_price_sen and the buyer's own amount."`
+	Type                string        `json:"type" jsonschema:"one_time, subscription, or custom_amount (pay-what-you-want)"`
 	BillingPeriod       string        `json:"billing_period,omitempty" jsonschema:"month or year (subscription only)"`
 	TrialDays           int           `json:"trial_days,omitempty" jsonschema:"trial days (subscription)"`
 	Stock               *int          `json:"stock,omitempty" jsonschema:"stock (omit = unlimited)"`
@@ -77,6 +87,12 @@ type createProductIn struct {
 	Variations          []variationIn `json:"variations,omitempty" jsonschema:"product variations (name, price_sen, stock, images, sort_order) — empty = simple product"`
 	SubscriptionCharges *int          `json:"subscription_charges,omitempty" jsonschema:"number of charges (subscription; omit/null = infinite, N = charge N times)"`
 	ScheduleMode        *string       `json:"schedule_mode,omitempty" jsonschema:"from_payment (default) | catch_up | skip_missed"`
+	// Card t_06851d88: limits for a pay-what-you-want (custom_amount) product,
+	// integer sen. The buyer types the amount at checkout and the server
+	// validates it against these; nothing on this product is charged as-is.
+	MinPriceSen       *int64 `json:"min_price_sen,omitempty" jsonschema:"custom_amount: smallest accepted amount in SEN (>= 100, RM1.00). Required for type custom_amount, ignored otherwise."`
+	MaxPriceSen       *int64 `json:"max_price_sen,omitempty" jsonschema:"custom_amount: largest accepted amount in SEN. Omit or null = no upper limit."`
+	SuggestedPriceSen *int64 `json:"suggested_price_sen,omitempty" jsonschema:"custom_amount: amount pre-filled in the buyer's field, in SEN. Omit = start empty. Must be within min/max."`
 }
 
 // variationIn is the MCP input shape for one product variation.
@@ -162,8 +178,14 @@ func (s *Server) createProduct(ctx context.Context, _ *mcp.CallToolRequest, in c
 	}
 	// Issue #551: price_sen is a POINTER so missing or explicit `null` is rejected
 	// rather than silently decoding to 0 (which created a RM 0.00 product).
-	if in.Name == "" || in.PriceSen == nil || *in.PriceSen < 0 {
+	//
+	// Card t_06851d88: a custom_amount product has no asking price — it is
+	// derived from the limits below — so the requirement does not apply to it.
+	if in.Name == "" {
 		return nil, productOut{}, fmt.Errorf("nama dan price_sen wajib")
+	}
+	if in.PriceSen != nil && *in.PriceSen < 0 {
+		return nil, productOut{}, fmt.Errorf("price_sen mesti >= 0")
 	}
 	if in.SubscriptionCharges != nil && *in.SubscriptionCharges < 1 {
 		return nil, productOut{}, fmt.Errorf("subscription_charges mesti >= 1 (atau null untuk infinite)")
@@ -186,8 +208,12 @@ func (s *Server) createProduct(ctx context.Context, _ *mcp.CallToolRequest, in c
 	if pType == "" {
 		pType = dbstore.SaleTypeOneTime
 	}
-	if pType != dbstore.SaleTypeOneTime && pType != dbstore.SaleTypeSubscription {
-		return nil, productOut{}, fmt.Errorf("type mesti one_time|subscription")
+	if pType != dbstore.SaleTypeOneTime && pType != dbstore.SaleTypeSubscription &&
+		pType != dbstore.SaleTypeCustomAmount {
+		return nil, productOut{}, fmt.Errorf("type mesti one_time|subscription|custom_amount")
+	}
+	if in.PriceSen == nil && pType != dbstore.SaleTypeCustomAmount {
+		return nil, productOut{}, fmt.Errorf("nama dan price_sen wajib")
 	}
 	period := ""
 	if pType == dbstore.SaleTypeSubscription {
@@ -203,11 +229,36 @@ func (s *Server) createProduct(ctx context.Context, _ *mcp.CallToolRequest, in c
 			return nil, productOut{}, err
 		}
 	}
+	// Card t_06851d88: a custom_amount product's price is derived, and its
+	// limits are the pay-what-you-want contract — a variation would carry a
+	// fixed price that contradicts it.
+	priceSen := int64(0)
+	if in.PriceSen != nil {
+		priceSen = *in.PriceSen
+	}
+	var minSen int64
+	var maxSen, suggestSen *int64
+	if pType == dbstore.SaleTypeCustomAmount {
+		if in.MinPriceSen == nil {
+			return nil, productOut{}, fmt.Errorf("custom_amount requires min_price_sen (at least 100 sen / RM1.00)")
+		}
+		if len(in.Variations) > 0 {
+			return nil, productOut{}, fmt.Errorf("a custom_amount product cannot have variations")
+		}
+		if msg := payments.ValidateCustomAmountLimits(*in.MinPriceSen, in.MaxPriceSen, in.SuggestedPriceSen); msg != "" {
+			return nil, productOut{}, fmt.Errorf("%s", msg)
+		}
+		minSen, maxSen, suggestSen = *in.MinPriceSen, in.MaxPriceSen, in.SuggestedPriceSen
+		priceSen = payments.CustomAmountDisplayPrice(minSen, suggestSen)
+	} else if in.MinPriceSen != nil || in.MaxPriceSen != nil || in.SuggestedPriceSen != nil {
+		return nil, productOut{}, fmt.Errorf("min_price_sen, max_price_sen and suggested_price_sen apply only to type custom_amount")
+	}
 	p := &dbstore.Product{
 		AccountID: accountID, Name: in.Name, Description: in.Description,
-		PriceSen: *in.PriceSen, Images: in.Images, Type: pType,
+		PriceSen: priceSen, Images: in.Images, Type: pType,
 		BillingPeriod: period, TrialDays: in.TrialDays, Active: true,
 		Stock: in.Stock, SubscriptionCharges: in.SubscriptionCharges, ScheduleMode: schedMode,
+		MinPriceSen: minSen, MaxPriceSen: maxSen, SuggestedPriceSen: suggestSen,
 	}
 	if err := s.deps.Products.Create(ctx, p); err != nil {
 		return nil, productOut{}, fmt.Errorf("db: %w", err)
@@ -222,7 +273,8 @@ func (s *Server) createProduct(ctx context.Context, _ *mcp.CallToolRequest, in c
 	out := productOut{ID: p.ID, Name: p.Name, Description: p.Description,
 		Images: p.Images, PriceSen: p.PriceSen, Type: p.Type,
 		BillingPeriod: p.BillingPeriod, TrialDays: p.TrialDays, Active: true,
-		Stock: p.Stock, SubscriptionCharges: p.SubscriptionCharges}
+		Stock: p.Stock, SubscriptionCharges: p.SubscriptionCharges,
+		MinPriceSen: p.MinPriceSen, MaxPriceSen: p.MaxPriceSen, SuggestedPriceSen: p.SuggestedPriceSen}
 	// Issue #153: return the persisted variations so the caller sees them.
 	if s.deps.ProductVariations != nil {
 		if vs, verr := s.deps.ProductVariations.ListByProduct(ctx, p.ID); verr == nil {

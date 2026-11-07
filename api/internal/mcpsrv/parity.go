@@ -45,6 +45,12 @@ type updateProductIn struct {
 	SubscriptionCharges **int         `json:"subscription_charges,omitempty" jsonschema:"Number of charges (subscription; omit = unchanged, null = infinite, N = charge N times)"`
 	// round 13c: next-charge date policy after a SUCCESSFUL charge.
 	ScheduleMode *string `json:"schedule_mode,omitempty" jsonschema:"Next-charge-date policy: from_payment (from the moment it succeeds; default) | catch_up (follow the original date; missed periods are still charged) | skip_missed (follow the original date; missed periods are skipped)"`
+	// Card t_06851d88: pay-what-you-want limits. nil = unchanged;
+	// max/suggested are ** so an explicit null (clear the cap / the
+	// suggestion) is distinguishable from "not sent".
+	MinPriceSen       *int64  `json:"min_price_sen,omitempty" jsonschema:"custom_amount: new smallest accepted amount in SEN (>= 100). Only valid while the product's type is custom_amount."`
+	MaxPriceSen       **int64 `json:"max_price_sen,omitempty" jsonschema:"custom_amount: new largest accepted amount in SEN; null = no upper limit; omit = unchanged."`
+	SuggestedPriceSen **int64 `json:"suggested_price_sen,omitempty" jsonschema:"custom_amount: new pre-filled amount in SEN; null = start empty; omit = unchanged."`
 }
 
 func (s *Server) updateProduct(
@@ -68,8 +74,9 @@ func (s *Server) updateProduct(
 	}
 	var typPtr *string
 	if in.Type != "" {
-		if in.Type != dbstore.SaleTypeOneTime && in.Type != dbstore.SaleTypeSubscription {
-			return nil, nil, fmt.Errorf("type mesti one_time|subscription")
+		if in.Type != dbstore.SaleTypeOneTime && in.Type != dbstore.SaleTypeSubscription &&
+			in.Type != dbstore.SaleTypeCustomAmount {
+			return nil, nil, fmt.Errorf("type mesti one_time|subscription|custom_amount")
 		}
 		typPtr = &in.Type
 	}
@@ -108,9 +115,51 @@ func (s *Server) updateProduct(
 	if in.ScheduleMode != nil && *in.ScheduleMode != "" && !payments.ValidScheduleMode(*in.ScheduleMode) {
 		return nil, nil, fmt.Errorf("schedule_mode tidak sah: %q (from_payment|catch_up|skip_missed)", *in.ScheduleMode)
 	}
+	// Card t_06851d88: pay-what-you-want limits. A partial write is judged as a
+	// MERGED triple against the stored row (raising min past an old suggested
+	// only fails as a triple), and only when the type or a limit is written.
+	if typPtr != nil || in.MinPriceSen != nil || in.MaxPriceSen != nil || in.SuggestedPriceSen != nil {
+		cur, gerr := s.deps.Products.Get(ctx, acc, in.ProductID)
+		if gerr != nil {
+			return nil, nil, gerr
+		}
+		effType := cur.Type
+		if typPtr != nil {
+			effType = *typPtr
+		}
+		if effType == dbstore.SaleTypeCustomAmount {
+			mergedMin := cur.MinPriceSen
+			if in.MinPriceSen != nil {
+				mergedMin = *in.MinPriceSen
+			}
+			mergedMax := cur.MaxPriceSen
+			if in.MaxPriceSen != nil {
+				mergedMax = *in.MaxPriceSen
+			}
+			mergedSug := cur.SuggestedPriceSen
+			if in.SuggestedPriceSen != nil {
+				mergedSug = *in.SuggestedPriceSen
+			}
+			if msg := payments.ValidateCustomAmountLimits(mergedMin, mergedMax, mergedSug); msg != "" {
+				return nil, nil, fmt.Errorf("%s", msg)
+			}
+			if in.Variations != nil && len(in.Variations) > 0 {
+				return nil, nil, fmt.Errorf("a custom_amount product cannot have variations")
+			}
+			// price_sen follows the limits: the buyer chooses the charge, so the
+			// display price is never editable on its own for this type.
+			priceSen := payments.CustomAmountDisplayPrice(mergedMin, mergedSug)
+			in.PriceSen = &priceSen
+			in.MinPriceSen = &mergedMin
+			in.MaxPriceSen = &mergedMax
+			in.SuggestedPriceSen = &mergedSug
+		} else if in.MinPriceSen != nil || in.MaxPriceSen != nil || in.SuggestedPriceSen != nil {
+			return nil, nil, fmt.Errorf("min_price_sen, max_price_sen and suggested_price_sen apply only to type custom_amount")
+		}
+	}
 	if err := s.deps.Products.Update(ctx, acc, in.ProductID, namePtr, descPtr,
 		in.PriceSen, imagesPtr, stockPtr, in.Active, typPtr, periodPtr, in.TrialDays, in.SubscriptionCharges,
-		in.ScheduleMode); err != nil {
+		in.ScheduleMode, in.MinPriceSen, in.MaxPriceSen, in.SuggestedPriceSen); err != nil {
 		return nil, nil, err
 	}
 	// Wholesale-replace variations when the caller sent them (nil = keep).

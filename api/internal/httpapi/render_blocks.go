@@ -200,6 +200,19 @@ func (h *PublicHandlers) renderBlocks(w http.ResponseWriter, r *http.Request, f 
 		CourierNote     string
 		// Issue #249: per-product quantity selector (Gravity-Forms-style).
 		HasQuantity bool
+		// Card t_06851d88: a pay-what-you-want product block. The template
+		// renders an amount input instead of a fixed price, the page's JS folds
+		// the typed amount into the totals live, and the submit echoes it as
+		// items[].amount_sen — which the SERVER re-validates against these same
+		// limits before it prices the sale.
+		CustomAmount bool
+		AmountMinSen int64 // always ≥ payments.MinCustomAmountSen
+		AmountMaxSen int64 // 0 = no upper bound
+		// AmountSuggestSen pre-fills the input; 0 = start empty.
+		AmountSuggestSen int64
+		// AmountHint is the localized range sentence under the input
+		// ("Any amount from RM1.00").
+		AmountHint string
 	}
 
 	// Issue #471: product image size + layout, read from the form theme.
@@ -299,6 +312,30 @@ func (h *PublicHandlers) renderBlocks(w http.ResponseWriter, r *http.Request, f 
 					// is intentional and stays).
 					if b.Value == "" || b.Value == resolver.snapshotName(b.ProductID) {
 						vb.Value = liveName
+					}
+				}
+				// Card t_06851d88: a pay-what-you-want product renders an amount
+				// input instead of a fixed price. Only a LIVE row can be priced
+				// by the buyer — the limits live in the products table, so a
+				// snapshot-only (archived) reference stays fixed-price rather
+				// than offering an input the server would refuse.
+				if pr := resolver.liveProduct(b.ProductID); pr != nil && pr.Type == dbstore.SaleTypeCustomAmount {
+					vb.CustomAmount = true
+					vb.HasQuantity = false // a gift is one amount, not amount × qty
+					vb.AmountMinSen = amountFloorSen(pr)
+					if pr.MaxPriceSen != nil {
+						vb.AmountMaxSen = *pr.MaxPriceSen
+					}
+					if pr.SuggestedPriceSen != nil && *pr.SuggestedPriceSen > 0 {
+						vb.AmountSuggestSen = *pr.SuggestedPriceSen
+					}
+					if vb.AmountMaxSen > 0 {
+						vb.AmountHint = strings.ReplaceAll(
+							strings.ReplaceAll(ls.AmountHintRange, "{min}", moneyLabel(vb.AmountMinSen, pr.Currency)),
+							"{max}", moneyLabel(vb.AmountMaxSen, pr.Currency))
+					} else {
+						vb.AmountHint = strings.ReplaceAll(ls.AmountHintFrom,
+							"{amount}", moneyLabel(vb.AmountMinSen, pr.Currency))
 					}
 				}
 				// Issue #153: load the product's variations for the selector.
@@ -1242,6 +1279,12 @@ var blockTmpl = template.Must(template.New("blocks").
   /* Issue #249: per-product quantity selector inside each product block. */
   .pqrow { display:flex; align-items:center; gap:10px; padding:0 14px 12px; }
   .pqrow input[type=number] { width:80px; margin-bottom:0; }
+  /* Card t_06851d88: the pay-what-you-want amount field (label, input, range
+     hint) sits under the product row, mirroring the quantity row. */
+  .parow { padding:0 14px 12px; }
+  .parow .lbl { display:block; margin-bottom:6px; }
+  .parow input[type=number] { width:150px; margin-bottom:0; }
+  .parow .desc { margin-top:6px; }
   .section { font-size:18px; font-weight:600; margin:18px 0 6px; color:#17181c; }
   hr { border:0; border-top:1px solid rgba(255,255,255,0.08); margin:16px 0; }
   .total { display:flex; justify-content:space-between; padding-top:12px; margin-top:8px;
@@ -1314,7 +1357,7 @@ var blockTmpl = template.Must(template.New("blocks").
 {{else if eq .Type "section"}}  <div class="section{{if .CSSClass}} {{.CSSClass}}{{end}}"{{styleAttr .Style}}>{{.Value}}</div>
 {{else if eq .Type "html"}}  <div class="text{{if .CSSClass}} {{.CSSClass}}{{end}}"{{styleAttr .Style}}>{{.Value}}</div>
 {{else if eq .Type "total"}}  <div class="total{{if .CSSClass}} {{.CSSClass}}{{end}}"{{styleAttr .Style}}><span>{{.Value}}</span><span class="total-val">RM0.00</span></div>
-{{else if eq .Type "product"}}  <div class="prod{{if .ImgTop}} menu-card{{end}}{{if .CSSClass}} {{.CSSClass}}{{end}}"{{styleAttr .Style}}><label>{{if .ImgTop}}{{if .Image}}<img class="pimg" data-size="{{.ImgSize}}" src="{{.Image}}" alt="{{.Value}}" data-base="{{.BaseImage}}">{{end}}<span class="prow">{{end}}<input type="checkbox" class="p" data-id="{{.ProductID}}" data-price="{{.PriceSen}}">{{if not .ImgTop}}{{if .Image}}<img class="pimg" data-size="{{.ImgSize}}" src="{{.Image}}" alt="{{.Value}}" data-base="{{.BaseImage}}">{{end}}{{end}}<span class="pname">{{.Value}}</span><span class="price">{{if .HasPrice}}RM{{printf "%.2f" (divf .PriceSen 100)}}{{end}}</span>{{if .ImgTop}}</span>{{end}}</label>{{if .Variations}}<div class="varwrap"><select class="v" data-id="{{.ProductID}}"><option value="" disabled selected>{{$.Ls.SelectVariation}}</option>{{range .Variations}}<option value="{{.ID}}" data-price="{{.PriceSen}}"{{if .SoldOut}} disabled{{end}}>{{.Name}} — RM{{printf "%.2f" (divf .PriceSen 100)}}{{if .Stock}} ({{.Stock}} {{$.Ls.InStock}}){{end}}</option>{{end}}</select><div class="varstock"></div></div>{{end}}{{if .HasQuantity}}<div class="pqrow"><label class="lbl" style="margin:0">{{$.Ls.Quantity}}</label><input type="number" class="pq" data-id="{{.ProductID}}" min="1" value="1"></div>{{end}}</div>
+{{else if eq .Type "product"}}  <div class="prod{{if .ImgTop}} menu-card{{end}}{{if .CSSClass}} {{.CSSClass}}{{end}}"{{styleAttr .Style}}><label>{{if .ImgTop}}{{if .Image}}<img class="pimg" data-size="{{.ImgSize}}" src="{{.Image}}" alt="{{.Value}}" data-base="{{.BaseImage}}">{{end}}<span class="prow">{{end}}<input type="checkbox" class="p" data-id="{{.ProductID}}" data-price="{{.PriceSen}}">{{if not .ImgTop}}{{if .Image}}<img class="pimg" data-size="{{.ImgSize}}" src="{{.Image}}" alt="{{.Value}}" data-base="{{.BaseImage}}">{{end}}{{end}}<span class="pname">{{.Value}}</span><span class="price">{{if .CustomAmount}}{{else}}{{if .HasPrice}}RM{{printf "%.2f" (divf .PriceSen 100)}}{{end}}{{end}}</span>{{if .ImgTop}}</span>{{end}}</label>{{if .CustomAmount}}<div class="parow"><label class="lbl" style="margin:0">{{$.Ls.AmountLabel}}</label><input type="number" class="pa" data-id="{{.ProductID}}" min="{{printf "%.2f" (divf .AmountMinSen 100)}}"{{if .AmountMaxSen}} max="{{printf "%.2f" (divf .AmountMaxSen 100)}}"{{end}} step="0.01" inputmode="decimal" value="{{if .AmountSuggestSen}}{{printf "%.2f" (divf .AmountSuggestSen 100)}}{{end}}"><div class="desc">{{.AmountHint}}</div></div>{{end}}{{if .Variations}}<div class="varwrap"><select class="v" data-id="{{.ProductID}}"><option value="" disabled selected>{{$.Ls.SelectVariation}}</option>{{range .Variations}}<option value="{{.ID}}" data-price="{{.PriceSen}}"{{if .SoldOut}} disabled{{end}}>{{.Name}} — RM{{printf "%.2f" (divf .PriceSen 100)}}{{if .Stock}} ({{.Stock}} {{$.Ls.InStock}}){{end}}</option>{{end}}</select><div class="varstock"></div></div>{{end}}{{if .HasQuantity}}<div class="pqrow"><label class="lbl" style="margin:0">{{$.Ls.Quantity}}</label><input type="number" class="pq" data-id="{{.ProductID}}" min="1" value="1"></div>{{end}}</div>
 {{else if eq .Type "quantity"}}  <div class="qtyrow{{if .CSSClass}} {{.CSSClass}}{{end}}"{{styleAttr .Style}}><label class="lbl" style="margin:0">{{.Value}}</label><input type="number" class="qty" min="1" value="{{if .DefaultValue}}{{.DefaultValue}}{{else}}1{{end}}"></div>
 {{else if eq .Type "option"}}  <label class="lbl"{{styleAttr .Style}}>{{.Value}}{{if .Required}} {{$.Ls.Required}}{{end}}</label><select class="opt{{if .CSSClass}} {{.CSSClass}}{{end}}" data-id="{{.ProductID}}"{{if .Required}} required{{end}}{{if .RequiredMsg}} oninvalid="this.setCustomValidity('{{.RequiredMsg}}')" oninput="this.setCustomValidity('')"{{end}}><option value="" selected>{{$.Ls.SelectOption}}</option>{{range .Choices}}<option value="{{.Value}}" data-price="{{.PriceSen}}">{{.Label}}{{if .PriceSen}} (+RM{{printf "%.2f" (divf .PriceSen 100)}}){{end}}</option>{{end}}</select>
 {{else if eq .Type "shipping"}}  <label class="lbl"{{styleAttr .Style}}>{{.Value}}{{if .Required}} {{$.Ls.Required}}{{end}}</label>{{if .Zones}}<select class="ship{{if .CSSClass}} {{.CSSClass}}{{end}}" data-id="{{.ProductID}}"{{if .Courier}} data-courier="{{.CourierProvider}}"{{end}} required{{if .RequiredMsg}} oninvalid="this.setCustomValidity('{{.RequiredMsg}}')" oninput="this.setCustomValidity('')"{{end}}><option value="" selected>{{$.Ls.SelectShipping}}</option>{{range .Zones}}<option value="{{.Value}}" data-price="{{.PriceSen}}"{{if .FreeOverSen}} data-free-over="{{.FreeOverSen}}"{{end}}>{{.Label}}{{if .PriceSen}} (RM{{printf "%.2f" (divf .PriceSen 100)}}){{end}}{{if .Note}} — {{.Note}}{{end}}</option>{{end}}</select>{{else}}<select class="ship{{if .CSSClass}} {{.CSSClass}}{{end}}" data-id="{{.ProductID}}"{{if .Required}} required{{end}}{{if .RequiredMsg}} oninvalid="this.setCustomValidity('{{.RequiredMsg}}')" oninput="this.setCustomValidity('')"{{end}}><option value="" selected>{{$.Ls.SelectShipping}}</option>{{range .Choices}}<option value="{{.Value}}" data-price="{{.PriceSen}}">{{.Label}}{{if .PriceSen}} (RM{{printf "%.2f" (divf .PriceSen 100)}}){{end}}</option>{{end}}</select>{{end}}{{if .CourierNote}}<div class="desc shipnote">{{.CourierNote}}</div>{{end}}
@@ -1391,7 +1434,15 @@ var blockTmpl = template.Must(template.New("blocks").
   // other blocks' line items from the order, so the page and the charge
   // disagreed. Every shipping control the page renders is part of the total.
   var ships=document.querySelectorAll('select.ship');
+  // Card t_06851d88: pay-what-you-want product amount inputs. Typing here must
+  // repaint the processing fee and the total WITHOUT a reload (the buyer is
+  // told the price before they commit), so every .pa input is wired to upd()
+  // below and its value feeds effPrice().
+  var amounts=document.querySelectorAll('input.pa');
+  function customInput(b){return document.querySelector('input.pa[data-id="'+b.dataset.id+'"]');}
   function effPrice(b){
+    var pa=customInput(b);
+    if(pa){var av=parseFloat(pa.value);return (isFinite(av)&&av>0)?Math.round(av*100):0;}
     var sel=document.querySelector('select.v[data-id="'+b.dataset.id+'"]');
     if(sel&&sel.value){var o=sel.options[sel.selectedIndex];if(o&&o.dataset.price)return Number(o.dataset.price);}
     return Number(b.dataset.price||0);
@@ -1438,7 +1489,14 @@ var blockTmpl = template.Must(template.New("blocks").
     // chosen shipping rate. A zero-priced SELECTION still grosses up, because
     // that is exactly what the server charges for it.
     var hasSelection=false;
-    boxes.forEach(function(b){if(b.checked)hasSelection=true;});
+    boxes.forEach(function(b){
+      if(!b.checked)return;
+      // A checked pay-what-you-want product with no amount typed yet is not a
+      // selection: grossing up its fixed fee would paint a total for a gift
+      // the donor has not decided on.
+      if(customInput(b)&&effPrice(b)<=0)return;
+      hasSelection=true;
+    });
     opts.forEach(function(s){if(s.value)hasSelection=true;});
     ships.forEach(function(s){if(s.value)hasSelection=true;});
     // Card t_135c3c72: the buyer bears the CHIP processing fee for the method
@@ -1481,6 +1539,7 @@ var blockTmpl = template.Must(template.New("blocks").
   boxes.forEach(function(b){b.addEventListener('change',upd)});
   sels.forEach(function(s){s.addEventListener('change',upd)});
   document.querySelectorAll('input.pq').forEach(function(el){el.addEventListener('input',upd)});
+  amounts.forEach(function(el){el.addEventListener('input',upd)});
   opts.forEach(function(s){s.addEventListener('change',upd)});
   ships.forEach(function(s){s.addEventListener('change',upd)});
   // Card t_135c3c72: picking a different method re-prices the fee (each method
@@ -1494,7 +1553,7 @@ var blockTmpl = template.Must(template.New("blocks").
   upd();
   document.getElementById('of').addEventListener('submit',function(e){
     e.preventDefault();
-    var items=[];var ok=true;
+    var items=[];var ok=true;var needAmount=false;
     boxes.forEach(function(b){
       if(!b.checked)return;
       var sel=document.querySelector('select.v[data-id="'+b.dataset.id+'"]');
@@ -1502,6 +1561,16 @@ var blockTmpl = template.Must(template.New("blocks").
       if(sel){
         if(!sel.value){ok=false;return;}
         item.variation_id=sel.value;
+      }
+      // Card t_06851d88: a pay-what-you-want product posts the amount the
+      // buyer typed. The page only checks it is non-empty and positive — the
+      // SERVER re-validates it against the product's limits and is the price
+      // authority. Quantity is 1: the amount IS the gift.
+      if(customInput(b)){
+        var amt=effPrice(b);
+        if(amt<=0){needAmount=true;return;}
+        item.quantity=1;
+        item.amount_sen=amt;
       }
       items.push(item);
     });
@@ -1519,6 +1588,7 @@ var blockTmpl = template.Must(template.New("blocks").
     ships.forEach(function(s){
       if(s.value)items.push({product_id:s.dataset.id,quantity:1});
     });
+    if(needAmount){alert('{{.Ls.AmountRequiredAlert}}');return;}
     if(!items.length){alert('{{.Ls.NoProductAlert}}');return;}
     if(!ok){alert('{{.Ls.SelectVariationAlert}}');return;}
     // Issue #186: collect every input block's value keyed by its block id so

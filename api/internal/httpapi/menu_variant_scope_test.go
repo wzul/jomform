@@ -676,6 +676,12 @@ func renderBlockFormPage(t *testing.T, productID string, priceSen int64, vars []
 		Required         bool
 		HasPrice         bool
 		HasQuantity      bool
+		// Card t_06851d88: pay-what-you-want product blocks.
+		CustomAmount     bool
+		AmountMinSen     int64
+		AmountMaxSen     int64
+		AmountSuggestSen int64
+		AmountHint       string
 		CondJSON         string
 		Image            string
 		ImgSize          string

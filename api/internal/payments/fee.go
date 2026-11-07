@@ -69,6 +69,19 @@ func FeeMethodLabel(m string) string {
 // refuses a larger total outright rather than pricing it wrongly.
 const MaxAmountSen int64 = 1_000_000_000_000
 
+// MinCustomAmountSen is the smallest buyer-chosen amount a pay-what-you-want
+// product may accept (RM1.00), and the smallest allowed min_price_sen of such
+// a product.
+//
+// Why a floor at all: the acquirer charges a FIXED per-transaction fee, so a
+// 1-sen donation costs the merchant more than it collects, and the gross-up
+// that keeps that fee on top of the buyer's amount has no honest answer for an
+// amount smaller than the fee itself. RM1.00 is the smallest amount where the
+// fixed fee is a sane fraction of the gift. The value is mirrored by a schema
+// CHECK (000084_custom_amount_products) so a direct write cannot create a
+// product the checkout refuses to price.
+const MinCustomAmountSen int64 = 100
+
 // MaxFeePercentBP is the largest storable rate (99.99%). At exactly 100% the
 // fee grows as fast as the amount and `F − fee(F) ≥ A` has no solution, so a
 // merchant cannot save it: the store validates against this bound and the

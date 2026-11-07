@@ -16,6 +16,13 @@ import (
 const (
 	SaleTypeOneTime      = "one_time"
 	SaleTypeSubscription = "subscription"
+	// SaleTypeCustomAmount is a pay-what-you-want purchase: the buyer chose the
+	// amount, the server validated it against the product's limits and recorded
+	// that amount as the line item's price. It is used both as a products.type
+	// (the product is priced by the buyer) and as a sales.sale_type (how this
+	// sale was priced), which is why the same constant serves both columns —
+	// every CHECK that admits one must admit the other.
+	SaleTypeCustomAmount = "custom_amount"
 
 	SalePending   = "pending"
 	SalePaid      = "paid"

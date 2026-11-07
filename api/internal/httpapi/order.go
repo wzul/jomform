@@ -302,6 +302,10 @@ func (h *PublicHandlers) submitOrder(w http.ResponseWriter, r *http.Request, tgt
 	// Issue #560: the resolution of the subscription product for this order (nil
 	// when no line item is a subscription). See subItems below.
 	var product *dbstore.Product
+	// Card t_06851d88: at least one line item was priced from a buyer-chosen
+	// amount (a custom_amount product). Recorded as the sale's type below so
+	// reports and exports see how the sale was priced.
+	var sawCustomAmount bool
 	// Issue #623: the variation bought of that subscription product, when the
 	// buyer chose one. It carries the subscription cycle the sale bills on.
 	var subVariation *dbstore.ProductVariation
@@ -327,6 +331,41 @@ func (h *PublicHandlers) submitOrder(w http.ResponseWriter, r *http.Request, tgt
 			buyerErrOf(w, lang, http.StatusBadRequest, perr)
 			return
 		}
+		// Card t_06851d88: resolve THIS line's product row once. It is both the
+		// price authority for a custom_amount product and the subscription
+		// resolution below, so the two can never read different rows.
+		var row *dbstore.Product
+		// Card t_06851d88: THIS line's price came from the buyer's validated
+		// amount, so its quantity is pinned to 1. Per LINE, not per cart — a
+		// mixed order must still multiply its ordinary items.
+		var customPriced bool
+		if h.Products != nil && tgt.AccountID != "" {
+			if pr, gerr := h.Products.Get(r.Context(), tgt.AccountID, it.ProductID); gerr == nil {
+				row = pr
+			}
+		}
+		// A custom_amount (pay-what-you-want) product has no asking price of
+		// its own: the buyer's amount, VALIDATED against this product's stored
+		// limits, replaces the row price. The client's number is a claim; it is
+		// never charged before customAmountSen has accepted it.
+		if row != nil && row.Type == dbstore.SaleTypeCustomAmount {
+			if it.VariationID != "" {
+				// A variation carries its own fixed price, which contradicts a
+				// buyer-chosen amount. Write paths refuse such a product, so
+				// this only catches a hand-made or stale request.
+				buyerErr(w, lang, http.StatusBadRequest, buyertext.New(buyertext.CodeOrderVariationInvalid,
+					map[string]string{"id": it.VariationID}))
+				return
+			}
+			amount, aerr := customAmountSen(row, it.AmountSen)
+			if aerr != nil {
+				buyerErrOf(w, lang, http.StatusBadRequest, aerr)
+				return
+			}
+			price = amount
+			sawCustomAmount = true
+			customPriced = true
+		}
 		if price <= 0 && name == "" {
 			buyerErr(w, lang, http.StatusBadRequest, buyertext.New(buyertext.CodeOrderProductInvalid,
 				map[string]string{"id": it.ProductID}))
@@ -334,6 +373,12 @@ func (h *PublicHandlers) submitOrder(w http.ResponseWriter, r *http.Request, tgt
 		}
 		qty := it.Quantity
 		if qty < 1 {
+			qty = 1
+		}
+		// A buyer-chosen amount IS the gift, not a unit price: a hand-made or
+		// replayed request must not multiply it, and the page renders no
+		// quantity selector for such a product.
+		if customPriced {
 			qty = 1
 		}
 		item := dbstore.SaleItem{ProductID: it.ProductID, Name: name, PriceSen: price, Qty: qty}
@@ -355,10 +400,10 @@ func (h *PublicHandlers) submitOrder(w http.ResponseWriter, r *http.Request, tgt
 		// subscription. The products table is the authority (same source as the
 		// price above); a pricing/add-on block is not a product row and is
 		// therefore never a subscription.
-		if h.Products != nil && product == nil {
-			if pr, perr := h.Products.Get(r.Context(), tgt.AccountID, it.ProductID); perr == nil && pr != nil {
-				product = pr
-			}
+		//
+		// Card t_06851d88: `row` is that same lookup, done once per item above.
+		if row != nil && product == nil {
+			product = row
 		}
 		// Issue #153: when the buyer chose a variation, validate it belongs to
 		// the product, use the variation's price, and decrement the variation's
@@ -462,6 +507,11 @@ func (h *PublicHandlers) submitOrder(w http.ResponseWriter, r *http.Request, tgt
 			sale.SubscriptionVariationID = subVariation.ID
 		}
 	}
+	// Card t_06851d88: a sale priced from a buyer-chosen amount records that
+	// type, so reports/exports can tell a donation from a fixed-price sale. A
+	// subscription sale keeps its recurring terms — a mixed cart bills the
+	// donation once, inside the first payment.
+	sale.SaleType = saleRecordsCustomAmount(sale.SaleType, sawCustomAmount)
 	// Shipping: resolved AFTER the cart, because the free-shipping threshold
 	// compares against the ITEMS subtotal above, and the fee itself must never be
 	// part of it. Both managed sources run through one resolver so the sale

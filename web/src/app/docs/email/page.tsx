@@ -38,6 +38,7 @@ const SECTIONS: Section[] = [
     title: "Delivery tracking",
     body: [
       "Track delivery for every message: sent → delivered → opened → clicked. The status is per email, so a receipt that never arrived can be told apart from one that was never sent.",
+      "An email that could not even be queued is listed as enqueue_failed. That one is not a delivery state: the message never left the platform, so no sent/delivered event will ever follow it. Filter the Email deliveries page by that status to find a buyer whose receipt or notification was lost before it was ever attempted.",
       "Addresses that should never be mailed are held on the platform's suppression list — see the email suppression list page for what gets on it and how an address comes off.",
     ],
   },

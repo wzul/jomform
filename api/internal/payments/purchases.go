@@ -375,6 +375,20 @@ func (s *Service) goOnPaid(ctx context.Context, accountID, event string, payload
 // the background (issue #202: only called on a real pending → paid transition,
 // so a sale already marked paid never re-sends the receipt).
 func (s *Service) sendReceiptAsync(ctx context.Context, sale *dbstore.Sale) {
+	// Card t_1c4a3f54: everything here belongs to a sale that is ALREADY paid,
+	// and the caller fires it from the HTTP callback. That handler's context is
+	// cancelled the moment the callback response is written, and the receipt's
+	// work (settings reads, PDF render, queue offer) runs after that — which is
+	// how the buyer receipt for sale JF-374daeb0ce61 died with
+	// `receipt_enqueue_failed err="context canceled"` while the cheap,
+	// synchronous form notification succeeded.
+	//
+	// So detach up front: WithoutCancel keeps the request's values (log/trace
+	// fields) and drops its cancellation and deadline; the timeout is what bounds
+	// the background work instead.
+	bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendReceiptBackgroundTimeout)
+	ctx = bgCtx
+
 	summary := itemsSummary(sale.Items)
 	tin, msic := "", ""
 	if acc2, aerr := s.Accounts.ByID(ctx, sale.AccountID); aerr == nil {
@@ -408,8 +422,11 @@ func (s *Service) sendReceiptAsync(ctx context.Context, sale *dbstore.Sale) {
 			wsLang = st.WorkspaceLang()
 		}
 	}
-	go s.SendSaleReceipt(ctx, SaleRef{
+	// The receipt is rendered and enqueued in a goroutine that outlives this
+	// call, on the detached context set up at the top of this function.
+	ref := SaleRef{
 		SaleID:       sale.ID,
+		AccountID:    sale.AccountID,
 		RefCode:      sale.RefCode,
 		BuyerEmail:   sale.Client.Email,
 		BuyerName:    sale.Client.FullName,
@@ -429,7 +446,11 @@ func (s *Service) sendReceiptAsync(ctx context.Context, sale *dbstore.Sale) {
 		FeePercentBp:  sale.FeePercentBp,
 		FormLang:      formLang,
 		WorkspaceLang: wsLang,
-	})
+	}
+	go func() {
+		defer cancel()
+		s.SendSaleReceipt(bgCtx, ref)
+	}()
 }
 
 // formLangForSale reads the language a sale's form declares in its own

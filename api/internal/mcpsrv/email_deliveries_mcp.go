@@ -1,8 +1,9 @@
 // MCP parity tool: list_email_deliveries — account-scoped, read-only email
 // delivery status view (issue #194). Mirrors GET /v1/rest/email-deliveries
 // for merchant agents: list delivery events (delivered/bounce/complaint/
-// open/click) with email, event type, timestamp, sale ref and detail,
-// filterable by form/sale/status.
+// open/click, plus enqueue_failed — an email that could not be queued at all
+// and was therefore never sent, card t_1c4a3f54) with email, event type,
+// timestamp, sale ref and detail, filterable by form/sale/status.
 package mcpsrv
 
 import (
@@ -18,7 +19,7 @@ import (
 type listEmailDeliveriesIn struct {
 	FormID    string `json:"form_id,omitempty" jsonschema:"Optional — limit to sales of one form (form id)"`
 	SaleRef   string `json:"sale_ref,omitempty" jsonschema:"Optional — limit to a single sale (ref_code)"`
-	EventType string `json:"event_type,omitempty" jsonschema:"Optional — delivered | bounce | complaint | open | click"`
+	EventType string `json:"event_type,omitempty" jsonschema:"Optional — delivered | bounce | complaint | open | click | enqueue_failed"`
 	Page      int    `json:"page,omitempty" jsonschema:"Page (1-based, default 1)"`
 	Limit     int    `json:"limit,omitempty" jsonschema:"Items per page (default 20, max 100)"`
 }

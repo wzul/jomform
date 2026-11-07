@@ -600,7 +600,7 @@ func (s *Server) registerTools() {
 	// ── Parity: email delivery status (issue #194) ────────────────────────
 	addTool(s, &mcp.Tool{
 		Name:        "list_email_deliveries",
-		Description: "Account email delivery status (newest first): delivered/bounce/complaint/open/click with email, time, sale_ref and detail. Can filter form_id, sale_ref, event_type, and page/limit. Read-only.",
+		Description: "Account email delivery status (newest first): delivered/bounce/complaint/open/click, plus enqueue_failed (the email could not be queued at all, so it was never sent) — with email, time, sale_ref and detail. Can filter form_id, sale_ref, event_type, and page/limit. Read-only.",
 	}, s.listEmailDeliveries)
 
 	// ── Parity: response-only form submissions (issue #171) ───────────────

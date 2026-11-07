@@ -39,6 +39,11 @@ type Service struct {
 	// are enqueued and sent by a background worker instead of synchronously in
 	// the request handler. Nil (bare-mode tests) → synchronous send.
 	EmailQueue *emailqueue.Queue
+	// EmailEvents (card t_1c4a3f54) records an email that could not even be
+	// ENQUEUED. The queue's own retry ladder cannot see that failure — the job
+	// never reached Valkey — so without this record a paid buyer's receipt could
+	// vanish with nothing but a log line. Nil → the failure is only logged.
+	EmailEvents *dbstore.EmailDeliveryEventStore
 	// Notifications (issue #193): per-form notification rules. When non-nil,
 	// form events (sale.paid, sale.failed, response.submitted,
 	// subscription.charged) evaluate the form's rules and enqueue matching

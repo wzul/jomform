@@ -287,7 +287,7 @@ const TOOL_GROUPS: { group: string; note?: string; tools: { name: string; desc: 
   {
     group: "Email delivery",
     tools: [
-      { name: "list_email_deliveries", desc: "Account email delivery status (newest first): delivered/bounce/complaint/open/click with email, time, sale_ref and detail. Can filter form_id, sale_ref, event_type, and page/limit. Read-only." },
+      { name: "list_email_deliveries", desc: "Account email delivery status (newest first): delivered/bounce/complaint/open/click, plus enqueue_failed (the email could not be queued at all, so it was never sent) — with email, time, sale_ref and detail. Can filter form_id, sale_ref, event_type, and page/limit. Read-only." },
     ],
   },
   {

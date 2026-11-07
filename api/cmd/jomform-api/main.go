@@ -340,6 +340,11 @@ func main() {
 		// Issue #199: receipts + merchant notifications go through the
 		// background email queue (nil when Valkey is absent → synchronous).
 		pay.EmailQueue = deps.EmailQueue
+		// Card t_1c4a3f54: a receipt that cannot even be enqueued (the job never
+		// reaches Valkey, so the queue's own retry ladder cannot see it) is
+		// recorded as an account-scoped `enqueue_failed` delivery event instead
+		// of vanishing into a log line.
+		pay.EmailEvents = deps.EmailDeliveryEvents
 		// Issue #557: EventLookup is REQUIRED. The dynamic callback-key path
 		// resolves the owning account from the callback payload's purchase id
 		// before it can fetch that account's CHIP verification key. Without it

@@ -3,9 +3,10 @@
 // GET /v1/rest/email-deliveries?form_id=&sale_ref=&event_type=&page=&limit=
 //
 //	Account-scoped, paginated list of email delivery events (delivered /
-//	bounce / complaint / open / click) with email, event type, timestamp,
-//	sale ref and detail. Filterable by form (via the sale's form_id), sale
-//	ref, and event type. Read-only.
+//	bounce / complaint / open / click, plus enqueue_failed — an email that
+//	could not be queued at all and so was never sent, card t_1c4a3f54) with
+//	email, event type, timestamp, sale ref and detail. Filterable by form (via
+//	the sale's form_id), sale ref, and event type. Read-only.
 //
 // The store is nil in bare-mode tests → 503.
 package httpapi

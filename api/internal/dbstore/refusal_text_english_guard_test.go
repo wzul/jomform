@@ -21,13 +21,21 @@ package dbstore_test
 //     api/internal/emailtext, which is entirely a catalogue and is not scanned);
 //   - markup/CSS/JS templates, which are layout rather than prose;
 //   - struct tags;
-//   - the six DISPLAY strings in payments that are part of a receipt or a CHIP
-//     checkout page rather than a refusal (see paymentsDisplayTextAllowlist).
-//     They are Malay-only in an artifact whose language is a product decision
-//     (the receipt PDF is bilingual by design, the CHIP purchase title follows
-//     no locale, and the fee-consent sentence is the text the merchant records
-//     agreement to) — card t_47403fc3 filed that as its own work rather than
-//     guessing a language source here.
+//   - a DISPLAY string in payments that is not a refusal, and only through
+//     paymentsDisplayTextAllowlist. That list is EMPTY today and that is the
+//     correct state: the processing-fee consent sentence it used to permit is
+//     ENGLISH (payments/fee.go, and it must stay the same sentence as the
+//     dashboard's `en` arm — web/src/lib/errorMessageI18n.test.ts fails if the
+//     two drift), the receipt PDF prints its Malay labels from the
+//     language-keyed receiptText table (translations, skipped above), and the
+//     two CHIP checkout titles are English. Malay written in payments is a
+//     defect again, not a language decision waiting on a card.
+//
+// The payments rows that were once needed for the receipt's labels, the
+// attachment name and the two CHIP checkout titles are gone with the text they
+// allowed. A row that no longer matches is itself a failure below, so an
+// allowlist cannot rot into a list of permissions for text that is no longer
+// there — it either permits a literal the walk reached, or it fails.
 //
 // The second test pins the LEAD-INS the httpapi error-code table keys on. A code
 // is attached by matching the sentence, so a translated message with an
@@ -35,6 +43,7 @@ package dbstore_test
 // prints its generic copy and the merchant never learns the cause.
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -94,34 +103,22 @@ func malayWordInStoreText(s string) (string, bool) {
 	return "", false
 }
 
-// paymentsDisplayTextAllowlist is the Malay that is NOT a refusal: the receipt
-// PDF's thank-you line and PAID stamp, the fee-consent sentence the merchant
-// agrees to, and the two CHIP checkout titles. Card t_47403fc3 measured these
-// and filed them as a display-language card; until that lands they are allowed
-// HERE BY EXACT VALUE, so any OTHER Malay literal in payments still fails.
+// paymentsDisplayTextAllowlist is the Malay in payments that is NOT a refusal
+// and still needs a language decision. It is EMPTY, and that is a measurement,
+// not an omission: every display string in the package is either English (the
+// fee-consent sentence, the two CHIP checkout titles) or the "ms" half of a
+// language-keyed table (the receipt's labels), which the walk above already
+// treats as a translation. Nothing in payments needs a permission any more.
+//
+// The mechanism stays for the next genuinely-Malay display string: a row must
+// MATCH a literal the walk actually reached, and a row that matches nothing
+// fails below. So a permission here cannot outlive the text it was written for,
+// and it cannot be added speculatively.
 var paymentsDisplayTextAllowlist = []struct {
 	file string
 	text string
 	why  string
-}{
-	{"pdf.go", "Terima kasih! Simpan dokumen ini sebagai resit rasmi. %s",
-		"receipt PDF footer prose — the receipt's language is a product decision"},
-	{"pdf.go", "PAID - Pembayaran diterima",
-		"receipt PDF status stamp — same, and the receipt's other labels are bilingual"},
-	{"pdf.go", "Resit Pembayaran / Payment Receipt",
-		"receipt PDF title, already bilingual (Malay / English)"},
-	{"pdf.go", "Rujukan / Reference", "receipt PDF grid label, already bilingual"},
-	{"pdf.go", "Tarikh / Date", "receipt PDF grid label, already bilingual"},
-	{"pdf.go", "Caj pemprosesan / Processing fee", "receipt PDF grid label, already bilingual"},
-	{"pdf.go", "Jumlah / Amount", "receipt PDF grid label, already bilingual"},
-	{"receipt.go", "resit-", "the receipt attachment's file-name prefix — a token, not prose"},
-	{"fee.go", payments.FeeAcknowledgementText,
-		"the processing-fee consent sentence recorded as the merchant's agreement"},
-	{"recurring.go", "Langganan #%s",
-		"CHIP checkout line item, shown on CHIP's hosted page — no locale reaches it"},
-	{"updatecard.go", "Kemas kini kad — Langganan #%s",
-		"CHIP checkout line item for a card update — again no locale reaches it"},
-}
+}{}
 
 func allowedPaymentsDisplayText(file, val string) bool {
 	for _, a := range paymentsDisplayTextAllowlist {
@@ -168,6 +165,10 @@ func TestStoreRefusalTextIsEnglish(t *testing.T) {
 	fset := token.NewFileSet()
 	files, literals := 0, 0
 	var bad []string
+	// Which allowlist rows the walk actually MATCHED. A row is a permission for
+	// one exact literal in one file; once that literal is reworded away the row
+	// matches nothing and is checked below (see the "matches nothing" assertion).
+	usedPaymentsDisplayRows := map[string]bool{}
 
 	for _, dir := range storeGuardDirs {
 		entries, err := os.ReadDir(dir)
@@ -225,6 +226,7 @@ func TestStoreRefusalTextIsEnglish(t *testing.T) {
 				}
 				literals++
 				if dir == "../payments" && allowedPaymentsDisplayText(name, val) {
+					usedPaymentsDisplayRows[name+"\x00"+val] = true
 					return true
 				}
 				if w, ok := malayWordInStoreText(val); ok {
@@ -246,6 +248,25 @@ func TestStoreRefusalTextIsEnglish(t *testing.T) {
 			"These sentences are returned on 4xx bodies the REST door sends verbatim, and the API "+
 			"cannot know the caller's language — translate them:\n  %s",
 			len(bad), strings.Join(bad, "\n  "))
+	}
+
+	// The allowlist may not outlive the text it allows. A row is a permission for
+	// ONE exact literal in ONE file: once that literal is reworded or removed,
+	// the row matches nothing, and it silently becomes a standing permission for
+	// the same value if it ever comes back — while telling every future reader
+	// that the package still contains Malay that needs a language decision. The
+	// row must go with the text.
+	var dead []string
+	for _, a := range paymentsDisplayTextAllowlist {
+		if !usedPaymentsDisplayRows[a.file+"\x00"+a.text] {
+			dead = append(dead, fmt.Sprintf("%s: %q — %s", a.file, a.text, a.why))
+		}
+	}
+	if len(dead) > 0 {
+		t.Errorf("%d paymentsDisplayTextAllowlist row(s) no longer match any runtime literal.\n"+
+			"The literal they allow was reworded or removed; delete the row (its `why` is now "+
+			"stale prose about code that no longer exists):\n  %s",
+			len(dead), strings.Join(dead, "\n  "))
 	}
 }
 

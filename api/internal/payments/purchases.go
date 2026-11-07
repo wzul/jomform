@@ -255,26 +255,20 @@ func (s *Service) ProcessCallbackTx(ctx context.Context, tx pgx.Tx, p *chip.Purc
 			}
 			slog.Info("sale_paid_auto_unspam", "sale", cur.ID, "ref", cur.RefCode)
 		}
-		if s.OnPaid != nil {
-			event := "sale.paid"
-			if cur.SaleType == dbstore.SaleTypeSubscription {
-				event = "subscription.charged"
-			}
-			go s.OnPaid(ctx, cur.AccountID, event, map[string]any{
-				"ref_code": cur.RefCode, "amount_sen": cur.TotalSen,
-				"buyer_email": cur.Client.Email, "purchase_id": p.ID,
-				// Issue #196: form-scoped webhooks key off the sale's form.
-				"form_id": cur.FormID,
-				// Issue #438: QR ordering flow — the table number the QR
-				// stand encoded, so the merchant's webhook knows where to serve.
-				"table_number": cur.TableNumber,
-			})
-		}
-		// Issue #193: fire per-form notifications on the paid event.
 		event := "sale.paid"
 		if cur.SaleType == dbstore.SaleTypeSubscription {
 			event = "subscription.charged"
 		}
+		s.goOnPaid(ctx, cur.AccountID, event, map[string]any{
+			"ref_code": cur.RefCode, "amount_sen": cur.TotalSen,
+			"buyer_email": cur.Client.Email, "purchase_id": p.ID,
+			// Issue #196: form-scoped webhooks key off the sale's form.
+			"form_id": cur.FormID,
+			// Issue #438: QR ordering flow — the table number the QR
+			// stand encoded, so the merchant's webhook knows where to serve.
+			"table_number": cur.TableNumber,
+		})
+		// Issue #193: fire per-form notifications on the paid event.
 		s.fireSaleNotifications(ctx, cur, event)
 		// Receipt (one-time sales only; subscription receipts follow their
 		// own charge lifecycle). Never blocks the payment flow.
@@ -298,11 +292,9 @@ func (s *Service) ProcessCallbackTx(ctx context.Context, tx pgx.Tx, p *chip.Purc
 				"purchase", p.ID, "sale", cur.ID, "from", cur.Status, "to", dbstore.SaleFailed)
 			return nil
 		}
-		if s.OnPaid != nil {
-			go s.OnPaid(ctx, cur.AccountID, "sale.failed", map[string]any{
-				"ref_code": cur.RefCode, "buyer_email": cur.Client.Email,
-			})
-		}
+		s.goOnPaid(ctx, cur.AccountID, "sale.failed", map[string]any{
+			"ref_code": cur.RefCode, "buyer_email": cur.Client.Email,
+		})
 		// Issue #193: fire per-form notifications on the failed event.
 		s.fireSaleNotifications(ctx, cur, "sale.failed")
 		if err := s.Sales.SetStatusTx(ctx, tx, cur.ID, dbstore.SaleFailed); err != nil {
@@ -337,15 +329,46 @@ func (s *Service) ProcessCallbackTx(ctx context.Context, tx pgx.Tx, p *chip.Purc
 		if err := s.Sales.SetRefundedSenTx(ctx, tx, cur.ID, cur.TotalSen); err != nil {
 			return err
 		}
-		if s.OnPaid != nil {
-			go s.OnPaid(ctx, cur.AccountID, "sale.refunded", map[string]any{
-				"ref_code": cur.RefCode, "buyer_email": cur.Client.Email,
-				"purchase_id": p.ID, "form_id": cur.FormID,
-			})
-		}
+		s.goOnPaid(ctx, cur.AccountID, "sale.refunded", map[string]any{
+			"ref_code": cur.RefCode, "buyer_email": cur.Client.Email,
+			"purchase_id": p.ID, "form_id": cur.FormID,
+		})
 		s.fireSaleNotifications(ctx, cur, "sale.refunded")
 	}
 	return nil
+}
+
+// webhookFanoutTimeout bounds the detached webhook fan-out (card t_e579a4c2).
+// The fan-out is a webhook list plus one enqueue per matching hook, so a minute
+// is generous; the point of the bound is that background work is not unbounded,
+// not that it is slow.
+const webhookFanoutTimeout = time.Minute
+
+// goOnPaid hands one outbound sale event to the OnPaid hook on a DETACHED
+// context (card t_e579a4c2).
+//
+// The hook runs in a goroutine that outlives the CHIP callback response, but it
+// used to be handed the REQUEST context. net/http cancels that context the
+// moment the response is written, and the fan-out's own work — list the active
+// webhooks, then enqueue a durable webhook_retries row for each — runs after
+// it. Both queries then failed with `context canceled` and the only trace was
+// slog.Error("wh_list"/"wh_enqueue"): the merchant never received sale.paid and
+// no retry row existed for the sweep to recover.
+//
+// Detaching at the goroutine boundary is the same fix the buyer receipt uses
+// (sendReceiptAsync): WithoutCancel keeps the request's values (log/trace
+// fields) and drops its cancellation and deadline, and the timeout bounds the
+// background work instead. Callers pass whatever context they have.
+func (s *Service) goOnPaid(ctx context.Context, accountID, event string, payload map[string]any) {
+	if s.OnPaid == nil {
+		return
+	}
+	hook := s.OnPaid
+	bgCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), webhookFanoutTimeout)
+	go func() {
+		defer cancel()
+		hook(bgCtx, accountID, event, payload)
+	}()
 }
 
 // sendReceiptAsync builds and fires the buyer receipt for a one-time sale in

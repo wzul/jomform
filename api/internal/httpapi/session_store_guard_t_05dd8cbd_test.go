@@ -34,6 +34,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -43,6 +44,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/wzul/jomform/api/internal/auth"
@@ -142,13 +144,33 @@ func TestEverySessionStoreOwnsItsKeyspace(t *testing.T) {
 	}
 }
 
+// moduleTestSource is the PARSE of every `_test.go` file under the api module,
+// taken once per test process: the tree does not change during a run, and the
+// walk plus the go/parser pass over ~660 files is the expensive part of these
+// guards. The guards still assert on what it holds — including the anti-vacuity
+// floor on the number of files.
+var moduleTestSource struct {
+	once  sync.Once
+	files []*moduleTestFile
+	err   error
+}
+
 // moduleTestFiles parses every `_test.go` file under the api module (the parent
 // of this package), so a NEW package or file is scanned because it exists.
 func moduleTestFiles(t *testing.T) []*moduleTestFile {
 	t.Helper()
+	c := &moduleTestSource
+	c.once.Do(func() { c.files, c.err = parseModuleTestFiles() })
+	if c.err != nil {
+		t.Fatal(c.err)
+	}
+	return c.files
+}
+
+func parseModuleTestFiles() ([]*moduleTestFile, error) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
-		t.Fatalf("resolve the api module root: %v", err)
+		return nil, fmt.Errorf("resolve the api module root: %w", err)
 	}
 	var out []*moduleTestFile
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, werr error) error {
@@ -182,10 +204,10 @@ func moduleTestFiles(t *testing.T) []*moduleTestFile {
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("walk the api module's test files: %v", err)
+		return nil, fmt.Errorf("walk the api module's test files: %w", err)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].rel < out[j].rel })
-	return out
+	return out, nil
 }
 
 // scopingHelpers returns, per package dir, the names of functions whose bodies

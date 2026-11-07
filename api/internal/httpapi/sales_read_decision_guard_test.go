@@ -40,17 +40,45 @@ package httpapi
 //   - non-Go callers, and behaviour (what the query actually reads at runtime).
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 )
+
+// internalGoSource is the walk AND the read of internal/'s non-test Go files,
+// taken once per test process. Every tree-walking guard below is driven by
+// internalGoFiles, and each of them used to re-walk the tree and re-read all
+// ~300 files (~4.7 MB) on every call — five guards, five passes over the same
+// bytes, under the race detector. The tree does not change during a run, so the
+// snapshot is memoised; the scans, the floors and the allowlists are not.
+var internalGoSource struct {
+	once  sync.Once
+	paths []string
+	src   map[string]string
+	err   error
+}
 
 // internalGoFiles returns every non-test Go file under internal/, relative to the
 // httpapi package directory. Every tree-walking guard below is driven by it.
 func internalGoFiles(t *testing.T) []string {
 	t.Helper()
+	c := &internalGoSource
+	c.once.Do(func() { c.paths, c.src, c.err = readInternalGoSource() })
+	if c.err != nil {
+		t.Fatal(c.err)
+	}
+	if len(c.paths) < 50 {
+		t.Fatalf("class guard walked only %d non-test Go files under internal/ — the scan is not "+
+			"looking at the tree, so it would pass vacuously", len(c.paths))
+	}
+	return c.paths
+}
+
+func readInternalGoSource() ([]string, map[string]string, error) {
 	root := filepath.Join("..", "..", "internal")
 	var out []string
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
@@ -64,13 +92,17 @@ func internalGoFiles(t *testing.T) []string {
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("class guard could not walk internal/: %v", err)
+		return nil, nil, fmt.Errorf("class guard could not walk internal/: %w", err)
 	}
-	if len(out) < 50 {
-		t.Fatalf("class guard walked only %d non-test Go files under internal/ — the scan is not "+
-			"looking at the tree, so it would pass vacuously", len(out))
+	src := make(map[string]string, len(out))
+	for _, path := range out {
+		b, rerr := os.ReadFile(path)
+		if rerr != nil {
+			return nil, nil, fmt.Errorf("class guard cannot read %s: %w (the guard cannot pass vacuously)", path, rerr)
+		}
+		src[path] = string(b)
 	}
-	return out
+	return out, src, nil
 }
 
 // relInternal renders a walk result as the path the allowlists are keyed on
@@ -87,14 +119,17 @@ func relInternal(path string) string {
 }
 
 // readWalked reads one file the walk returned (its path is already relative to
-// this package directory). It fails the test rather than returning empty source.
+// this package directory). It fails the test rather than returning empty source,
+// and it reads only what the one walk above already read: a path the walk did not
+// see is a broken walker, not a file to fall back on.
 func readWalked(t *testing.T, path string) string {
 	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("class guard cannot read %s: %v (the guard cannot pass vacuously)", path, err)
+	internalGoFiles(t) // builds the snapshot on first use, and keeps its floor
+	src, ok := internalGoSource.src[path]
+	if !ok {
+		t.Fatalf("class guard cannot read %s: the internal/ walk did not return it (the guard cannot pass vacuously)", path)
 	}
-	return string(b)
+	return src
 }
 
 func readRepoFile(t *testing.T, rel string) string {

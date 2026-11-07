@@ -236,6 +236,23 @@ after the fix `lang="en"` / `dir="ltr"` in every state measured (default, `ar`,
 because its prose is English today and a translation is a product decision, not
 a declaration fix.
 
+The page's two images carry **dictionary** ALTs (`brand.logoAlt` /
+`brand.bannerAlt`, five locales — PR #1602), which is a language of PARTS inside
+that now-English document (card `t_e35a44f5`, WCAG 3.1.2). Measured on a
+production build with `jf_lang=ar`, fresh browser state: the document read
+`lang="en"` / `dir="ltr"` while `<img alt="شعار JomForm">` and
+`<img alt="لافتة JomForm">` carried no `lang` and resolved, through the nearest
+declaration, to `"en"` — so a screen reader spoke both with an English voice.
+Both images now spread `ownLangProps(lang)` (`web/src/lib/ownLang.ts`): the
+RESOLVED locale from `useI18n()`, and **nothing** for English, because English is
+the document's own language (the same rule the /docs `T` island follows). The
+unit pin is `web/src/lib/ownLang.test.ts` — it executes the decision and requires
+both call sites; the served-DOM arms are in `web/e2e/a11y-docs-lang.spec.ts`,
+whose `mislabelledArabic` sweep now judges an image's `alt` the same way it
+judges an element's own text. That gap is why the sweep was green on this page
+while both ALTs were undeclared: an alt is an attribute, and the sweep read only
+own text nodes.
+
 Two guards hold it, and both were driven RED on the mutation they exist for:
 
 - `web/src/lib/docsA11y.test.ts` walks the routes **on disk** under

@@ -1803,7 +1803,15 @@ export const DICT = {
   // The empty-field suggestion, in the merchant's language (t_541a31d5): the
   // Malay sample used to be hardcoded here on every locale.
   "fs.notifSubjectPh": { en: "New sale — {{ref_code}}", ms: "Jualan baharu — {{ref_code}}", zh: "新销售 — {{ref_code}}", ta: "புதிய விற்பனை — {{ref_code}}", ar: "بيع جديد — {{ref_code}}" },
+  // The response-mode flavour. A response form never records a sale, so the sale
+  // suggestion would be wrong on the rule that fires when someone responds.
+  // Kept in step with emailtext's NotificationResponse subjects.
+  "fs.notifSubjectPhResponse": { en: "New submission received", ms: "Pendaftaran baharu diterima", zh: "收到新的提交", ta: "புதிய சமர்ப்பிப்பு பெறப்பட்டது", ar: "تم استلام إرسال جديد" },
   "fs.notifBody": { en: "Body (template)", ms: "Badan (templat)", zh: "正文（模板）", ta: "உடல் (வார்ப்புரு)", ar: "المحتوى (قالب)" },
+  // An empty body is not "no body": it means JomForm's own message in the form's
+  // language (see fs.notifSubjectPh and /docs/customize#language). The hint says
+  // so without duplicating the template itself into the web bundle.
+  "fs.notifBodyPh": { en: "Leave blank to send JomForm's own message, in the form's language.", ms: "Biarkan kosong untuk menghantar mesej JomForm sendiri, dalam bahasa borang.", zh: "留空即发送 JomForm 自带的讯息，语言跟随表单。", ta: "காலியாக விட்டால் JomForm இன் சொந்த செய்தி, படிவத்தின் மொழியில் அனுப்பப்படும்.", ar: "اتركه فارغاً لإرسال رسالة JomForm الخاصة، بلغة النموذج." },
   "fs.notifPlaceholders": { en: "Placeholders: {{ref_code}} {{amount}} {{items}} {{buyer_name}} {{form_url}} {{date}} {{full_name}} {{email}} or any {{field_id}}. A response form has no sale, so its sale placeholders render empty.", ms: "Placeholder: {{ref_code}} {{amount}} {{items}} {{buyer_name}} {{form_url}} {{date}} {{full_name}} {{email}} atau mana-mana {{field_id}}. Borang respons tiada jualan, jadi placeholder jualannya keluar kosong.", zh: "占位符：{{ref_code}} {{amount}} {{items}} {{buyer_name}} {{form_url}} {{date}} {{full_name}} {{email}} 或任意 {{field_id}}。回复表单没有销售，其销售占位符会输出为空。", ta: "பிளேஸ்ஹோல்டர்கள்: {{ref_code}} {{amount}} {{items}} {{buyer_name}} {{form_url}} {{date}} {{full_name}} {{email}} அல்லது எந்த {{field_id}}. பதில் படிவத்தில் விற்பனை இல்லை, எனவே அதன் விற்பனை பிளேஸ்ஹோல்டர்கள் காலியாக வெளியாகும்.", ar: "الرموز: {{ref_code}} {{amount}} {{items}} {{buyer_name}} {{form_url}} {{date}} {{full_name}} {{email}} أو أي {{field_id}}. نموذج الرد بلا عملية بيع، لذا تظهر رموز البيع فارغة." },
   // issue #395: inline "?" doc link next to the notification placeholder fields
   "fs.notifDocs": { en: "Placeholders reference", ms: "Rujukan placeholder", zh: "占位符参考", ta: "பிளேஸ்ஹோல்டர் குறிப்பு", ar: "مرجع الرموز" },

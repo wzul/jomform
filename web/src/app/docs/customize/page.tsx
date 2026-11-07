@@ -659,6 +659,12 @@ export default function CustomizeDocsPage() {
         text you have to delete.
       </p>
       <p className="mt-2 text-sm leading-relaxed text-slate-600">
+        The same is true of a form&apos;s default <strong>notification rule</strong>: its subject and
+        body start empty, and an empty field there means JomForm&apos;s own message in the form&apos;s
+        language. A rule you never edited therefore shows a grey example rather than text you have
+        to delete, and the mail it sends follows the language your form is set to.
+      </p>
+      <p className="mt-2 text-sm leading-relaxed text-slate-600">
         Related:{" "}
         <a href="/docs/placeholders" className="font-medium text-slate-900 underline">
           the placeholder reference

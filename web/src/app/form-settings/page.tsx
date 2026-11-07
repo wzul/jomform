@@ -515,6 +515,16 @@ const NOTIF_EVENTS = [
   "subscription.charged",
 ] as const;
 
+// The two events the system installs a BUILT-IN message for — the same mapping
+// api/internal/dbstore.NotificationKind makes for the sender. Only on these does
+// an empty subject/body mean "JomForm's own message": on sale.failed or
+// subscription.charged the system never wrote one, so the hint would be a lie.
+const NOTIF_SYSTEM_DEFAULT_EVENTS = ["sale.paid", "response.submitted"] as const;
+
+function hasSystemDefaultNotification(event: string): boolean {
+  return (NOTIF_SYSTEM_DEFAULT_EVENTS as readonly string[]).includes(event);
+}
+
 // Issue #394: map each notification event value to its i18n key explicitly
 // (avoids fragile string manipulation that produced keys like
 // `fs.notifEventSalepaid` which don't exist in the dictionary).
@@ -3065,7 +3075,7 @@ function FormSettingsInner() {
                                 ?
                               </a>
                             </label>
-                            <input id="fs-notif-subject" value={edSubject} onChange={(e) => setEdSubject(e.target.value)} className={inputCls} placeholder={t("fs.notifSubjectPh")} />
+                            <input id="fs-notif-subject" value={edSubject} onChange={(e) => setEdSubject(e.target.value)} className={inputCls} placeholder={edEvent === "response.submitted" ? t("fs.notifSubjectPhResponse") : t("fs.notifSubjectPh")} />
                           </div>
                           <div>
                             <label className={labelCls} htmlFor="fs-notif-body">
@@ -3093,7 +3103,7 @@ function FormSettingsInner() {
                                 ?
                               </a>
                             </label>
-                            <textarea id="fs-notif-body" value={edBody} onChange={(e) => setEdBody(e.target.value)} rows={6} className={`${inputCls} font-mono text-xs`} />
+                            <textarea id="fs-notif-body" value={edBody} onChange={(e) => setEdBody(e.target.value)} rows={6} className={`${inputCls} font-mono text-xs`} placeholder={hasSystemDefaultNotification(edEvent) ? t("fs.notifBodyPh") : undefined} />
                           </div>
                           <div>
                             <label className="flex items-center gap-2 text-sm text-slate-700">

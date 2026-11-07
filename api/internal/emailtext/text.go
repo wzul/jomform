@@ -195,8 +195,12 @@ func Kinds() []Kind {
 //     because a row restored from a pre-000083 backup (or written by a
 //     still-running old binary) can still carry it, and that row must not mail
 //     Malay to an English buyer.
-//   - the default notification rule EnsureDefault installs for a new form
-//     (000032 / #597) is stored per row in the same way.
+//   - the default notification rule EnsureDefault installed for a new form
+//     (000032 / #597) was stored per row in the same way. Migration 000084
+//     blanks that literal too and EnsureDefault now writes an empty subject and
+//     body, so a rule created today stores no language; the literal stays here
+//     for the same reason as the receipt one — a restored row, or one written by
+//     a still-running old binary, must not mail Malay to an English buyer.
 //
 // A stored value that still matches one of these is not a merchant decision: it
 // is the system's own default text, and the sender must render the language-

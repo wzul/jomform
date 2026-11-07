@@ -765,7 +765,14 @@ test("the five reported placeholders are fixed, not merely absent", () => {
   pinned("app/settings/page.tsx", 'placeholder={t("set.lpSubtitlePh")}', "the landing subtitle placeholder");
   pinned("app/settings/page.tsx", 'placeholder={t("set.emelSubjectPh")}', "the receipt-subject placeholder");
   pinned("app/form-settings/page.tsx", 't("set.emelSubjectPh")', "the form receipt-subject placeholder");
-  pinned("app/form-settings/page.tsx", 'placeholder={t("fs.notifSubjectPh")}', "the notification-subject placeholder");
+  // The rule editor's subject suggestion is chosen by EVENT: a response rule
+  // never records a sale, so it must not suggest the sale subject (t_1768cb11).
+  pinned("app/form-settings/page.tsx", 't("fs.notifSubjectPh")', "the notification-subject placeholder");
+  pinned("app/form-settings/page.tsx", 't("fs.notifSubjectPhResponse")', "the response notification-subject placeholder");
+  // An empty rule body is not "no body": it is JomForm's own message in the
+  // form's language, so the field says so instead of starting with the system's
+  // Malay text (t_1768cb11).
+  pinned("app/form-settings/page.tsx", 't("fs.notifBodyPh")', "the notification-body placeholder");
   pinned("app/login/page.tsx", 'placeholder={t("login.emailPh")}', "the login email placeholder");
 });
 

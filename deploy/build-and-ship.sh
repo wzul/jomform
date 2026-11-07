@@ -267,9 +267,18 @@ info "stamps: version=$VERSION commit=$COMMIT date=$BUILD_DATE"
 # ships: require-release-tag (above), cut-release's version arithmetic, and the mirror sync.
 # Hermetic — throwaway git repos, no network, no docker — so it cannot be the reason a release
 # waits on a resource. SKIP_RELEASE_SELFTEST=1 is for a machine with no git binary at all.
+#
+# VERSION_OVERRIDE is DROPPED from the child's environment (`env -u`). This script exports it
+# for require-release-tag.sh above, but the selftest sets its OWN override per case; handing it
+# the caller's value does not describe those fixtures, it rewrites them. Measured before this
+# existed, on a v9.9.9 tree: the cut-release shape (`VERSION_OVERRIDE=v9.9.9
+# ./deploy/build-and-ship.sh`, exactly what deploy/cut-release.sh runs) scored the suite at
+# 72 passed / 7 failed and refused to build, while the same bytes with the variable unset
+# scored 79/0 — so the documented release path could not ship at all. deploy/release_selftest.sh
+# drops the variable itself as well; the two are independent so neither call shape can leak it.
 if [ -x "$REPO_ROOT/deploy/release_selftest.sh" ] && [ "${SKIP_RELEASE_SELFTEST:-0}" != 1 ]; then
   selftest_log="${TMPDIR:-/tmp}/release-selftest.$$.log"
-  if bash "$REPO_ROOT/deploy/release_selftest.sh" >"$selftest_log" 2>&1; then
+  if env -u VERSION_OVERRIDE bash "$REPO_ROOT/deploy/release_selftest.sh" >"$selftest_log" 2>&1; then
     info "release rules selftest: passed ($(grep -c '^  ok' "$selftest_log" 2>/dev/null || echo '?') checks)"
     rm -f "$selftest_log"
   else

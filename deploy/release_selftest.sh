@@ -15,6 +15,28 @@
 #
 # Everything runs in throwaway repos: no network, no real remote, no docker, no ship.
 set -o pipefail
+
+# THE CALLER'S VERSION_OVERRIDE IS DROPPED. Every case below that needs an override sets its own
+# (`VERSION_OVERRIDE=v1.0.0 bash "$RRT"`, `ship VERSION_OVERRIDE=v1.0.0`), so an inherited value
+# does not describe these fixtures — it rewrites the cases that assert an UNTAGGED tree, a
+# CONTRADICTING override, or the positional form. That is not theoretical: deploy/build-and-ship.sh
+# exports VERSION_OVERRIDE for require-release-tag and then runs this suite, and deploy/cut-release.sh
+# ships with exactly that override, so the release path could not ship. Measured on this tree,
+# same bytes: `VERSION_OVERRIDE=v9.9.9 bash deploy/release_selftest.sh` -> 72 passed / 7 failed,
+# `env -u VERSION_OVERRIDE bash deploy/release_selftest.sh` -> 79 passed / 0 failed.
+# build-and-ship.sh drops it at the call site too (`env -u`); this line makes the suite hermetic
+# however it is invoked, including by hand. Section P re-executes this file with an override set
+# and requires it to be gone, so deleting this line turns the suite RED.
+unset VERSION_OVERRIDE
+
+# Hermeticity probe for section P only: report the environment this process was handed, after the
+# drop above, and exit before any fixture is built.
+if [ "${RELEASE_SELFTEST_PROBE:-0}" = 1 ]; then
+  if [ -z "${VERSION_OVERRIDE:-}" ]; then echo "clean"; exit 0; fi
+  echo "inherited VERSION_OVERRIDE=$VERSION_OVERRIDE"
+  exit 1
+fi
+
 PROG=${0##*/}
 HERE=$(cd "$(dirname "$0")" && pwd)
 S=${SELF_TEST_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/release-selftest.XXXXXX")}
@@ -340,6 +362,21 @@ echo "== O. build-and-ship cannot be told a version that contradicts the tag"
 BS="$S/ship"; mkdir -p "$BS/deploy" "$BS/api"
 cp "$HERE/build-and-ship.sh" "$HERE/require-release-tag.sh" "$BS/deploy/"
 : > "$BS/api/Dockerfile"
+# A WITNESS in place of the release selftest, for case O2 below: build-and-ship runs
+# deploy/release_selftest.sh before the gate, and the real suite sets its own VERSION_OVERRIDE
+# per case — so a value inherited from the caller is the defect O2 pins. This witness fails when
+# it sees one and passes otherwise. Inert for every case above, which pass SKIP_RELEASE_SELFTEST=1.
+cat > "$BS/deploy/release_selftest.sh" <<'WITNESS'
+#!/usr/bin/env bash
+# Witness, not a test suite: a value inherited from the caller is exactly what must not arrive.
+if [ -n "${VERSION_OVERRIDE:-}" ]; then
+  echo "witness: VERSION_OVERRIDE=$VERSION_OVERRIDE was inherited by the release selftest" >&2
+  exit 1
+fi
+echo "  ok   the release selftest started with no VERSION_OVERRIDE of its own"
+echo "release selftest: 1 passed, 0 failed"
+WITNESS
+chmod +x "$BS/deploy/release_selftest.sh"
 ( cd "$BS" && git init -q && git config user.email s@x && git config user.name s \
     && git add -A && git commit -q -m "ship sandbox" && git tag -a v9.9.9 -m "Release v9.9.9" ) >/dev/null
 # DOCKERFILE=nope stops the run right after the version step, so these cases never reach the
@@ -366,6 +403,36 @@ OUT=$( ( cd "$BU" && env LOCK_FILE="$S/ship2.lock" OUT_DIR="$S/out" DOCKERFILE=n
            SKIP_RELEASE_SELFTEST=1 bash deploy/build-and-ship.sh 2>&1 ) ); RC=$?
 [ "$RC" -eq 4 ] && ok "an untagged tree still exits 4 (no tag), distinct from 5" \
   || bad "expected exit 4 for an untagged tree, got $RC"
+
+echo "== O2. the CUT-RELEASE shape: VERSION_OVERRIDE=<tag> must not reach the release selftest"
+# deploy/cut-release.sh ships a detached, TAGGED tree with
+#   VERSION_OVERRIDE="$NEXT" ./deploy/build-and-ship.sh
+# That override is build-and-ship's OWN export (require-release-tag.sh needs it), and it used to
+# be inherited by the release selftest build-and-ship runs — which sets its own override per case,
+# so the inherited value reddened 7 of its cases and refused EVERY release cut. This case pins the
+# CALL SITE's environment, not the rules: the witness above fails when a caller's VERSION_OVERRIDE
+# reaches it, so a green here means the child was handed a clean environment.
+OUT=$( ( cd "$BS" && env VERSION_OVERRIDE=v9.9.9 LOCK_FILE="$S/ship3.lock" OUT_DIR="$S/out" \
+           DOCKERFILE=nope bash deploy/build-and-ship.sh 2>&1 ) ); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+grep -q 'stamps: version=v9.9.9' <<<"$OUT" \
+  && ok "the cut-release shape stamps the tag it was given" \
+  || bad "the cut-release shape never reached the stamps line (rc=$RC)"
+grep -q 'release rules selftest: passed' <<<"$OUT" \
+  && ok "…and hands the release selftest a CLEAN environment" \
+  || bad "the ship stopped at the release selftest (rc=$RC)"
+! grep -q 'the release rules selftest FAILED' <<<"$OUT" \
+  && ok "…so an inherited override can no longer refuse the ship" \
+  || bad "the release selftest refused the ship: the caller's override leaked into it"
+
+echo "== P. the suite itself does not inherit the caller's VERSION_OVERRIDE"
+# The same class from the other side: this file re-executes ITSELF with an override in the
+# environment. Deleting the `unset VERSION_OVERRIDE` at the top turns this RED.
+OUT=$(VERSION_OVERRIDE=v9.9.9 RELEASE_SELFTEST_PROBE=1 bash "$HERE/release_selftest.sh" 2>&1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ "$RC" -eq 0 ] && [ "$OUT" = "clean" ] \
+  && ok "a caller's VERSION_OVERRIDE is dropped before any case runs" \
+  || bad "the suite inherited its caller's VERSION_OVERRIDE (rc=$RC)"
 
 printf '\nrelease selftest: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ] || exit 1

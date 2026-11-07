@@ -26,7 +26,13 @@
 #                         main and 620s on the same host minutes later, so Go's
 #                         own 10m budget reds a package that passes. The value is
 #                         a CEILING, not a target — raising it does not hide a
-#                         hang, it stops the hang being confused with host load.)
+#                         hang, it stops the hang being confused with host load.
+#                         A NARROWED run may carry PREFLIGHT_TEST_PACKAGES
+#                         (deploy/merge-train.sh does), which replaces `./...`
+#                         with the batch's affected packages; it is refused on a
+#                         run with no narrowing flag and stamps the record
+#                         `test=scoped`, so a narrowed pass can never be read as
+#                         a full one.)
 #              govuln     govulncheck over the module graph (CVE scan)
 #   web        build      cd web && npm run build   (runs test:unit first)
 #              lint       cd web && npm run lint    (eslint . — repo-wide)
@@ -200,6 +206,13 @@
 #   wrong on a stacked branch and would silently widen or narrow the run. The
 #   DEFAULT (flag absent) is a full run. See the PATH-AWARE SELECTION section
 #   below for the dependency rules and the fail-closed properties.
+#
+#   PREFLIGHT_TEST_PACKAGES="<import paths>" is the MERGE TRAIN's seam, not a
+#   routine knob: it replaces the api test gate's `./...` with the packages a
+#   batch can affect (changed + importers). It is REFUSED on a run that would
+#   otherwise be FULL (no narrowing flag) — the release gate's shape always owes
+#   `go test ./...` — and any run that uses it stamps its record, so a narrowed
+#   pass can never be reused or read as a full one.
 #
 # REQUIREMENTS (the gate FAILS, never silently skips, when these are missing)
 #   JOMFORM_TEST_DATABASE_URL   real Postgres for the integration tests.
@@ -474,6 +487,62 @@ fi
 # diff does not touch, and that gate would silently not run. Refuse the mix.
 if [ "$FOR_DIFF_GIVEN" = 1 ] && { [ -n "$ONLY" ] || [ -n "$SKIP" ]; }; then
   die "--for-diff cannot be combined with --only/--skip (the diff decides the set; use one or the other)"
+fi
+
+# ---------------------------------------------------------------------------
+# PREFLIGHT_TEST_PACKAGES — the merge train's narrowed api test suite.
+#
+# WHY THIS SEAM EXISTS. `deploy/merge-train.sh` gates a BATCH once, on the merged
+# candidate. A batch that moves `api/` used to escalate to the FULL inventory, so
+# every api-touching PR paid `go test ./... -race` (~10-20 min of a 6-core host,
+# ~2.6 cores sustained, serialised behind the gate lock) — and almost every PR
+# moves api/, so merge throughput was 1 PR / (that run). That contradicts the
+# rule this repo already runs on (AGENTS.md): the FULL inventory is owed once per
+# RELEASE, not once per merge, and `deploy/build-and-ship.sh` still runs it on the
+# bytes that ship.
+#
+# So the train computes the packages a batch can affect — the CHANGED packages
+# plus every package whose build or TEST imports them, transitively — and names
+# them here. This script then runs `go test <that list> -race`, with every other
+# gate unchanged. It does not compute the list itself: the train owns that
+# judgement and prints what it chose.
+#
+# THE TWO GUARDS ARE THE POINT, and both are refusals rather than warnings:
+#   * a package list on a run with NO narrowing flag is refused. A full run — the
+#     default, and what the release gate does — must never be silently narrowed by
+#     an environment variable that happened to be exported in the caller's shell.
+#   * the record is STAMPED (`test=scoped` in PREFLIGHT_KEY_EXTRA), so a scoped
+#     pass can never be reused as evidence for a full one. Same rule, same
+#     mechanism as `--quick` (which drops -race and stamps `race=none`): a gate
+#     record must not be able to vouch for a run that measured less than it says.
+# Tokens are validated as package paths only — the list comes from another
+# script's computation, and `go test` would read a leading '-' as a flag.
+PREFLIGHT_TEST_PACKAGES="${PREFLIGHT_TEST_PACKAGES:-}"
+_test_pkgs_trimmed="${PREFLIGHT_TEST_PACKAGES//[[:space:]]/}"
+# ...AND NOT WHEN THE GATE SET IS ONLY BEING INSPECTED OR CLASSIFIED. `--gate-deps`,
+# `--classify` and `--explain-diff` run no gate, and they are invoked BY THE GATES
+# THEMSELVES (`selftest` drives `--gate-deps`/`--classify`; that is how it asserts the
+# gate table). A scoped run exports the list, so an unscoped guard here does not only
+# refuse the outer run: it made every nested inspection invocation die, which turned the
+# `selftest` gate red inside a legitimate scoped run and reported "the path-aware table
+# cannot be inspected" (measured 2026-11-07, before this condition existed).
+if [ -n "$_test_pkgs_trimmed" ] && [ "$GATE_DEPS" != 1 ] && [ "$CLASSIFY" != 1 ] && [ "$EXPLAIN_DIFF_GIVEN" != 1 ]; then
+  # THE SHAPE THAT MUST BE REFUSED IS A RUN THAT WOULD OTHERWISE BE FULL. A default
+  # run — and that is exactly what `deploy/build-and-ship.sh` executes on the bytes
+  # that ship — must never be silently narrowed by an inherited variable. An
+  # explicitly narrowed run (--for-diff, or a hand-picked --only/--skip that is
+  # already NOT full coverage) may carry the list; the record is stamped either way.
+  if [ "$FOR_DIFF_GIVEN" != 1 ] && [ -z "$ONLY" ] && [ -z "$SKIP" ]; then
+    die "PREFLIGHT_TEST_PACKAGES was set with no narrowing flag: a NARROWED api test suite may only ride an explicitly narrowed run (--for-diff for a merge, or --only/--skip for a bite proof). A default run (the release gate's shape) owes 'go test ./...' — refusing to report a narrowed suite as a full inventory."
+  fi
+  for _p in $PREFLIGHT_TEST_PACKAGES; do
+    case "$_p" in
+      -*) die "PREFLIGHT_TEST_PACKAGES contains '$_p': a leading '-' would be read by 'go test' as a FLAG, not a package — refusing." ;;
+      *[!A-Za-z0-9._/-]*) die "PREFLIGHT_TEST_PACKAGES contains '$_p', which is not a Go package path (allowed characters: letters, digits, '.', '_', '/', '-') — refusing to hand it to 'go test'." ;;
+      */*) : ;;
+      *) die "PREFLIGHT_TEST_PACKAGES contains '$_p', which is not a package path (no '/') — refusing to hand it to 'go test'." ;;
+    esac
+  done
 fi
 if [ "$FOR_DIFF_GIVEN" = 1 ] && ! git rev-parse --verify --quiet "$FOR_DIFF^{commit}" >/dev/null 2>&1; then
   die "--for-diff base ref '$FOR_DIFF' does not resolve to a commit (a guess would silently widen or narrow the run)"
@@ -2733,8 +2802,41 @@ if [ "$QUICK" -eq 1 ]; then
   printf '%s\n' "  deploying, run ./scripts/preflight.sh with no flags."
   printf '%s\n' "================================================================"
 fi
-run test "cd api && go test ./... $RACE -count=1 -timeout $API_TEST_TIMEOUT" \
-  bash -c "cd '$REPO_ROOT/api' && go test ./... $RACE -count=1 -timeout '$API_TEST_TIMEOUT'"
+# WHICH PACKAGES. The default is the whole module and stays the default: only
+# the merge train's PREFLIGHT_TEST_PACKAGES narrows it, only on an explicitly
+# narrowed run (refused otherwise above), and only with the record stamped so the
+# pass cannot be reused as a full one. The label NAMES THE LIST, so the recorded
+# verdict says exactly what executed instead of implying `./...`.
+TEST_PKGS=(./...)
+if [ -n "$_test_pkgs_trimmed" ]; then
+  # WORD SPLITTING, not `read -a`: the list arrives ONE IMPORT PATH PER LINE, and
+  # `read -r -a` stops at the first newline — which silently ran ONE package and
+  # reported the scope as "8". (Measured: it did exactly that before this line was
+  # fixed, and the gate was green on 1 of 8.) The tokens are validated above, so
+  # they can hold no glob metacharacter and this expansion cannot glob.
+  # shellcheck disable=SC2206
+  TEST_PKGS=( $PREFLIGHT_TEST_PACKAGES )
+  [ "${#TEST_PKGS[@]}" -gt 0 ] || die "PREFLIGHT_TEST_PACKAGES is set but names no package — refusing to run an empty api suite and call it a pass."
+  export PREFLIGHT_KEY_EXTRA="${PREFLIGHT_KEY_EXTRA:+$PREFLIGHT_KEY_EXTRA;}test=scoped"
+  printf '\n%s\n' "================================================================"
+  printf '%s\n' "PREFLIGHT: the api test gate is SCOPED to ${#TEST_PKGS[@]} package(s) (PREFLIGHT_TEST_PACKAGES)."
+  printf '%s\n' "  Scope: the changed packages plus every package whose build or test"
+  printf '%s\n' "  imports them (the merge train computed it). NOT the full inventory:"
+  printf '%s\n' "  'go test ./...' for the untouched packages was NEVER run here."
+  printf '%s\n' "  The RELEASE gate owes that run on the shipping bytes."
+  printf '%s\n' "  Record stamped test=scoped — it cannot be reused as a full record."
+  printf '%s\n' "================================================================"
+  # CONSUMED HERE: the value now lives in TEST_PKGS. Unset the transport so nothing
+  # downstream inherits it — gates spawn their own invocations, and `selftest` drives
+  # preflight in a sandbox to assert that a NO-FLAG run is a full run. With the list
+  # still exported, those nested default runs were refused by the guard above and the
+  # selftest gate of a legitimate scoped run went red ("a no-flag run printed a
+  # narrowing notice", "a green record for the whole inventory must be reused" —
+  # measured 2026-11-07).
+  unset PREFLIGHT_TEST_PACKAGES
+fi
+run test "cd api && go test ${TEST_PKGS[*]} $RACE -count=1 -timeout $API_TEST_TIMEOUT" \
+  bash -c "cd '$REPO_ROOT/api' && go test ${TEST_PKGS[*]} $RACE -count=1 -timeout '$API_TEST_TIMEOUT'"
 
 # ---------------------------------------------------------------------------
 # api/govuln — CVE scan over the module graph.

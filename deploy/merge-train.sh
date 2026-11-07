@@ -10,15 +10,34 @@
 # SCOPE: the batch is gated DIFF-MAPPED by default (`--for-diff <base>`), because the
 # full inventory measures ~72 min for a one-PR batch while a diff-mapped run of the
 # same batch measures ~5–25 min — and the FULL inventory is owed once per RELEASE
-# (AGENTS.md), where build-and-ship.sh runs it on the shipping bytes. A batch that
-# touches a path where a scoped run would be blind is escalated to FULL automatically:
-# api/, payments, migrations, auth/session, deploy/ and the image build inputs.
+# (AGENTS.md), where build-and-ship.sh runs it on the shipping bytes.
+#
+# A batch that touches a path where a diff-mapped run would be blind is escalated. It
+# escalates to ONE OF TWO things, and the difference is the whole point of this script:
+#
+#   api-scoped   the only sensitive paths in the diff are Go sources under api/. The
+#                batch is gated at the AFFECTED PACKAGE SET — the changed packages
+#                plus every package whose build or TEST imports them, transitively —
+#                with `go test -race` on exactly those, while build, vet, gofmt,
+#                govuln and gitleaks still run over the whole tree. Measured: an
+#                api/internal/payments change affects 8 of 49 packages, so the suite
+#                is a fraction of `go test ./...` while every package that can SEE
+#                the change is still tested. This mode exists because a full-suite
+#                escalation on every api-touching PR made merge throughput 1 PR per
+#                full suite — 2.6 cores for 10–20 min, serialised behind the gate
+#                lock — and nearly every PR touches api/.
+#   full         everything else sensitive: deploy/, the Dockerfile, non-Go api/
+#                inputs (migrations, go.mod, testdata), and any api/ change this
+#                script CANNOT map to packages (`go list` failure, a file in no
+#                package directory). The narrowing is never guessed.
 #
 # Usage:
 #   deploy/merge-train.sh --base origin/main <ref>...            # gate the batch (diff-mapped)
 #   deploy/merge-train.sh --base origin/main --full <ref>...     # force the FULL inventory
 #   deploy/merge-train.sh --base origin/main --only gofmt web <ref>...   # fast, selftest only
 #   deploy/merge-train.sh --base origin/main --land <pr>:<ref>...        # land, then prove the tree
+#   deploy/merge-train.sh --select-test-packages <base>          # print the affected api packages
+#                                                                # for <base>..HEAD and exit (no gate)
 #
 #   --base <ref>     base to merge onto (default: origin/main)
 #   --full           run the whole inventory even when the diff would allow a mapped run
@@ -30,6 +49,9 @@
 #   --bisect-mode    linear (default) | none
 #   --check-authors <range>
 #                    only assert the author identity of <range> (no gate; the selftest seam)
+#   --select-test-packages <base>
+#                    only print the api package set this script would test (no gate, no
+#                    worktree: it reads <base>..HEAD of the CURRENT tree; the selftest seam)
 #
 # Exit: 0 green, 1 red (a culprit ref is named), 2 usage, 3 conflict,
 #       4 main moved under us / landed tree != tested tree,
@@ -67,6 +89,110 @@ foreign_authors() {   # $1 = rev range
   git log --format='%ae' "$1" 2>/dev/null | sort -u | grep -v -x -F -- "$MERGE_AUTHOR_EMAIL"
 }
 
+# ---------------------------------------------------------------------------
+# The AFFECTED api PACKAGE SET — what the api test gate runs for a batch that
+# touches api/.
+#
+# WHY THIS IS A REVERSE REACHABILITY WALK AND NOT `go list -deps`. `.Deps` answers
+# "what does this package import", which is the wrong direction: a change to
+# `internal/payments` is observable by `internal/httpapi`, and httpapi does not
+# appear in payments' dependency list. And `.Deps` EXCLUDES test-only imports
+# unless `-test` is asked for, but a package whose *_test.go imports the changed
+# package can fail on that change just as loudly as one that links it. So the
+# graph here is the union of the DIRECT edges `Imports`, `TestImports` and
+# `XTestImports`, walked backwards from the changed packages: every package that
+# can see the change at build time or in a test ends up in the set.
+#
+# FAIL SAFE, NEVER GUESS. Anything that cannot be mapped to packages makes this
+# return 1, and the caller runs the FULL inventory instead: a changed api/ file
+# that is not .go (a migration, go.mod, a testdata fixture), a .go file in a
+# directory `go list` does not list as a package, or a tree `go list` cannot even
+# enumerate (a compile-broken package). A narrowed suite that silently omitted a
+# package would be a blind gate, which is worse than a slow one.
+#
+# $1 = worktree root, $2 = base sha. Prints the import paths on stdout, one per
+# line, and a "select: N of M package(s)" summary on stderr.
+select_test_packages() {
+  local tree=$1 base=$2 changed
+  [ -d "$tree/api" ] || return 1
+  changed=$(git -C "$tree" diff --name-only "$base" HEAD -- api/ 2>/dev/null) || return 1
+  [ -n "$changed" ] || return 1
+  # An environment block has a size ceiling; a diff that big is not a batch where
+  # narrowing buys anything, so hand it to the full inventory.
+  [ ${#changed} -lt 100000 ] || return 1
+  TRAIN_CHANGED="$changed" python3 - "$tree/api" <<'PY'
+import collections, os, subprocess, sys
+
+api = os.path.abspath(sys.argv[1])
+root = os.path.dirname(api)
+files = [p.strip() for p in os.environ.get("TRAIN_CHANGED", "").splitlines() if p.strip()]
+if not files:
+    sys.exit(1)
+# A non-Go change under api/ (a migration, go.mod/go.sum, a testdata fixture) has
+# no package of its own and can still break any package that reads it. Not mappable.
+notgo = [p for p in files if not p.endswith(".go")]
+if notgo:
+    sys.stderr.write("select: %s is not a Go source file — cannot map a package\n" % notgo[0])
+    sys.exit(1)
+
+fmt = r'{{.Dir}}{{"\t"}}{{.ImportPath}}{{"\t"}}{{join .Imports " "}}{{"\t"}}{{join .TestImports " "}}{{"\t"}}{{join .XTestImports " "}}'
+try:
+    res = subprocess.run(["go", "list", "-f", fmt, "./..."], cwd=api,
+                         capture_output=True, text=True)
+except OSError as e:
+    sys.stderr.write("select: cannot run go list: %s\n" % e)
+    sys.exit(1)
+if res.returncode != 0:
+    first = (res.stderr.strip().splitlines() or ["(no stderr)"])[0]
+    sys.stderr.write("select: go list failed in api/ (%s) — cannot map packages in a tree that does not list\n" % first)
+    sys.exit(1)
+
+dir2pkg, edges, total = {}, {}, 0
+for line in res.stdout.splitlines():
+    parts = line.split("\t")
+    if len(parts) < 2:
+        continue
+    d, imp = parts[0], parts[1]
+    total += 1
+    dir2pkg[d] = imp
+    deps = []
+    for field in parts[2:]:
+        deps.extend(field.split())
+    edges[imp] = deps
+
+seeds = set()
+for p in files:
+    d = os.path.normpath(os.path.join(root, os.path.dirname(p)))
+    if d not in dir2pkg:
+        sys.stderr.write("select: %s is not a directory go list reports as a package\n"
+                         % os.path.dirname(p))
+        sys.exit(1)
+    seeds.add(dir2pkg[d])
+if not seeds:
+    sys.exit(1)
+
+# Reverse edges over build AND test imports, then reachability back from the seeds.
+rev = collections.defaultdict(set)
+for imp, deps in edges.items():
+    for dep in deps:
+        rev[dep].add(imp)
+seen, queue = set(seeds), list(seeds)
+while queue:
+    cur = queue.pop()
+    for parent in rev.get(cur, ()):
+        if parent not in seen:
+            seen.add(parent)
+            queue.append(parent)
+
+selected = sorted(seen)
+if not selected:
+    sys.exit(1)
+sys.stderr.write("select: %d of %d package(s) — changed plus every package whose build or test imports them\n"
+                 % (len(selected), total))
+print("\n".join(selected))
+PY
+}
+
 # Certify that every commit in the range carries the repo identity.
 # 0 clean; 2 when the range cannot be read (never certify what was not read);
 # 6 when a foreign author is present.
@@ -92,6 +218,7 @@ FULL=0
 LAND=0
 KEEP=0
 CHECK_AUTHORS=""
+SELECT_PKGS=""
 BISECT_MODE=linear
 REFS=()
 
@@ -104,7 +231,8 @@ while [ $# -gt 0 ]; do
     --keep)        KEEP=1; shift ;;
     --bisect-mode) BISECT_MODE=${2:?}; shift 2 ;;
     --check-authors) CHECK_AUTHORS=${2:?--check-authors needs a rev range}; shift 2 ;;
-    -h|--help)     sed -n '2,41p' "$0"; exit 0 ;;
+    --select-test-packages) SELECT_PKGS=${2:?--select-test-packages needs a base ref}; shift 2 ;;
+    -h|--help)     sed -n '2,64p' "$0"; exit 0 ;;
     --)            shift; REFS+=("$@"); break ;;
     -*)            die "unknown flag: $1" ;;
     *)             REFS+=("$1"); shift ;;
@@ -117,6 +245,19 @@ if [ -n "$CHECK_AUTHORS" ]; then
   ROOT=$(git rev-parse --show-toplevel) || die "not in a git repo"
   cd "$ROOT" || die "cannot cd $ROOT"
   assert_merge_authors "$CHECK_AUTHORS"
+  exit $?
+fi
+
+# Package-selection-only mode: print the api package set this train would test for
+# `<base>..HEAD` and exit — no candidate worktree, no gate. This is the seam the
+# selftest drives, so the SELECTION is proven (contains an importer, omits an
+# unrelated package) on the same code path the gate uses, not on a copy of it.
+if [ -n "$SELECT_PKGS" ]; then
+  ROOT=$(git rev-parse --show-toplevel) || die "not in a git repo"
+  cd "$ROOT" || die "cannot cd $ROOT"
+  git rev-parse --verify --quiet "$SELECT_PKGS^{commit}" >/dev/null \
+    || die "base ref not found: $SELECT_PKGS"
+  select_test_packages "$ROOT" "$(git rev-parse "$SELECT_PKGS^{commit}")"
   exit $?
 fi
 
@@ -135,6 +276,11 @@ done
 REFS=("${_split[@]}")
 
 [ ${#REFS[@]} -gt 0 ] || die "no refs given (nothing to test)"
+# The train TAKES OWNERSHIP of this variable (it computes it, gate_candidate exports
+# it). An inherited value would narrow the api suite of a run the train chose not to
+# narrow — a silent scope change on the one path that decides what merges.
+[ -n "${PREFLIGHT_TEST_PACKAGES:-}" ] && \
+  die "PREFLIGHT_TEST_PACKAGES is already set in this environment — the TRAIN computes it from the batch's diff; an inherited list would silently narrow a run the train did not narrow. Unset it and re-run."
 [ "$LAND" = 1 ] && [ -n "$ONLY" ] && \
   die "--land refuses a narrowed selection: --only exists for self-tests, never for a landing"
 [ "$LAND" = 1 ] && [ -z "$MERGE_AUTHOR_EMAIL" ] && \
@@ -226,13 +372,40 @@ fi
 [ -n "${TRAIN_GATE_CMD:-}" ] && needs_seed=0
 
 # One gate invocation, on the candidate worktree, exactly as a release would run it.
+# SCOPED_N / SCOPED_TOTAL are set here (not by the caller) because a bisect re-runs
+# this per prefix, and each prefix has its own affected package set.
+SCOPED_N=0
+SCOPED_TOTAL=0
 gate_candidate() {   # -> 0 green, 1 red
   if [ "$needs_seed" = 1 ]; then
     seed_web_modules || { say "cannot seed web/node_modules — refusing to gate"; return 1; }
   fi
-  local args=()
+  local args=() pkgs=""
+  SCOPED_N=0; SCOPED_TOTAL=0
+  # A bisect re-runs this function, and the first call may have exported a list. Only the
+  # api-scoped branch below may leave one set: a stale export would make a LATER full run
+  # refuse (preflight treats a list on a default run as a lie) or narrow a run the train
+  # did not narrow.
+  unset PREFLIGHT_TEST_PACKAGES
   if [ -n "$ONLY" ]; then
     args=(--only "$ONLY")
+  elif [ "$MODE" = api-scoped ]; then
+    # Hand preflight the packages this batch can affect. It refuses a package list
+    # without --for-diff, and stamps the record so this pass cannot be reused as a
+    # full one — so this mode can never be read as `go test ./...`.
+    if pkgs=$(select_test_packages "$CAND" "$BASE_SHA" 2>"$WORK/select.log"); then
+      export PREFLIGHT_TEST_PACKAGES="$pkgs"
+      SCOPED_N=$(printf '%s\n' "$pkgs" | grep -c .)
+      SCOPED_TOTAL=$(sed -n 's/^select: [0-9][0-9]* of \([0-9][0-9]*\).*/\1/p' "$WORK/select.log" | head -1)
+      args=(--for-diff "$BASE_SHA")
+    else
+      # The selection failed on THIS tree (a bisect prefix can differ from the full
+      # candidate). Never fall through to a narrowed run with no list: escalate.
+      sed 's/^/    | /' "$WORK/select.log" 2>/dev/null | head -2
+      say "cannot map this diff to api packages — running the FULL inventory instead"
+      unset PREFLIGHT_TEST_PACKAGES
+      MODE=full
+    fi
   elif [ "$MODE" = scoped ]; then
     # The batch is gated against the base it will land on: preflight maps the changed
     # paths to the gates that can see them, and names the ones it did not run.
@@ -315,21 +488,46 @@ fi
 # ------------------------------------------------------------------- decide scope
 # The FULL inventory is owed once per RELEASE (AGENTS.md), not once per merge: a
 # diff-mapped run of a batch measures ~5–25 min against ~72 min for the full one, and
-# the release gate still runs the full inventory on the bytes that ship. But a mapped
-# run is only honest where a mapping exists, so a batch that moves a path whose blast
-# radius reaches past its own files escalates to FULL. Fail safe, not fail fast.
+# the release gate still runs the full inventory on the bytes that ship. A batch that
+# moves a path whose blast radius reaches past its own files is escalated — to one of
+# two things:
+#
+#   api-scoped  every sensitive path is api/**.go  -> gate the affected package set
+#   full        anything else (deploy/, Dockerfile, a migration .sql, go.mod, a
+#               testdata fixture, a tree `go list` cannot enumerate)
+#
+# Fail safe, not fail fast: an unmappable api/ change is FULL, never a narrowed run
+# with a hole in it.
 ESCALATE_RE='^(api/|deploy/|Dockerfile)|migrat|payment|chip|billing|settle|refund|auth|session|oauth|passkey|totp|2fa|credential'
-ESCALATED=""
 MODE=full
 WHY="--full (forced)"
 if [ -n "$ONLY" ]; then
   MODE=narrowed; WHY="[$ONLY] (selftest)"
 elif [ "$FULL" = 0 ]; then
-  ESCALATED=$(git -C "$CAND" diff --name-only "$BASE_SHA" HEAD | grep -Ei "$ESCALATE_RE" | head -5)
-  if [ -n "$ESCALATED" ]; then
-    MODE=full; WHY="escalated (${ESCALATED//$'\n'/ })"
-  else
+  DIFF_ALL=$(git -C "$CAND" diff --name-only "$BASE_SHA" HEAD)
+  ESC_ALL=$(printf '%s\n' "$DIFF_ALL" | grep -Ei "$ESCALATE_RE" || true)
+  ESC_OTHER=$(printf '%s\n' "$ESC_ALL" | grep -v -E '^api/' || true)
+  if [ -z "$ESC_ALL" ]; then
     MODE=scoped; WHY="diff-mapped vs $BASE_SHA"
+  elif [ -n "$ESC_OTHER" ]; then
+    # A sensitive path OUTSIDE api/ (deploy/, Dockerfile, a web auth/session file):
+    # the package graph says nothing about it. Full inventory, as before.
+    MODE=full; WHY="escalated ($(printf '%s\n' "$ESC_OTHER" | head -5 | tr '\n' ' '))"
+  elif pkgs=$(select_test_packages "$CAND" "$BASE_SHA" 2>"$WORK/select.log"); then
+    # A RED BASE IS NOT A TIME TO NARROW. If the store already says the base tree
+    # fails a gate, a scoped batch that silently skips that package would report
+    # GREEN on a base main already fails — the exact false green the `base_is_red`
+    # guard below refuses to ATTRIBUTE to a batch. Pay the inventory instead.
+    if _basered=$(base_is_red); then
+      MODE=full
+      WHY="escalated (base tree $BASE_TREE is already red: ${_basered} — a narrowed suite would hide it)"
+    else
+      MODE=api-scoped
+      WHY="api-scoped: changed+importers ($(sed -n 's/^select: //p' "$WORK/select.log" | head -1))"
+    fi
+  else
+    MODE=full
+    WHY="escalated ($(printf '%s\n' "$ESC_ALL" | head -3 | tr '\n' ' ') — an api/ change this script cannot map to packages: $(head -1 "$WORK/select.log" | sed 's/^select: //'))"
   fi
 fi
 
@@ -337,6 +535,10 @@ say "gate: $WHY $([ ${#LAUNCH[@]} -gt 0 ] && echo "under CPUQuota=$TRAIN_CPU_QUO
 if gate_candidate; then
   if [ "$MODE" = full ]; then
     say "GREEN candidate tree $CAND_TREE (full inventory)"
+  elif [ "$MODE" = api-scoped ]; then
+    _untouched=$(( ${SCOPED_TOTAL:-0} - ${SCOPED_N:-0} ))
+    [ "$_untouched" -ge 0 ] || _untouched=0
+    say "GREEN candidate tree $CAND_TREE (api-scoped: changed+importers, ${SCOPED_N}/${SCOPED_TOTAL} packages — NOT full coverage; NEVER ran: go test ./... for the other $_untouched package(s); the RELEASE owes the full inventory)"
   else
     say "GREEN candidate tree $CAND_TREE ($MODE — NOT full coverage; the RELEASE owes the full inventory)"
   fi

@@ -8,6 +8,24 @@
 #   C. a batch whose refs clash -> exit 3 (conflict = eject, never a silent merge)
 #   D. a batch that adds nothing-> exit 0, "identical to $BASE"
 #
+# The scope decisions, which is where the merge cost lives:
+#   G. a non-sensitive batch is gated DIFF-MAPPED (--for-diff), and says so.
+#   H. a batch that moves api/ is gated at the AFFECTED PACKAGE SET: preflight is
+#      handed PREFLIGHT_TEST_PACKAGES, that set CONTAINS a package the changed one
+#      does not import but which imports it (internal/httpapi) and OMITS a package
+#      with no path to it (internal/i18n), and the verdict says `go test ./...` for
+#      the rest was NEVER run. N/N package count is asserted too.
+#   H2. an api/ change that cannot be mapped to packages (a non-Go file) escalates to
+#      the FULL inventory instead of a narrowed run with a hole in it.
+#   I. --full still forces the inventory.
+#   N. --select-test-packages prints that set for <base>..HEAD (the same code path,
+#      no worktree, no gate).
+#
+# The guard rails on the seam:
+#   Q. preflight REFUSES a package list with no --for-diff, and refuses a token that
+#      is not a package path (a leading '-' would become a `go test` flag); the train
+#      REFUSES an inherited PREFLIGHT_TEST_PACKAGES instead of adopting it silently.
+#
 # And the author-identity guard, on local commits only (no network, no landing):
 #   L. a range holding a foreign author -> exit 6, AUTHOR MISMATCH naming that address; the
 #      repo identity -> exit 0 with the count it read; an unreadable range -> exit 2.
@@ -24,11 +42,27 @@ ROOT=$(git -C "$HERE" rev-parse --show-toplevel)
 S=${SELF_TEST_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/merge-train-selftest.XXXXXX")}
 CLONE=$S/repo
 pass=0; fail=0
+# A run clones the repo and builds candidate worktrees: ~300 MB. Leaving that behind in
+# TMPDIR per run is a leak, not a leftover — 9 sandboxes from one afternoon were 2.7 GB.
+# A GREEN run cleans up; a RED one is kept (its logs and its clone are the evidence you
+# need), and SELF_TEST_DIR=… / SELF_TEST_KEEP=1 keep it too.
+if [ -z "${SELF_TEST_DIR:-}" ] && [ -z "${SELF_TEST_KEEP:-}" ]; then
+  trap '[ "$_selftest_keep" = 1 ] && { echo "$PROG: sandbox kept for inspection: $S" >&2; exit 1; }; rm -rf "$S"' EXIT
+fi
+_selftest_keep=0
 ok()   { printf '  ok   %s\n' "$*"; pass=$((pass+1)); }
 bad()  { printf '  FAIL %s\n' "$*"; fail=$((fail+1)); }
 
 git clone -q --no-hardlinks "$ROOT" "$CLONE" || { echo "$PROG: clone failed" >&2; exit 1; }
 cd "$CLONE" || exit 1
+# The clone carries the COMMITTED tree, so the script under test (which may be
+# uncommitted in the developer's worktree) has to be copied in for the cases that RUN
+# it — case Q drives preflight's own refusals. The copy is taken RIGHT BEFORE those
+# cases, not here: fixture building commits with `git add -A`, which would sweep a dirty
+# copy into a fixture branch, and the next `git checkout -B` would then restore the
+# COMMITTED preflight — every real-preflight case would silently test the previous
+# version (measured: it did, and case Q asserted the OLD refusal text). The train under
+# test is always read from $HERE, never from the clone.
 # The identity the train demands, READ FROM THE TRAIN so this file cannot drift from the default
 # it is testing — and not a personal address: this file ships with the repo.
 IDENTITY=$(sed -n 's/^MERGE_AUTHOR_EMAIL=${MERGE_AUTHOR_EMAIL-\(.*\)}$/\1/p' "$HERE/merge-train.sh")
@@ -65,6 +99,21 @@ mk train-clash2
 git checkout -q -B train-clash2 "$BASE"
 printf 'CONFLICT MARKER B\n' > selftest_clash.txt
 git add -A && git commit -q -m "selftest: clash B"
+
+# A change in ONE package that many other packages import (directly, or through
+# their TEST imports) — the fixture the affected-package-set cases are built on.
+# Comment-only and syntactically clean, so `go list ./...` succeeds: the selector
+# must succeed on purpose, not by accident of a broken tree.
+mk train-payments
+printf 'package payments\n\n// selftest marker %s: a change in a package others import\n' "$RANDOM" \
+  > api/internal/payments/zz_train_selftest.go
+git add -A && git commit -q -m "selftest: touches internal/payments"
+
+# An api/ change with NO package of its own: a package graph cannot answer for it,
+# so the train must escalate to the full inventory rather than guess a narrow set.
+mk train-api-notes
+printf 'selftest notes, not a Go source file\n' > api/internal/payments/zz_train_notes.md
+git add -A && git commit -q -m "selftest: a non-Go change under api/"
 
 run() { local t rc; t=$(mktemp); "$HERE/merge-train.sh" "$@" >"$t" 2>&1; rc=$?; cat "$t"; return $rc; }
 
@@ -115,6 +164,10 @@ STUB="$S/gate-stub.sh"
 cat > "$STUB" <<'STUBEOF'
 #!/usr/bin/env bash
 printf 'STUB-ARGV: %s\n' "$*"
+# The set arrives as one import path per line; flatten it so it is ONE line the
+# caller can read back (the train prints only the tail of its gate log).
+# shellcheck disable=SC2086
+printf 'STUB-PKGS: %s\n' "$(echo ${PREFLIGHT_TEST_PACKAGES:-<unset>})"
 STUBEOF
 chmod +x "$STUB"
 OUT=$(TRAIN_GATE_CMD="bash $STUB" run --base "$BASE" train-good1); RC=$?
@@ -124,15 +177,44 @@ grep -q "diff-mapped vs $(git rev-parse "$BASE")" <<<"$OUT" && ok "says it is di
 grep -q -- "--for-diff $(git rev-parse "$BASE")" <<<"$OUT" && ok "preflight was handed --for-diff <base>" || bad "preflight did not get --for-diff"
 grep -q 'NOT full coverage' <<<"$OUT" && ok "the verdict refuses to read as full coverage" || bad "verdict did not disclaim full coverage"
 
-echo "== H. a batch that moves api/ escalates to the FULL inventory"
-mk train-api
-printf 'package selftest\n' > api/internal/version/zz_train_api_touch.go
-git add -A && git commit -q -m "selftest: touches api/"
-OUT=$(TRAIN_GATE_CMD="bash $STUB" run --base "$BASE" train-api); RC=$?
+echo "== H. a batch that moves api/ is gated at the AFFECTED PACKAGE SET, not ./..."
+# The cost fix this guards: an api-touching batch used to pay `go test ./...` at merge
+# time, so merge throughput was 1 PR per full suite. It now runs the changed packages
+# plus everything that imports them — so the set must contain the importer and must
+# not contain a package with no path to the change.
+OUT=$(TRAIN_GATE_CMD="bash $STUB" run --base "$BASE" train-payments); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 0 ] && ok "exit 0 when the api-scoped run is green" || bad "expected exit 0, got $RC"
+grep -q 'api-scoped' <<<"$OUT" && ok "names the scope it chose" || bad "no api-scoped line"
+grep -q -- "--for-diff $(git rev-parse "$BASE")" <<<"$OUT" \
+  && ok "the gate is still DIFF-MAPPED (package scoping rides the diff, never replaces it)" \
+  || bad "the api-scoped run did not pass --for-diff"
+PKGS_SEEN=$(sed -n 's/^ *| STUB-PKGS: //p' <<<"$OUT" | sed -n '1p')
+[ -n "$PKGS_SEEN" ] && [ "$PKGS_SEEN" != "<unset>" ] \
+  && ok "preflight was handed a package list (PREFLIGHT_TEST_PACKAGES)" \
+  || bad "preflight got no package list — it would have run ./..."
+grep -q 'wzul/jomform/api/internal/httpapi' <<<"$(tr ' ' '\n' <<<"$PKGS_SEEN")" \
+  && ok "the set CONTAINS internal/httpapi (it imports internal/payments; the changed package does not import it)" \
+  || bad "the set omits internal/httpapi — an importer that can fail on the change would not be tested"
+grep -q 'wzul/jomform/api/internal/i18n' <<<"$(tr ' ' '\n' <<<"$PKGS_SEEN")" \
+  && bad "the set contains internal/i18n, which has no path to internal/payments — the narrowing bought nothing" \
+  || ok "the set OMITS internal/i18n (no import path to the change)"
+grep -qE 'api-scoped: changed\+importers, [0-9]+/[0-9]+ packages' <<<"$OUT" \
+  && ok "the verdict states the real scope as N/M packages" \
+  || bad "verdict does not state the package counts"
+grep -q 'NEVER ran: go test ./...' <<<"$OUT" \
+  && ok "the verdict says the untouched packages were never tested" \
+  || bad "verdict hides that ./... was not run"
+
+echo "== H2. an api/ change that cannot be mapped to packages escalates to the FULL inventory"
+OUT=$(TRAIN_GATE_CMD="bash $STUB" run --base "$BASE" train-api-notes); RC=$?
 printf '%s\n' "$OUT" | sed 's/^/    /'
 [ $RC -eq 0 ] && ok "exit 0 when the escalated run is green" || bad "expected exit 0, got $RC"
-grep -q 'escalated' <<<"$OUT" && ok "names the escalation and its path" || bad "no escalation line"
-grep -q -- '--for-diff' <<<"$OUT" && bad "escalated run still passed --for-diff (blind run)" || ok "escalated run passes no --for-diff (full inventory)"
+grep -q 'cannot map' <<<"$OUT" && ok "says why it could not narrow" || bad "no 'cannot map' line"
+grep -q -- '--for-diff' <<<"$OUT" && bad "unmappable api change still passed --for-diff (blind run)" \
+  || ok "no --for-diff: the full inventory runs"
+grep -q 'STUB-PKGS: <unset>' <<<"$OUT" && ok "no package list was handed to preflight" \
+  || bad "a package list was passed for a change with no package to map"
 grep -q 'full inventory' <<<"$OUT" && ok "verdict says full inventory" || bad "verdict did not say full inventory"
 
 echo "== I. --full forces the inventory even when the diff would allow a mapped run"
@@ -164,6 +246,26 @@ printf '%s\n' "$OUT" | sed 's/^/    /'
 [ $RC -eq 5 ] && ok "exit 5 (base red) rather than 1 (batch red)" || bad "expected exit 5, got $RC"
 grep -q 'BASE-RED .*prunewt' <<<"$OUT" && ok "names the base and the gate that was already failing" || bad "base red not named with its gate"
 grep -q 'BISECT=' <<<"$OUT" && bad "bisect ran anyway — an innocent ref would be blamed" || ok "no BISECT line: nothing was attributed to the batch"
+rm -f "$PREFLIGHT_RESULT_DIR/$BASE_TREE.json"
+
+echo "== J2. a RED base is never gated at a narrowed package set"
+# The scoped mode must not be able to hide a red base: if the store already says the
+# base tree fails a gate, a batch that narrows past that package would report GREEN on
+# a tree main already fails. It pays the inventory instead.
+python3 - "$PREFLIGHT_RESULT_DIR/$BASE_TREE.json" <<'PY'
+import json, sys
+json.dump({"format": 1, "tree": sys.argv[1].split("/")[-1][:-5], "passed": 0, "failed": 1,
+           "skipped": 0, "gates": {"test": {"status": "fail"}, "gofmt": {"status": "pass"}}},
+          open(sys.argv[1], "w"))
+PY
+OUT=$(TRAIN_GATE_CMD="bash $STUB" run --base "$BASE" train-payments); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 0 ] && ok "exit 0 (the stub is green)" || bad "expected exit 0, got $RC"
+grep -q 'already red' <<<"$OUT" && ok "names the red base that blocked the narrowing" || bad "no red-base escalation"
+grep -q 'STUB-PKGS: <unset>' <<<"$OUT" && ok "no package list was handed to preflight" \
+  || bad "it narrowed even though the base tree was already red"
+grep -q -- '--for-diff' <<<"$OUT" && bad "a narrowed run was still used on a red base" \
+  || ok "the full inventory ran instead"
 rm -f "$PREFLIGHT_RESULT_DIR/$BASE_TREE.json"
 
 echo "== K. with no recorded red for the base, a red batch still names its culprit"
@@ -214,5 +316,114 @@ printf '%s\n' "$OUT" | sed 's/^/    /'
 grep -q 'refuses an empty MERGE_AUTHOR_EMAIL' <<<"$OUT" && ok "says why an empty one is refused" || bad "empty-identity refusal not explained"
 unset MERGE_AUTHOR_EMAIL
 
+echo "== N. --select-test-packages prints the affected set for <base>..HEAD (no gate)"
+git checkout -q train-payments
+OUT=$(run --select-test-packages "$BASE"); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 0 ] && ok "exit 0 and prints the set" || bad "expected exit 0, got $RC"
+grep -qx 'github.com/wzul/jomform/api/internal/httpapi' <<<"$OUT" \
+  && ok "the printed set contains the importer internal/httpapi" \
+  || bad "the printed set omits internal/httpapi"
+grep -qx 'github.com/wzul/jomform/api/internal/payments' <<<"$OUT" \
+  && ok "the printed set contains the CHANGED package itself" \
+  || bad "the printed set omits the changed package"
+grep -qx 'github.com/wzul/jomform/api/internal/i18n' <<<"$OUT" \
+  && bad "the printed set contains an unrelated package (internal/i18n)" \
+  || ok "the printed set omits internal/i18n"
+N_SEL=$(grep -c '^github.com/wzul/jomform/api/' <<<"$OUT")
+N_ALL=$( (cd "$CLONE/api" && go list ./... | wc -l) )
+[ "$N_SEL" -gt 0 ] && [ "$N_SEL" -lt "$N_ALL" ] \
+  && ok "the set is a strict subset of the module ($N_SEL of $N_ALL packages), so the saving is real" \
+  || bad "the selected set is not a subset ($N_SEL of $N_ALL)"
+# ... and an unmappable api change prints nothing and exits 1 (the caller escalates).
+git checkout -q train-api-notes
+OUT=$(run --select-test-packages "$BASE"); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 1 ] && ok "exit 1 when the api/ change has no package to map" || bad "expected exit 1, got $RC"
+grep -q 'not a Go source file' <<<"$OUT" && ok "says why it cannot map" || bad "no reason printed"
+git checkout -q "$BASE"
+
+echo "== Q. the narrowed-suite seam is REFUSED where it would lie"
+# Last moment before anything RUNS preflight: put the tree under test in the clone (see
+# the note at the top of this file — an earlier copy would be reverted by the next
+# fixture checkout).
+cp "$HERE/../scripts/preflight.sh" "$CLONE/scripts/preflight.sh"
+# A default run must never be silently narrowed by an inherited variable: this is the
+# one shape that could make a RELEASE report './...' while testing eight packages.
+OUT=$(cd "$CLONE" && PREFLIGHT_TEST_PACKAGES=./internal/version ./scripts/preflight.sh 2>&1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 1 ] && ok "preflight exits 1 (its own die) for a package list on a default run" || bad "expected exit 1, got $RC"
+grep -q 'no narrowing flag' <<<"$OUT" && ok "says why a narrowed suite needs an explicitly narrowed run" || bad "no refusal message"
+grep -q 'gate \[' <<<"$OUT" && bad "it ran gates before refusing" || ok "refused before any gate ran"
+# A token that would become a FLAG: `go test -run=x` is not a package list.
+OUT=$(cd "$CLONE" && PREFLIGHT_TEST_PACKAGES='-run=Evil' ./scripts/preflight.sh --for-diff "$BASE" 2>&1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 1 ] && ok "preflight exits 1 for a token starting with '-'" || bad "expected exit 1, got $RC"
+grep -q "leading '-'" <<<"$OUT" && ok "names the flag-injection shape it refused" || bad "refusal does not name the shape"
+# The train does not adopt an inherited list either: it computes its own.
+OUT=$(PREFLIGHT_TEST_PACKAGES=./internal/version run --base "$BASE" train-good1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 2 ] && ok "the train exits 2 when PREFLIGHT_TEST_PACKAGES is already set" || bad "expected exit 2, got $RC"
+grep -q 'already set in this environment' <<<"$OUT" && ok "says why it refuses an inherited scope" || bad "no inherited-scope refusal"
+# `VAR=x func` leaves VAR set in this shell; do not poison the next reader.
+unset PREFLIGHT_TEST_PACKAGES
+
+echo "== Q2. preflight RUNS every package in the list, not just the first line"
+# The list arrives one import path per LINE. `read -r -a` stops at the first newline,
+# so a three-package list ran ONE package and still labelled the scope "3" — a narrowed
+# suite that is narrower than it says. `go` is stubbed so build/vet pass and the `test`
+# argv can be read without paying for a suite: this asserts the ARGV, not a verdict.
+Q2BIN="$S/q2bin"; mkdir -p "$Q2BIN"
+cat > "$Q2BIN/go" <<'FAKEGO'
+#!/bin/sh
+case "$1" in
+  build|vet) exit 0 ;;
+  test) echo "FAKE-GO-TEST-ARGV: $*"; exit 1 ;;
+  *) exec /usr/local/go/bin/go "$@" ;;
+esac
+FAKEGO
+chmod +x "$Q2BIN/go"
+Q2PKGS="github.com/wzul/jomform/api/internal/version
+github.com/wzul/jomform/api/internal/i18n
+github.com/wzul/jomform/api/internal/payments"
+# `--only test` keeps every other gate out of the run (and needs no node_modules), so
+# the assertion is about the ARGV `go test` receives, never about a suite passing here.
+OUT=$(cd "$CLONE" && PATH="$Q2BIN:$PATH" PREFLIGHT_TEST_PACKAGES="$Q2PKGS" \
+      JOMFORM_TEST_DATABASE_URL=postgres://placeholder \
+      JOMFORM_TEST_VALKEY_URL=valkey://placeholder \
+      ./scripts/preflight.sh --only test 2>&1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+ARGV=$(sed -n 's/^FAKE-GO-TEST-ARGV: //p' <<<"$OUT" | sed -n '1p')
+[ $RC -eq 1 ] && ok "the stubbed test gate reds the run (as designed)" || bad "expected exit 1, got $RC"
+[ "$(grep -o 'internal/[a-z0-9]*' <<<"$ARGV" | wc -l)" -eq 3 ] \
+  && ok "go test was handed ALL THREE packages from a newline-separated list" \
+  || bad "go test got $(grep -o 'internal/[a-z0-9]*' <<<"$ARGV" | wc -l) package(s) from a 3-line list — a multi-line list is being truncated: [$ARGV]"
+grep -q 'SCOPED to 3 package(s)' <<<"$OUT" && ok "the banner states the same count it ran" \
+  || bad "the banner count does not match the 3 packages handed over"
+# The record stamp is what stops a narrowed pass being REUSED as a full one: the key
+# material hashes PREFLIGHT_KEY_EXTRA, so the assertion is on that hash.
+EXPECT_EXTRA=$(printf '%s' 'test=scoped' | sha256sum | awk '{print $1}')
+if grep -qs "extra=$EXPECT_EXTRA" "$PREFLIGHT_RESULT_DIR"/*.json; then
+  ok "the gate record is stamped test=scoped (a narrowed pass cannot be reused as a full one)"
+else
+  bad "the record carries no test=scoped stamp — a narrowed pass could be reused as evidence for a full run"
+fi
+grep -q -- '-race -count=1 -timeout' <<<"$ARGV" \
+  && ok "the narrowed run is still -race with an explicit -timeout" \
+  || bad "the narrowed run lost -race or the timeout budget: [$ARGV]"
+
+echo "== Q3. the narrow-list seam does not leak into the modes the gates themselves call"
+# `selftest` asserts the gate table by DRIVING preflight: `--gate-deps` and `--classify`.
+# A scoped run exports PREFLIGHT_TEST_PACKAGES, so if the seam's guard fires in those
+# modes too, every nested call dies and the selftest gate reds on a run that only meant
+# to narrow the api suite (measured: 14 assertions failed exactly that way). Inspection
+# modes run no gate, so they must keep working with the list set.
+OUT=$(cd "$CLONE" && PREFLIGHT_TEST_PACKAGES="$Q2PKGS" ./scripts/preflight.sh --gate-deps 2>&1); RC=$?
+[ $RC -eq 0 ] && ok "--gate-deps still exits 0 with a package list exported" || bad "--gate-deps exited $RC with the list exported: $(printf '%s' "$OUT" | head -2)"
+grep -q 'test' <<<"$OUT" && ok "--gate-deps still prints the dependency table" || bad "--gate-deps printed nothing — a scoped run would red its own selftest gate"
+OUT=$(cd "$CLONE" && printf 'api/internal/payments/fee.go\n' | PREFLIGHT_TEST_PACKAGES="$Q2PKGS" ./scripts/preflight.sh --classify 2>&1); RC=$?
+[ $RC -eq 0 ] && ok "--classify still exits 0 with a package list exported" || bad "--classify exited $RC with the list exported: $(printf '%s' "$OUT" | head -2)"
+grep -qx 'test' <<<"$OUT" && ok "--classify still classifies api/ to the test gate" || bad "--classify no longer names test for an api path: [$OUT]"
+
 printf '\nmerge-train selftest: %d passed, %d failed\n' "$pass" "$fail"
-[ "$fail" -eq 0 ] || exit 1
+[ "$fail" -eq 0 ] || { _selftest_keep=1; exit 1; }

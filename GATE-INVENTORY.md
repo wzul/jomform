@@ -96,7 +96,7 @@ conflict.
 | `build` | api | `cd api && go build ./...` | compile errors — see [`gate-inventory/build.md`](gate-inventory/build.md) |
 | `vet` | api | `cd api && go vet ./...` | suspicious constructs `go build` skips (it does not compile `_test.go`) — see [`gate-inventory/vet.md`](gate-inventory/vet.md) |
 | `gofmt` | api | `cd api && test -z "$(gofmt -l .)"` | files that are not gofmt-clean — an unreviewed diff, and a class `go vet` does not check — see [`gate-inventory/gofmt.md`](gate-inventory/gofmt.md) |
-| `test` | api | `cd api && go test ./... -race -count=1 -timeout 30m` | api regressions **and data races**, with an explicit per-package `-timeout` ceiling — see [`gate-inventory/test.md`](gate-inventory/test.md) |
+| `test` | api | `cd api && go test ./... -race -count=1 -timeout 30m` (a `--for-diff` run may narrow the package list via `PREFLIGHT_TEST_PACKAGES`, record stamped `test=scoped`) | api regressions **and data races**, with an explicit per-package `-timeout` ceiling — see [`gate-inventory/test.md`](gate-inventory/test.md) |
 | `govuln` | api | `govulncheck ./...` | known CVEs reachable from the module graph — see [`gate-inventory/govuln.md`](gate-inventory/govuln.md) |
 | `web` | web | `cd web && npm run build` | `test:unit` (incl. the cross-language Go-contract guards) then the Next build — see [`gate-inventory/web.md`](gate-inventory/web.md) |
 | `lint` | web | `cd web && npm run lint` | `eslint .` over the whole web tree — the errors only — see [`gate-inventory/lint.md`](gate-inventory/lint.md) |

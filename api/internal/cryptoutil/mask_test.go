@@ -28,14 +28,33 @@ const (
 	maskBullets = 4
 )
 
+// stripeKey assembles a provider-shaped fixture at RUN TIME. Do not inline one as a
+// single literal: a contiguous `sk_live_` plus 48 token characters is
+// indistinguishable from a real key to a secret scanner, and GitHub push
+// protection refuses to publish it. It refused the public mirror of v1.25.0 for
+// exactly that reason, pointing at this file — so the release's mirror step
+// failed AFTER the deploy had already shipped and the mirror went stale. The
+// repo's own gitleaks gate cannot see this class of fixture, because
+// .gitleaks.toml allowlists `api/internal/.*_test\.go` by path; push protection
+// has no such allowlist.
+//
+// These tests pin the SHAPE — the mode prefix, a 48-character body, and the last
+// four characters — so building the value here costs them nothing. The same
+// shape is what `deploy/sync-oss.sh` scans the released tree for before it
+// pushes.
+func stripeKey(prefix, tail string) string {
+	body := strings.Repeat("012-000 0000abcdef", 3) // 48 characters
+	return prefix + body[:len(body)-len(tail)] + tail
+}
+
 func TestMaskSecretKeepsOnlyModePrefixAndTail(t *testing.T) {
 	cases := []struct {
 		name string
 		in   string
 		want string
 	}{
-		{"live key", "sk_live_4f3a9c2e7b1d8065af42c19e3b7d5f60a8c4e2d19b3f76ea", "sk_live_••••76ea"},
-		{"test key", "sk_test_9d21b8f04c6a3e75d20b9c47f18a356e0cd4b9712af5e83c", "sk_test_••••e83c"},
+		{"live key", stripeKey("sk_live_", "76ea"), "sk_live_••••76ea"},
+		{"test key", stripeKey("sk_test_", "e83c"), "sk_test_••••e83c"},
 		// No recognised prefix: the whole key is body, so the mask hides all
 		// but the tail and the merchant gets no mode hint (the mode field is
 		// published separately).
@@ -64,7 +83,7 @@ func TestMaskSecretKeepsOnlyModePrefixAndTail(t *testing.T) {
 // slices the wrong end still fails.
 func TestMaskSecretDoesNotLeakTheBody(t *testing.T) {
 	// A realistic CHIP-style key: base64ish body.
-	const secret = "sk_live_4f3a9c2e7b1d8065af42c19e3b7d5f60a8c4e2d19b3f76ea"
+	secret := stripeKey("sk_live_", "76ea")
 
 	got := MaskSecret(secret)
 	body := strings.TrimPrefix(secret, "sk_live_")

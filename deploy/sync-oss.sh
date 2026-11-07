@@ -19,7 +19,9 @@
 #   --keep          keep the temporary mirror clone and print its path
 #
 # Exit: 0 mirrored / plan printed · 2 usage · 4 the tag is missing or not pushed
-#       6 rsync/repo failure · 7 the mirror already matches (nothing to do)
+#       6 rsync/repo failure, or the released tree carries a secret-scanner-shaped
+#         literal (GitHub push protection would refuse the push)
+#       7 the mirror already matches (nothing to do)
 set -o pipefail
 
 PROG=${0##*/}
@@ -91,6 +93,29 @@ fi
 if [ "$CHANGED" = 0 ]; then
   say "the mirror already matches $TAG — nothing to do"
   exit 7
+fi
+
+# ---------------------------------------------------- push protection, locally
+# GitHub refuses a push whose content matches a provider secret pattern, even when the
+# value is a synthetic fixture, and push protection has no path allowlist: the repo's own
+# gitleaks gate allowlists `api/internal/.*_test\.go`, so a test fixture that is invisible
+# locally can still stop the mirror. Worse, that refusal arrives at step 4 of the release,
+# AFTER the deploy has shipped, and leaves the mirror stale (t_1a11c700: a `sk_live_`
+# fixture in api/internal/cryptoutil/mask_test.go blocked the v1.25.0 mirror).
+#
+# Scanning the released tree turns that into a local, pre-push failure that names the file.
+# It is deliberately stricter than push protection — a whole-tree scan, not only what this
+# push adds — because the mirror must never carry such a literal at all. The 20-character
+# floor is a floor, not GitHub's (undocumented) minimum: it sits below the 48 that was
+# actually refused, and `sk_live_` followed by 20 alphanumerics is a shape this repo
+# otherwise carries only in a test fixture.
+SECRET_SHAPED='(sk|rk)_(live|test)_[A-Za-z0-9]{20,}'
+HITS=$(grep -rIlE "$SECRET_SHAPED" "$SNAP" 2>/dev/null || true)
+if [ -n "$HITS" ]; then
+  warn "$TAG carries a key-shaped literal, which GitHub push protection refuses:"
+  printf '%s\n' "$HITS" | sed "s|^$SNAP/*|    |" >&2
+  warn "build such a fixture at run time (a prefix plus strings.Repeat(...)) instead of as one literal"
+  exit 6
 fi
 
 if [ "$DRY" = 1 ]; then

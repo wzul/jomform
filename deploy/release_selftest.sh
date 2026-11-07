@@ -12,6 +12,7 @@
 #   H. the mirror sync is a no-op until --yes
 #   I. the mirror carries the released tree under a commit named "Release <tag>"
 #   J. a tag that was never pushed cannot be mirrored (exit 2)
+#   J2. a key-shaped literal in the released tree is refused BEFORE the push (exit 6)
 #
 # Everything runs in throwaway repos: no network, no real remote, no docker, no ship.
 set -o pipefail
@@ -191,6 +192,38 @@ OUT=$(OSS_URL="file://$MIRROR" bash "$SYNC" --tag v1.3.0 --yes 2>&1); RC=$?
 printf '%s\n' "$OUT" | sed 's/^/    /'
 [ $RC -eq 2 ] && ok "exit 2 for an unpushed tag" || bad "expected exit 2, got $RC"
 grep -q 'not pushed to origin' <<<"$OUT" && ok "says the tag is not pushed" || bad "unpushed tag not explained"
+
+echo "== J2. a key-shaped literal is refused BEFORE the push (push protection is remote)"
+# GitHub push protection refuses a push whose content matches a provider secret pattern, even
+# when the value is a synthetic fixture, and it has no path allowlist — so a `_test.go` fixture
+# that gitleaks allowlists is still refused. That refusal lands at step 4 of the release, AFTER
+# the deploy has shipped, and leaves the mirror stale (t_1a11c700). sync-oss must refuse it
+# locally instead, naming the file. The fixture is ASSEMBLED here for the same reason the real
+# one is assembled in mask_test.go: a contiguous `sk_live_` + 48 characters in THIS file would
+# trip the very detector the case is about.
+KEYBODY=$(printf '%s' 012-000 0000abcdef 012-000 0000abcdef 012-000 0000abcdef)
+printf 'api_key = "%s%s"\n' 'sk_live_' "$KEYBODY" > key_fixture.txt
+git add -A && git commit -q -m "test: a key-shaped fixture"
+git tag -a v1.7.0 -m "Release v1.7.0" && git push -q origin main v1.7.0
+MIRROR_BEFORE=$(git -C "$MIRROR" rev-parse main)
+OUT=$(OSS_URL="file://$MIRROR" bash "$SYNC" --tag v1.7.0 --yes 2>&1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 6 ] && ok "a key-shaped literal exits 6" || bad "expected exit 6, got $RC"
+# The guard's own line is `    <relpath>`; the rsync change list prints `<marker> <relpath>`,
+# so this anchors on the guard and cannot be satisfied by the diff by accident.
+grep -qE '^ +key_fixture\.txt$' <<<"$OUT" && ok "the refusal names the offending file" \
+  || bad "offending file not named by the guard"
+grep -q 'push protection' <<<"$OUT" && ok "the refusal names push protection" || bad "reason not explained"
+[ "$(git -C "$MIRROR" rev-parse main)" = "$MIRROR_BEFORE" ] && ok "nothing reached the mirror" \
+  || bad "a refused tree was pushed anyway"
+# The control: the same tree with the key-shaped value removed mirrors cleanly, so the case
+# above fails on the literal and on nothing else.
+printf 'api_key = built at run time\n' > key_fixture.txt
+git commit -q -am "test: drop the key-shaped value"
+git tag -a v1.8.0 -m "Release v1.8.0" && git push -q origin main v1.8.0
+OUT=$(OSS_URL="file://$MIRROR" bash "$SYNC" --tag v1.8.0 --yes 2>&1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ $RC -eq 0 ] && ok "the same tree without the literal mirrors cleanly" || bad "expected exit 0, got $RC"
 
 
 echo "== K. when is a release DUE (the schedule that replaces per-merge deploys)"

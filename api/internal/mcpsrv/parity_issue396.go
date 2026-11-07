@@ -416,7 +416,11 @@ func (s *Server) getChipSettings(ctx context.Context, _ *mcp.CallToolRequest, _ 
 	}
 	if out.Configured && s.decKey != nil {
 		if secret, derr := cryptoutil.Decrypt(s.decKey, a.ChipSecretKeyEnc); derr == nil {
-			out.SecretKeyMasked = maskSecretMCP(string(secret))
+			// Card t_56a2bd7f: cryptoutil.MaskSecret, not a local copy. The
+			// copy that lived here kept every character but the last four, so
+			// this tool answered with nearly the whole CHIP secret even though
+			// its own description promises the full secret is never returned.
+			out.SecretKeyMasked = cryptoutil.MaskSecret(string(secret))
 		}
 	}
 	return nil, out, nil
@@ -1382,17 +1386,10 @@ func sanitizeTrackingMCP(js string) string {
 	return strings.Join(out, "\n")
 }
 
-func maskSecretMCP(secret string) string {
-	s := strings.TrimSpace(secret)
-	if s == "" {
-		return ""
-	}
-	const tailLen = 4
-	if len(s) <= tailLen {
-		return "••••"
-	}
-	return s[:len(s)-tailLen] + "••••" + s[len(s)-tailLen:]
-}
+// maskSecretMCP used to live here: a byte-for-byte copy of httpapi.maskSecret,
+// with the same defect (it kept every character BUT the last four, card
+// t_56a2bd7f). Both doors now call cryptoutil.MaskSecret so the rule cannot
+// drift between them again.
 
 func base64URLMCP(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 func base64URLDecodeMCP(s string) ([]byte, error) {

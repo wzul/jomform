@@ -41,8 +41,14 @@ func (h *RESTHandlers) chipStatusData(ctx context.Context, accountID string) (ma
 		// tail (like Woo's settings page) so it can't leak via page source,
 		// network, or screen share. A new non-empty value replaces it on
 		// save; a blank value keeps the stored key.
+		//
+		// Card t_56a2bd7f: the mask is cryptoutil.MaskSecret — the ONE rule
+		// both doors share. The previous local copy returned everything BUT
+		// the last four characters, so this bundle (which is not role-gated:
+		// every workspace member, read_only included, receives it) published
+		// nearly the whole key.
 		if secret, err := cryptoutil.Decrypt(h.SecretsKey, acc.ChipSecretKeyEnc); err == nil {
-			resp["secret_key_masked"] = maskSecret(string(secret))
+			resp["secret_key_masked"] = cryptoutil.MaskSecret(string(secret))
 		}
 	}
 	resp["whitelist"] = acc.ChipMethodWhitelist
@@ -326,17 +332,6 @@ func (h *RESTHandlers) dashboardBundle(w http.ResponseWriter, r *http.Request, a
 	writeJSON(w, http.StatusOK, bundle)
 }
 
-// maskSecret renders a CHIP secret key as a masked tail (e.g. sk_live_••••abcd)
-// so the full value is never exposed to the client. Only the last 4 characters
-// are shown; the prefix is kept so the merchant can still tell live vs test.
-func maskSecret(secret string) string {
-	s := strings.TrimSpace(secret)
-	if s == "" {
-		return ""
-	}
-	const tailLen = 4
-	if len(s) <= tailLen {
-		return "••••"
-	}
-	return s[:len(s)-tailLen] + "••••" + s[len(s)-tailLen:]
-}
+// maskSecret used to live here: a copy of the mask that kept every character
+// BUT the last four (card t_56a2bd7f). The rule is now cryptoutil.MaskSecret,
+// shared with the MCP door so the two cannot drift again.

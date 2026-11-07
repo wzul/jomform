@@ -128,7 +128,14 @@ func testSessionOptions(opts ...auth.SessionOption) []auth.SessionOption {
 // trusted devices, t_6004c826 for the derived stores), and a sweep that does not
 // run is indistinguishable from one that deletes nothing.
 func TestMain(m *testing.M) {
-	code := m.Run()
+	// runShardedTests re-executes this binary as a few concurrent children (card
+	// t_0d0af849): the suite is serial and single-core, so processes are the only
+	// lever that scales it. It reports false when it did not shard, and then the
+	// run is exactly the one this package has always had.
+	code, sharded := runShardedTests()
+	if !sharded {
+		code = m.Run()
+	}
 	for _, sweep := range []struct {
 		name string
 		fn   func(context.Context) error

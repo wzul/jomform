@@ -77,7 +77,7 @@ const (
 	// POST /chat/confirm is NOT necessarily this condition: chatConfirmStatusFor
 	// maps everything it does not recognise to 400, and one reachable class is a
 	// tool the server refused AFTER the token was spent (chat/proposal.go's
-	// "server menolak: %s"). The web page branched on the bare status, so a
+	// "server refused: %s"). The web page branched on the bare status, so a
 	// read_only member whose confirmed write was refused was told to "choose a
 	// workspace first" — advice they cannot act on, because they already had one
 	// selected (the request carried ?workspace=), and the refusal they needed was

@@ -106,26 +106,26 @@ const (
 // ErrProposalArgsChanged is exported because the REST layer maps it; the rest are
 // internal to the lane and are surfaced through ProposeRefusalKind.
 var (
-	errProposalsNotConfigured = errors.New("pengesahan tindakan tidak dikonfigurasi pada pelayan ini")
-	errNoUserIdentity         = errors.New("pengguna tidak dikenali")
-	errNoAccountIdentity      = errors.New("akaun tidak dikenali")
-	errProposalTokenRequired  = errors.New("token cadangan diperlukan")
-	ErrProposalArgsChanged    = errors.New("argumen cadangan berubah — sahkan semula cadangan asal")
-	errProposalRunLimit       = errors.New("terlalu banyak cadangan dalam satu jawapan")
-	errProposalUnrenderable   = errors.New("cadangan tanpa penerangan kad tidak dibenarkan")
+	errProposalsNotConfigured = errors.New("action confirmation is not configured on this server")
+	errNoUserIdentity         = errors.New("no user identity")
+	errNoAccountIdentity      = errors.New("no account identity")
+	errProposalTokenRequired  = errors.New("proposal token required")
+	ErrProposalArgsChanged    = errors.New("proposal arguments changed — confirm the original proposal again")
+	errProposalRunLimit       = errors.New("too many proposals in one answer")
+	errProposalUnrenderable   = errors.New("a proposal without a card description is not allowed")
 	// ErrProposalArgsInvalid is the CONFIRM-side refusal for a stored proposal
 	// whose arguments the target tool would never accept. Such a card can never
 	// be carried out, so it is refused BEFORE the token is claimed: the token is
 	// not spent, and the user is told to have the assistant prepare a fresh card
 	// rather than to "try again" on one that cannot work. Exported because the
 	// REST layer maps it.
-	ErrProposalArgsInvalid = errors.New("cadangan itu tidak boleh dilaksanakan kerana hujahnya " +
-		"tidak diterima oleh alat itu — minta pembantu menyediakan kad baharu")
+	ErrProposalArgsInvalid = errors.New("the proposal cannot be carried out because the tool " +
+		"does not accept its arguments — ask the assistant to prepare a new card")
 	// ErrProposalRoleRefused is the CONFIRM-side refusal for a confirmed write the
 	// WORKSPACE ROLE gate declined after the token was claimed (card t_1900adef).
 	//
 	// It exists so the specific cause survives the lane. A refused tool result is
-	// plain TEXT (`server menolak: %s` below), and the REST edge can only turn a
+	// plain TEXT (`server refused: %s` below), and the REST edge can only turn a
 	// refusal into a machine code if it can tell WHICH refusal it was — without
 	// this, every post-claim refusal collapsed into one generic sentence with no
 	// code, so a read_only member whose confirm was refused by their role read
@@ -135,17 +135,17 @@ var (
 	// Exported because the REST layer maps it to a status, a wire message and the
 	// code `role.manageRequired`; the match itself is against the gate's OWN
 	// declared wording (mcpsrv.RoleManageRequiredLeadIn), never a second copy.
-	ErrProposalRoleRefused = errors.New("peranan anda dalam workspace ini tidak membenarkan perubahan itu")
+	ErrProposalRoleRefused = errors.New("your role in this workspace does not allow that change")
 	// errProposalArgsRejected is the PROPOSE-side form of the same verdict. It is
 	// returned with the SPECIFIC detail attached (which required key is absent,
 	// which key is not recognised) because the model is the one who can correct
 	// the call, and it is classified separately in the audit log.
-	errProposalArgsRejected = errors.New("hujah cadangan tidak diterima oleh alat itu")
+	errProposalArgsRejected = errors.New("the tool does not accept the proposal's arguments")
 	// errNoToolSchemaSource means the tool's own input schema could not be read:
 	// the caller is not a live MCP session, so there is no contract to check the
 	// arguments against. Refusing is deliberate — recording a proposal whose
 	// arguments nothing verified is the defect this check exists to close.
-	errNoToolSchemaSource = errors.New("sesi alat tiada — kontrak alat tidak dapat dibaca")
+	errNoToolSchemaSource = errors.New("no tool session — the tool contract cannot be read")
 )
 
 // ProposeRefusalKind classifies a proposal-lane error as a short STABLE token for
@@ -996,17 +996,17 @@ func (r *Runner) validateProposalArgs(ctx context.Context, caller toolCaller, to
 	}
 	raw, found, err := src.toolInputSchema(ctx, tool)
 	if err != nil {
-		return fmt.Errorf("baca skema alat %s: %w", tool, err)
+		return fmt.Errorf("read tool schema %s: %w", tool, err)
 	}
 	if !found {
-		return fmt.Errorf("alat %q tiada dalam pendaftaran — kontraknya tidak dapat disahkan", tool)
+		return fmt.Errorf("tool %q is not in the registry — its contract cannot be validated", tool)
 	}
 	// The TOOL NAME is put in front of the schema's own message so the refusal is
 	// self-contained for the model: propose_write's arguments carry the tool, but a
 	// refusal the model can act on should name the contract it violated rather than
 	// require it to remember which call it just made.
 	if verr := validateAgainstToolSchema(tool, raw, args); verr != nil {
-		return fmt.Errorf("alat %s: %w", tool, verr)
+		return fmt.Errorf("tool %s: %w", tool, verr)
 	}
 	return nil
 }
@@ -1023,15 +1023,15 @@ func (r *Runner) validateProposalArgs(ctx context.Context, caller toolCaller, to
 func validateAgainstToolSchema(tool string, rawSchema any, args map[string]any) error {
 	b, err := json.Marshal(rawSchema)
 	if err != nil {
-		return fmt.Errorf("%w: skema alat %s tidak boleh dibaca (%v)", errProposalArgsRejected, tool, err)
+		return fmt.Errorf("%w: tool schema %s cannot be read (%v)", errProposalArgsRejected, tool, err)
 	}
 	var sch jsonschema.Schema
 	if err := json.Unmarshal(b, &sch); err != nil {
-		return fmt.Errorf("%w: skema alat %s tidak boleh dibaca (%v)", errProposalArgsRejected, tool, err)
+		return fmt.Errorf("%w: tool schema %s cannot be read (%v)", errProposalArgsRejected, tool, err)
 	}
 	resolved, err := sch.Resolve(&jsonschema.ResolveOptions{})
 	if err != nil || resolved == nil {
-		return fmt.Errorf("%w: skema alat %s tidak boleh diselesaikan (%v)", errProposalArgsRejected, tool, err)
+		return fmt.Errorf("%w: tool schema %s cannot be resolved (%v)", errProposalArgsRejected, tool, err)
 	}
 	// MISSING REQUIRED KEYS FIRST, and reported as their own sentence.
 	//
@@ -1053,7 +1053,7 @@ func validateAgainstToolSchema(tool string, rawSchema any, args map[string]any) 
 	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
-		return fmt.Errorf("%w: medan wajib tiada: %s", errProposalArgsRejected, strings.Join(missing, ", "))
+		return fmt.Errorf("%w: missing required fields: %s", errProposalArgsRejected, strings.Join(missing, ", "))
 	}
 	cp := make(map[string]any, len(args))
 	for k, v := range args {
@@ -1103,18 +1103,18 @@ type ProposeArgs struct {
 func (r *Runner) proposeFromArgs(ctx context.Context, caller toolCaller, argsJSON string) (*ProposalCard, error) {
 	var in ProposeArgs
 	if err := json.Unmarshal([]byte(argsJSON), &in); err != nil {
-		return nil, fmt.Errorf("argumen tidak sah: alat dan argumen diperlukan")
+		return nil, fmt.Errorf("invalid arguments: tool and arguments are required")
 	}
 	in.Tool = strings.TrimSpace(in.Tool)
 	if in.Tool == "" {
-		return nil, errors.New("medan 'tool' diperlukan untuk mencadangkan tindakan")
+		return nil, errors.New("the 'tool' field is required to propose an action")
 	}
 	if !mcpsrv.ChatToolIsProposable(in.Tool) {
 		// The refusal names the reason, so the model can tell the user why it
 		// will not even OFFER this one instead of silently doing nothing.
-		return nil, fmt.Errorf("alat %q tidak boleh dicadangkan dalam chat ini — "+
-			"tindakan pemusnah, wang, kelayakan akses dan penghantaran emel dikecualikan; "+
-			"cuba salah satu daripada: %s", in.Tool, strings.Join(mcpsrv.ChatProposableTools(), ", "))
+		return nil, fmt.Errorf("tool %q cannot be proposed in this chat — "+
+			"destructive actions, money, access permissions and email delivery are excluded; "+
+			"try one of: %s", in.Tool, strings.Join(mcpsrv.ChatProposableTools(), ", "))
 	}
 	if in.Arguments == nil {
 		in.Arguments = map[string]any{}
@@ -1145,10 +1145,10 @@ func (r *Runner) proposeFromArgs(ctx context.Context, caller toolCaller, argsJSO
 	}
 	canon, err := dbstore.CanonicalArgs(in.Arguments)
 	if err != nil {
-		return nil, fmt.Errorf("argumen tidak sah: %w", err)
+		return nil, fmt.Errorf("invalid arguments: %w", err)
 	}
 	if len(canon) > MaxProposalArgsChars {
-		return nil, fmt.Errorf("argumen cadangan terlalu besar (maksimum %d aksara)", MaxProposalArgsChars)
+		return nil, fmt.Errorf("proposal arguments are too large (maximum %d characters)", MaxProposalArgsChars)
 	}
 	if r.proposals == nil {
 		return nil, errProposalsNotConfigured
@@ -1188,7 +1188,7 @@ func (r *Runner) proposeFromArgs(ctx context.Context, caller toolCaller, argsJSO
 		ExpiresAt:  time.Now().UTC().Add(ProposalTTL),
 	}
 	if err := r.proposals.Create(ctx, p); err != nil {
-		return nil, fmt.Errorf("simpan cadangan: %w", err)
+		return nil, fmt.Errorf("store proposal: %w", err)
 	}
 	return &ProposalCard{
 		Token:      raw,
@@ -1278,7 +1278,7 @@ func (r *Runner) Confirm(ctx context.Context, writeCtx context.Context, userID, 
 	if !mcpsrv.ChatToolIsProposable(p.Tool) {
 		// The proposable set is a product decision that can shrink; a row written
 		// under an older set must not execute under a newer one.
-		return nil, fmt.Errorf("alat %q tidak lagi boleh dilaksanakan melalui chat", p.Tool)
+		return nil, fmt.Errorf("tool %q can no longer be carried out through chat", p.Tool)
 	}
 	// THE STORED ARGUMENTS MUST BE ONE THE TOOL ACCEPTS, and this is checked
 	// BEFORE the claim for the same reason the args-hash check is (t_623676d1): a
@@ -1312,14 +1312,14 @@ func (r *Runner) Confirm(ctx context.Context, writeCtx context.Context, userID, 
 	if claimed.ID != p.ID {
 		// A different proposal answered the same token hash. Cannot happen with a
 		// UNIQUE token_hash; refused loudly rather than executed.
-		return nil, errors.New("token cadangan tidak sepadan dengan rekod")
+		return nil, errors.New("proposal token does not match the record")
 	}
 
 	// The STORED arguments, re-serialised as the tool's own JSON input. This —
 	// never the request — is what runs.
 	argsJSON, err := dbstore.CanonicalArgs(claimed.Args)
 	if err != nil {
-		return nil, fmt.Errorf("argumen cadangan tidak boleh dibaca: %w", err)
+		return nil, fmt.Errorf("proposal arguments cannot be read: %w", err)
 	}
 
 	caller, err := r.newSession(writeCtx)
@@ -1348,7 +1348,7 @@ func (r *Runner) Confirm(ctx context.Context, writeCtx context.Context, userID, 
 		if strings.Contains(detail, mcpsrv.RoleManageRequiredLeadIn) {
 			return nil, fmt.Errorf("%w: %s", ErrProposalRoleRefused, detail)
 		}
-		return nil, fmt.Errorf("server menolak: %s", detail)
+		return nil, fmt.Errorf("server refused: %s", detail)
 	}
 	return &Confirmed{Tool: claimed.Tool, Result: bound(out, MaxToolResultChars), ProposalID: claimed.ID}, nil
 }

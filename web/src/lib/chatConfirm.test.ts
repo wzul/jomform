@@ -9,7 +9,7 @@
 // A 400 there is not necessarily a workspace-scope refusal:
 // api/internal/httpapi/rest_chat.go's chatConfirmStatusFor maps everything it does
 // not recognise to 400, and one such class arrives AFTER the token is claimed —
-// chat/proposal.go returns `fmt.Errorf("server menolak: %s", …)` when a tool
+// chat/proposal.go returns `fmt.Errorf("server refused: %s", …)` when a tool
 // refuses to execute, and mcpsrv's write-role gate
 // (callscope.go's "perlu peranan manage atau admin dalam workspace ini") is one
 // producer. A read_only member confirming a prepared change therefore read advice
@@ -73,8 +73,15 @@ const scopeRefusalBody = {
   error: "a workspace scope is required — pick a workspace first",
   code: "workspace.scopeRequired",
 };
-/** Two DIFFERENT 400s, both reachable from /chat/confirm. */
-const TOOL_REFUSAL_BODY = { error: "server menolak: perlu peranan manage atau admin", code: "request.badRequest" };
+/**
+ * Two DIFFERENT 400s, both reachable from /chat/confirm.
+ *
+ * The prefix mirrors api/internal/chat/proposal.go's wrap. The detail is the
+ * write-role gate's own sentence (mcpsrv's RoleManageRequiredLeadIn), which is the
+ * producer this class is documented from; what the client branches on is the CODE,
+ * never the prose (issue #6177).
+ */
+const TOOL_REFUSAL_BODY = { error: "server refused: a manage or admin role is required", code: "request.badRequest" };
 
 test("the guard reads the real server and the real page (it cannot pass vacuously)", () => {
   const code = goCodeValue("CodeWorkspaceScopeRequired");

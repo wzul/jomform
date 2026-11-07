@@ -385,7 +385,7 @@ test.describe("chat confirm path: a scope refusal is not a failed change", () =>
   test("a 400 that is NOT a scope refusal never renders the scope copy", async ({ page, baseURL }) => {
     // t_fb393abe. The route answers 400 for a second, unrelated condition: a tool
     // the server refused to execute AFTER it claimed the token (a read_only
-    // member's confirmed write, api/internal/chat/proposal.go's "server menolak").
+    // member's confirmed write, api/internal/chat/proposal.go's "server refused").
     // The page used to branch on the bare status, so that user — whose request
     // carried their own ?workspace= — was told to "Choose a workspace first".
     //

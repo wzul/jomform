@@ -4762,7 +4762,7 @@ test("every chat dictionary key defines all five locales", () => {
 // from this route is NOT necessarily a workspace-scope refusal:
 // chatConfirmStatusFor maps everything it does not recognise to 400, and one such
 // class arrives AFTER the token is claimed (rest_chat.go's default arm over
-// chat/proposal.go's "server menolak: %s"). A read_only member confirming a
+// chat/proposal.go's "server refused: %s"). A read_only member confirming a
 // prepared change got "Choose a workspace first" — advice they cannot act on,
 // since the request carried their workspace, and the refusal they needed to read
 // was the role. So the decision now branches on the API's machine CODE

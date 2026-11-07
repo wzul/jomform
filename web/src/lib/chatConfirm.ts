@@ -11,7 +11,7 @@
 // api/internal/httpapi/rest_chat.go's chatConfirmStatusFor maps everything it
 // does not recognise to 400, and one reachable class happens AFTER the token is
 // claimed — a tool the server refuses to execute (chat/proposal.go's
-// "server menolak: %s"). A read_only workspace member confirming a prepared
+// "server refused: %s"). A read_only workspace member confirming a prepared
 // change hit exactly that: the request carried ?workspace=<their workspace>, and
 // the page told them "Choose a workspace first — the assistant answers for one
 // workspace at a time." The advice was unusable (they already had one selected)

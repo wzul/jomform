@@ -868,6 +868,22 @@ test("the fee acknowledgement sentence is ONE sentence across the API and the da
     "the settings page reads acknowledgement_text off the wire again — that field is English, " +
       "so a ms/zh/ta/ar merchant reads English (or, before t_541a31d5, Malay on an English page)",
   );
+
+  // THE THIRD COPY WAS UNGUARDED (card t_ca62f9d6). fee.go's comment says a
+  // reword is "a deliberate act in three places (here, the dictionary's `en`
+  // arm, the docs)" — but only the first two were pinned. /docs/payment-fees
+  // quotes the sentence in a prose body, so it is a COPY, and nothing noticed
+  // if a reword left it behind: the docs would keep telling merchants they
+  // accepted a sentence the checkbox no longer shows. Pin the copy to the
+  // constant, which is what the page itself claims ("the sentence is served by
+  // the API").
+  const feeDocs = readFileSync(`${SRC}app/docs/payment-fees/page.tsx`, "utf8");
+  assert.ok(
+    feeDocs.includes(served),
+    "/docs/payment-fees no longer quotes the acknowledgement sentence the API serves — " +
+      `expected the page to contain ${JSON.stringify(served)}. The docs page is the third ` +
+      "place fee.go says a reword must touch; update it with the constant",
+  );
 });
 
 test("the chat's terminal fallback names a key, not a sentence", () => {

@@ -34,7 +34,7 @@ type restEmailDelivery struct {
 // delivery-event log for the merchant's accounts.
 func (h *RESTHandlers) listEmailDeliveries(w http.ResponseWriter, r *http.Request, actx *AccountCtx) {
 	if h.EmailDeliveryEvents == nil {
-		writeErr(w, http.StatusServiceUnavailable, "store penghantaran emel tidak dikonfigurasi")
+		writeErr(w, http.StatusServiceUnavailable, "the email delivery store is not configured")
 		return
 	}
 	scope, ok := h.scopeOr403(w, r, actx)

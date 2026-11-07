@@ -549,7 +549,7 @@ func (s *Server) requireWriteRoleIn(ctx context.Context, accountID string) error
 // forever, because every public serving path resolves a form through its
 // workspace. The REST door refuses it since t_6c0badbe; the MCP door minted
 // exactly the same orphan with no error, and the consequence is identical.
-const WorkspaceRequiredMessage = "akaun ini belum ada workspace — buat workspace dahulu sebelum mencipta borang"
+const WorkspaceRequiredMessage = "this account has no workspace yet — create a workspace before creating a form"
 
 // requireLiveWorkspace refuses a form-MINTING write (upsert_form create,
 // use_template clone) unless the account is linked to a workspace that has not

@@ -105,26 +105,26 @@ func toRestProduct(p *dbstore.Product) restProduct {
 func validateRestVariations(vs []restVariation) string {
 	for _, v := range vs {
 		if v.Name == "" {
-			return "variation name wajib"
+			return "variation name is required"
 		}
 		if v.PriceSen < 0 {
-			return "variation price_sen mesti >= 0"
+			return "variation price_sen must be >= 0"
 		}
 		if v.Stock != nil && *v.Stock < 0 {
-			return "variation stok mesti >= 0"
+			return "variation stock must be >= 0"
 		}
 		if !urlguard.ValidList(v.Images) {
 			return urlguard.InvalidMessage("variations[].images")
 		}
 		if v.BillingPeriod != nil && *v.BillingPeriod != "" &&
 			*v.BillingPeriod != "month" && *v.BillingPeriod != "year" {
-			return "variations[].billing_period mesti month|year"
+			return "variations[].billing_period must be month|year"
 		}
 		if v.TrialDays != nil && *v.TrialDays < 0 {
-			return "variations[].trial_days mesti >= 0"
+			return "variations[].trial_days must be >= 0"
 		}
 		if v.SubscriptionCharges != nil && *v.SubscriptionCharges < 1 {
-			return "variations[].subscription_charges mesti >= 1"
+			return "variations[].subscription_charges must be >= 1"
 		}
 	}
 	return ""
@@ -247,35 +247,35 @@ func (h *RESTHandlers) updateProduct(w http.ResponseWriter, r *http.Request, act
 		return
 	}
 	if in.Name != nil && *in.Name == "" {
-		writeErr(w, http.StatusBadRequest, "nama tidak boleh kosong")
+		writeErr(w, http.StatusBadRequest, "name cannot be empty")
 		return
 	}
 	if in.PriceSen != nil && *in.PriceSen < 0 {
-		writeErr(w, http.StatusBadRequest, "price_sen mesti >= 0")
+		writeErr(w, http.StatusBadRequest, "price_sen must be >= 0")
 		return
 	}
 	if in.TrialDays != nil && *in.TrialDays < 0 {
-		writeErr(w, http.StatusBadRequest, "trial_days mesti >= 0")
+		writeErr(w, http.StatusBadRequest, "trial_days must be >= 0")
 		return
 	}
 	var typPtr, periodPtr *string
 	if in.Type != nil {
 		if *in.Type != dbstore.SaleTypeOneTime && *in.Type != dbstore.SaleTypeSubscription &&
 			*in.Type != dbstore.SaleTypeCustomAmount {
-			writeErr(w, http.StatusBadRequest, "type mesti one_time|subscription|custom_amount")
+			writeErr(w, http.StatusBadRequest, "type must be one_time|subscription|custom_amount")
 			return
 		}
 		typPtr = in.Type
 	}
 	if in.BillingPeriod != nil && (typPtr == nil || *typPtr == dbstore.SaleTypeSubscription) {
 		if *in.BillingPeriod != "month" && *in.BillingPeriod != "year" {
-			writeErr(w, http.StatusBadRequest, "billing_period mesti month|year")
+			writeErr(w, http.StatusBadRequest, "billing_period must be month|year")
 			return
 		}
 		periodPtr = in.BillingPeriod
 	}
 	if in.Stock != nil && *in.Stock < 0 {
-		writeErr(w, http.StatusBadRequest, "stok mesti >= 0")
+		writeErr(w, http.StatusBadRequest, "stock must be >= 0")
 		return
 	}
 	// Issue #501: product images render into buyer-facing `<img src>`
@@ -295,7 +295,7 @@ func (h *RESTHandlers) updateProduct(w http.ResponseWriter, r *http.Request, act
 		}
 	}
 	if in.SubscriptionCharges != nil && *in.SubscriptionCharges != nil && **in.SubscriptionCharges < 1 {
-		writeErr(w, http.StatusBadRequest, "subscription_charges mesti >= 1 (atau null untuk infinite)")
+		writeErr(w, http.StatusBadRequest, "subscription_charges must be >= 1 (or null for infinite)")
 		return
 	}
 	// round 13c: reject an unknown schedule mode rather than silently keeping
@@ -303,7 +303,7 @@ func (h *RESTHandlers) updateProduct(w http.ResponseWriter, r *http.Request, act
 	// billing schedule without knowing).
 	if in.ScheduleMode != nil && *in.ScheduleMode != "" && !payments.ValidScheduleMode(*in.ScheduleMode) {
 		writeErr(w, http.StatusBadRequest,
-			"schedule_mode tidak sah (from_payment|catch_up|skip_missed)")
+			"invalid schedule_mode (from_payment|catch_up|skip_missed)")
 		return
 	}
 	// Card t_06851d88: custom-amount (pay-what-you-want) limits. A partial
@@ -529,7 +529,7 @@ func (h *RESTHandlers) purgeProduct(w http.ResponseWriter, r *http.Request, actx
 		ConfirmName string `json:"confirm_name"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "payload tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	// Read the trashed product to compare the confirmation. GetTrashed is scoped
@@ -547,7 +547,7 @@ func (h *RESTHandlers) purgeProduct(w http.ResponseWriter, r *http.Request, actx
 	// below stores the name verbatim. The caller still has to name the product.
 	if !textutil.SameTypedValue(in.ConfirmName, p.Name) {
 		writeErr(w, http.StatusBadRequest,
-			"taip nama produk ("+p.Name+") untuk sahkan pemadaman kekal")
+			"type the product name ("+p.Name+") to confirm the permanent deletion")
 		return
 	}
 	if err := h.Products.Purge(r.Context(), actx.Account.ID, productID); err != nil {
@@ -558,7 +558,7 @@ func (h *RESTHandlers) purgeProduct(w http.ResponseWriter, r *http.Request, actx
 				n = 0
 			}
 			writeJSON(w, http.StatusConflict, map[string]any{
-				"error":       "produk ini mempunyai jualan — sejarah jualan tidak boleh dimusnahkan dengan memadam produk. Ia kekal dalam tong sampah.",
+				"error":       "this product has sales — sales history cannot be destroyed by deleting the product. It stays in the bin.",
 				"code":        CodeProductHasSales,
 				"sales_count": n,
 			})
@@ -569,7 +569,7 @@ func (h *RESTHandlers) purgeProduct(w http.ResponseWriter, r *http.Request, actx
 				n = 0
 			}
 			writeJSON(w, http.StatusConflict, map[string]any{
-				"error":              "produk ini masih ada langganan — batalkan langganan itu dahulu. Ia kekal dalam tong sampah.",
+				"error":              "this product still has subscriptions — cancel that subscription first. It stays in the bin.",
 				"code":               CodeProductHasSubscriptions,
 				"subscription_count": n,
 			})
@@ -600,15 +600,15 @@ func (h *RESTHandlers) bulkProducts(w http.ResponseWriter, r *http.Request, actx
 		return
 	}
 	if in.Action != "archive" {
-		writeErr(w, http.StatusBadRequest, "action mesti archive")
+		writeErr(w, http.StatusBadRequest, "action must be archive")
 		return
 	}
 	if len(in.IDs) == 0 {
-		writeErr(w, http.StatusBadRequest, "ids wajib")
+		writeErr(w, http.StatusBadRequest, "ids are required")
 		return
 	}
 	if len(in.IDs) > 500 {
-		writeErr(w, http.StatusBadRequest, "ids terlalu banyak (maks 500)")
+		writeErr(w, http.StatusBadRequest, "too many ids (max 500)")
 		return
 	}
 	// Dedupe + keep only valid UUIDs; malformed ids are ignored, not fatal.
@@ -626,7 +626,7 @@ func (h *RESTHandlers) bulkProducts(w http.ResponseWriter, r *http.Request, actx
 		ids = append(ids, id)
 	}
 	if len(ids) == 0 {
-		writeErr(w, http.StatusBadRequest, "ids mesti uuid")
+		writeErr(w, http.StatusBadRequest, "ids must be uuid")
 		return
 	}
 	updated, err := h.Products.ArchiveMany(r.Context(), actx.Account.ID, ids)
@@ -667,7 +667,7 @@ func (h *RESTHandlers) createProduct(w http.ResponseWriter, r *http.Request, act
 		SuggestedPriceSen *int64 `json:"suggested_price_sen"`
 	}
 	if err := decodeJSON(r, &in); err != nil || in.Name == "" {
-		writeErr(w, http.StatusBadRequest, "nama dan price_sen wajib")
+		writeErr(w, http.StatusBadRequest, "name and price_sen are required")
 		return
 	}
 	pType := in.Type
@@ -676,7 +676,7 @@ func (h *RESTHandlers) createProduct(w http.ResponseWriter, r *http.Request, act
 	}
 	if pType != dbstore.SaleTypeOneTime && pType != dbstore.SaleTypeSubscription &&
 		pType != dbstore.SaleTypeCustomAmount {
-		writeErr(w, http.StatusBadRequest, "type mesti one_time|subscription|custom_amount")
+		writeErr(w, http.StatusBadRequest, "type must be one_time|subscription|custom_amount")
 		return
 	}
 	// Issue #551: price_sen is a POINTER so a missing or explicit `null` is
@@ -688,15 +688,15 @@ func (h *RESTHandlers) createProduct(w http.ResponseWriter, r *http.Request, act
 	// Card t_06851d88: a custom_amount product has NO asking price — its price
 	// is derived from the limits below — so the requirement does not apply.
 	if in.PriceSen == nil && pType != dbstore.SaleTypeCustomAmount {
-		writeErr(w, http.StatusBadRequest, "nama dan price_sen wajib")
+		writeErr(w, http.StatusBadRequest, "name and price_sen are required")
 		return
 	}
 	if in.TrialDays < 0 {
-		writeErr(w, http.StatusBadRequest, "trial_days mesti >= 0")
+		writeErr(w, http.StatusBadRequest, "trial_days must be >= 0")
 		return
 	}
 	if in.SubscriptionCharges != nil && *in.SubscriptionCharges < 1 {
-		writeErr(w, http.StatusBadRequest, "subscription_charges mesti >= 1 (atau null untuk infinite)")
+		writeErr(w, http.StatusBadRequest, "subscription_charges must be >= 1 (or null for infinite)")
 		return
 	}
 	// Issue #501: the product's images (and its variations' images) render
@@ -712,7 +712,7 @@ func (h *RESTHandlers) createProduct(w http.ResponseWriter, r *http.Request, act
 	if pType == dbstore.SaleTypeSubscription {
 		period = in.BillingPeriod
 		if period != "month" && period != "year" {
-			writeErr(w, http.StatusBadRequest, "subscription perlu billing_period month|year")
+			writeErr(w, http.StatusBadRequest, "a subscription needs billing_period month|year")
 			return
 		}
 	}
@@ -758,7 +758,7 @@ func (h *RESTHandlers) createProduct(w http.ResponseWriter, r *http.Request, act
 	if in.ScheduleMode != nil && *in.ScheduleMode != "" {
 		if !payments.ValidScheduleMode(*in.ScheduleMode) {
 			writeErr(w, http.StatusBadRequest,
-				"schedule_mode tidak sah (from_payment|catch_up|skip_missed)")
+				"invalid schedule_mode (from_payment|catch_up|skip_missed)")
 			return
 		}
 		schedMode = *in.ScheduleMode
@@ -1022,7 +1022,7 @@ func (h *RESTHandlers) getForm(w http.ResponseWriter, r *http.Request, actx *Acc
 // with no live workspace (card t_6c0badbe). Declared as a constant so the
 // error-code table in errcode.go resolves it by the same literal the handler
 // writes — a re-wording cannot silently detach the code.
-const workspaceRequiredMessage = "akaun ini belum ada workspace — buat workspace dahulu sebelum mencipta borang"
+const workspaceRequiredMessage = "this account has no workspace yet — create a workspace before creating a form"
 
 // requireFormMint is the ONE gate every REST door that MINTS a form row calls:
 // the write role, then a live workspace for the account. It reports whether the
@@ -1128,7 +1128,7 @@ func (h *RESTHandlers) refuseWithoutLiveWorkspace(w http.ResponseWriter, r *http
 	if werr != nil {
 		// A failing lookup is not "no workspace": refuse loudly instead of
 		// telling the merchant to create one they may already have.
-		writeErr(w, http.StatusInternalServerError, "gagal menyemak workspace")
+		writeErr(w, http.StatusInternalServerError, "failed to check the workspace")
 		return false
 	}
 	if !has {
@@ -1167,7 +1167,7 @@ func (h *RESTHandlers) createForm(w http.ResponseWriter, r *http.Request, actx *
 		Theme  map[string]any `json:"theme"`
 	}
 	if err := decodeJSON(r, &in); err != nil || in.Title == "" {
-		writeErr(w, http.StatusBadRequest, "title wajib")
+		writeErr(w, http.StatusBadRequest, "title is required")
 		return
 	}
 	// Issue #388 (parity with updateForm, card t_62190342): power-user custom JS
@@ -1292,11 +1292,11 @@ func (h *RESTHandlers) updateForm(w http.ResponseWriter, r *http.Request, actx *
 		// Issue #471: product image size + layout are validated against the
 		// renderer's allowlist so a bad value never reaches the buyer's page.
 		if v, ok := in.Theme["product_image_size"].(string); ok && !ValidProductImageSize(v) {
-			writeErr(w, http.StatusBadRequest, "product_image_size mesti small|medium|large|hidden")
+			writeErr(w, http.StatusBadRequest, "product_image_size must be small|medium|large|hidden")
 			return
 		}
 		if v, ok := in.Theme["product_image_layout"].(string); ok && !ValidProductImageLayout(v) {
-			writeErr(w, http.StatusBadRequest, "product_image_layout mesti thumbnail-left|image-top")
+			writeErr(w, http.StatusBadRequest, "product_image_layout must be thumbnail-left|image-top")
 			return
 		}
 		// Issue #501: the theme's logo_url is rendered into a buyer-facing
@@ -1487,8 +1487,8 @@ func (h *RESTHandlers) publishForm(w http.ResponseWriter, r *http.Request, actx 
 // `bld.noProductsWarn` and never prints this prose.
 func writePublishNeedsAck(w http.ResponseWriter) {
 	writeJSON(w, http.StatusConflict, map[string]any{
-		"error": "Borang bayaran ini tiada produk — ia tidak boleh menerima bayaran " +
-			"dan tidak mengumpul apa-apa. Tambah produk dahulu, atau sahkan untuk teruskan.",
+		"error": "This payment form has no products — it cannot accept payment " +
+			"and will not collect anything. Add a product first, or confirm to continue.",
 		"code":         dbstore.PublishWarningNoProducts,
 		"requires_ack": true,
 	})
@@ -1574,12 +1574,12 @@ func (h *RESTHandlers) setFormStatus(w http.ResponseWriter, r *http.Request, act
 		}
 	case dbstore.FormStatusPrivate:
 		if len(in.Password) < 4 {
-			writeErr(w, http.StatusBadRequest, "password mesti sekurang-kurangnya 4 aksara")
+			writeErr(w, http.StatusBadRequest, "the password must be at least 4 characters")
 			return
 		}
 		hash, err := auth.HashPassword(in.Password)
 		if err != nil {
-			writeErr(w, http.StatusInternalServerError, "gagal hash password")
+			writeErr(w, http.StatusInternalServerError, "failed to hash the password")
 			return
 		}
 		if err := h.Forms.SetStatusWithPassword(r.Context(), actx.Account.ID, id, in.Status, hash); err != nil {
@@ -1587,7 +1587,7 @@ func (h *RESTHandlers) setFormStatus(w http.ResponseWriter, r *http.Request, act
 			return
 		}
 	default:
-		writeErr(w, http.StatusBadRequest, "status mesti draft|private|published")
+		writeErr(w, http.StatusBadRequest, "status must be draft|private|published")
 		return
 	}
 	// THE EDGE. The row is written above; the artefacts the CDN cached while this
@@ -1729,7 +1729,7 @@ func (h *RESTHandlers) restoreForm(w http.ResponseWriter, r *http.Request, actx 
 	if err := h.Forms.Restore(r.Context(), actx.Account.ID, formID); err != nil {
 		if errors.Is(err, dbstore.ErrFormSlugTaken) {
 			writeErr(w, http.StatusConflict,
-				"tidak boleh dipulihkan: slug borang ini telah diambil borang lain — tukar slug borang itu dahulu, kemudian cuba pulihkan semula")
+				"cannot be restored: this form's slug has been taken by another form — change that form's slug first, then try restoring again")
 			return
 		}
 		respondErr(w, r, err)
@@ -1757,7 +1757,7 @@ func (h *RESTHandlers) purgeForm(w http.ResponseWriter, r *http.Request, actx *A
 		ConfirmSlug string `json:"confirm_slug"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "payload tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	// Read the trashed form to compare the confirmation slug. GetTrashed is
@@ -1770,7 +1770,7 @@ func (h *RESTHandlers) purgeForm(w http.ResponseWriter, r *http.Request, actx *A
 	}
 	if strings.TrimSpace(in.ConfirmSlug) != f.Slug {
 		writeErr(w, http.StatusBadRequest,
-			"taip slug borang ("+f.Slug+") untuk sahkan pemadaman kekal")
+			"type the form slug ("+f.Slug+") to confirm the permanent deletion")
 		return
 	}
 	if err := h.Forms.Purge(r.Context(), actx.Account.ID, formID); err != nil {
@@ -1780,7 +1780,7 @@ func (h *RESTHandlers) purgeForm(w http.ResponseWriter, r *http.Request, actx *A
 				n = 0
 			}
 			writeJSON(w, http.StatusConflict, map[string]any{
-				"error":       "borang ini mempunyai jualan — sejarah jualan tidak boleh dimusnahkan dengan memadam borang. Ia kekal dalam tong sampah.",
+				"error":       "this form has sales — sales history cannot be destroyed by deleting the form. It stays in the bin.",
 				"code":        CodeFormHasSales,
 				"sales_count": n,
 			})
@@ -1821,15 +1821,15 @@ func (h *RESTHandlers) bulkForms(w http.ResponseWriter, r *http.Request, actx *A
 		return
 	}
 	if in.Action != "publish" && in.Action != "draft" && in.Action != "delete" {
-		writeErr(w, http.StatusBadRequest, "action mesti publish|draft|delete")
+		writeErr(w, http.StatusBadRequest, "action must be publish|draft|delete")
 		return
 	}
 	if len(in.IDs) == 0 {
-		writeErr(w, http.StatusBadRequest, "ids wajib")
+		writeErr(w, http.StatusBadRequest, "ids are required")
 		return
 	}
 	if len(in.IDs) > 500 {
-		writeErr(w, http.StatusBadRequest, "ids terlalu banyak (maks 500)")
+		writeErr(w, http.StatusBadRequest, "too many ids (max 500)")
 		return
 	}
 	// Dedupe + keep only valid UUIDs; malformed ids are ignored, not fatal.
@@ -1847,7 +1847,7 @@ func (h *RESTHandlers) bulkForms(w http.ResponseWriter, r *http.Request, actx *A
 		ids = append(ids, id)
 	}
 	if len(ids) == 0 {
-		writeErr(w, http.StatusBadRequest, "ids mesti uuid")
+		writeErr(w, http.StatusBadRequest, "ids must be uuid")
 		return
 	}
 	// Card t_fadfe9f7: a bulk publish must not be a way around the workspace
@@ -1929,9 +1929,9 @@ func (h *RESTHandlers) bulkForms(w http.ResponseWriter, r *http.Request, actx *A
 			if len(needsProd) > 0 {
 				if !in.Acknowledge {
 					writeJSON(w, http.StatusConflict, map[string]any{
-						"error": "Sebahagian borang bayaran tiada produk, jadi ia tidak " +
-							"diterbitkan. Borang itu tidak mengumpul apa-apa sehingga produk " +
-							"ditambah — tambah produk dahulu, atau sahkan untuk teruskan.",
+						"error": "Some payment forms have no products, so they are not " +
+							"published. The form does not collect anything until a product is " +
+							"added — add a product first, or confirm to continue.",
 						"code":           dbstore.PublishWarningNoProducts,
 						"requires_ack":   true,
 						"needs_products": needsProd,
@@ -1974,8 +1974,8 @@ func (h *RESTHandlers) bulkForms(w http.ResponseWriter, r *http.Request, actx *A
 	}
 	if len(needsProducts) > 0 {
 		out["needs_products"] = needsProducts
-		out["needs_products_reason"] = "borang bayaran tanpa produk — ia diterbitkan, " +
-			"tetapi tidak boleh menerima bayaran dan tidak mengumpul apa-apa sehingga produk ditambah"
+		out["needs_products_reason"] = "a payment form without a product is still published, " +
+			"but cannot accept payment and does not collect anything until a product is added"
 	}
 	writeJSON(w, http.StatusOK, withEdgeFields(out, edge))
 }
@@ -2010,7 +2010,7 @@ func (h *RESTHandlers) createKey(w http.ResponseWriter, r *http.Request, actx *A
 		Scopes []string `json:"scopes"`
 	}
 	if err := decodeJSON(r, &in); err != nil || in.Name == "" {
-		writeErr(w, http.StatusBadRequest, "nama key wajib")
+		writeErr(w, http.StatusBadRequest, "key name is required")
 		return
 	}
 	if len(in.Scopes) == 0 {
@@ -2031,7 +2031,7 @@ func (h *RESTHandlers) createKey(w http.ResponseWriter, r *http.Request, actx *A
 	// The raw key is shown exactly once.
 	respond(w, http.StatusCreated, map[string]any{
 		"id": k.ID, "name": k.Name, "scopes": k.Scopes, "key": raw,
-		"note": "Simpan key ini sekarang — ia tidak akan dipapar lagi.",
+		"note": "Save this key now — it will not be shown again.",
 	})
 }
 
@@ -2469,7 +2469,7 @@ func (h *RESTHandlers) saleEmailStatus(w http.ResponseWriter, r *http.Request, a
 	ref := r.PathValue("ref")
 	sale, err := h.Sales.ByRefCode(r.Context(), ref)
 	if err != nil || sale.AccountID != actx.Account.ID {
-		writeErr(w, http.StatusNotFound, "jualan tidak dijumpai")
+		writeErr(w, http.StatusNotFound, "sale not found")
 		return
 	}
 	type eventOut struct {
@@ -2504,13 +2504,13 @@ func (h *RESTHandlers) captureSale(w http.ResponseWriter, r *http.Request, actx 
 		return
 	}
 	if h.Pay == nil {
-		writeErr(w, http.StatusServiceUnavailable, "pembayaran tidak aktif")
+		writeErr(w, http.StatusServiceUnavailable, "payment is not active")
 		return
 	}
 	ref := r.PathValue("ref")
 	sale, err := h.Sales.ByRefCode(r.Context(), ref)
 	if err != nil || sale.AccountID != actx.Account.ID {
-		writeErr(w, http.StatusNotFound, "jualan tidak dijumpai")
+		writeErr(w, http.StatusNotFound, "sale not found")
 		return
 	}
 	var in struct {
@@ -2536,13 +2536,13 @@ func (h *RESTHandlers) releaseSale(w http.ResponseWriter, r *http.Request, actx 
 		return
 	}
 	if h.Pay == nil {
-		writeErr(w, http.StatusServiceUnavailable, "pembayaran tidak aktif")
+		writeErr(w, http.StatusServiceUnavailable, "payment is not active")
 		return
 	}
 	ref := r.PathValue("ref")
 	sale, err := h.Sales.ByRefCode(r.Context(), ref)
 	if err != nil || sale.AccountID != actx.Account.ID {
-		writeErr(w, http.StatusNotFound, "jualan tidak dijumpai")
+		writeErr(w, http.StatusNotFound, "sale not found")
 		return
 	}
 	if err := h.Pay.ReleaseSale(r.Context(), sale); err != nil {
@@ -2584,13 +2584,13 @@ func (h *RESTHandlers) refundSale(w http.ResponseWriter, r *http.Request, actx *
 		return
 	}
 	if h.Pay == nil {
-		writeErr(w, http.StatusServiceUnavailable, "pembayaran tidak aktif")
+		writeErr(w, http.StatusServiceUnavailable, "payment is not active")
 		return
 	}
 	ref := r.PathValue("ref")
 	sale, err := h.Sales.ByRefCode(r.Context(), ref)
 	if err != nil || sale.AccountID != actx.Account.ID {
-		writeErr(w, http.StatusNotFound, "jualan tidak dijumpai")
+		writeErr(w, http.StatusNotFound, "sale not found")
 		return
 	}
 	var in struct {
@@ -2647,7 +2647,7 @@ func (h *RESTHandlers) bulkCaptureSales(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	if h.Pay == nil {
-		writeErr(w, http.StatusServiceUnavailable, "pembayaran tidak aktif")
+		writeErr(w, http.StatusServiceUnavailable, "payment is not active")
 		return
 	}
 	var in struct {
@@ -2659,11 +2659,11 @@ func (h *RESTHandlers) bulkCaptureSales(w http.ResponseWriter, r *http.Request, 
 	if len(in.Refs) > 0 && string(in.Refs) != `"all"` {
 		var refs []string
 		if err := json.Unmarshal(in.Refs, &refs); err != nil {
-			writeErr(w, http.StatusBadRequest, "refs mesti array atau \"all\"")
+			writeErr(w, http.StatusBadRequest, "refs must be an array or \"all\"")
 			return
 		}
 		if len(refs) > 200 {
-			writeErr(w, http.StatusBadRequest, "refs terlalu banyak (maks 200)")
+			writeErr(w, http.StatusBadRequest, "too many refs (max 200)")
 			return
 		}
 		for _, ref := range refs {
@@ -2692,7 +2692,7 @@ func (h *RESTHandlers) bulkCaptureSales(w http.ResponseWriter, r *http.Request, 
 	for _, sale := range sales {
 		res := result{RefCode: sale.RefCode}
 		if !sale.SkipCapture || sale.CapturedAt != nil || sale.ChipPurchaseID == "" {
-			res.Error = "bukan authorisasi yang menunggu capture"
+			res.Error = "not an authorization awaiting capture"
 		} else if err := h.Pay.CaptureSale(r.Context(), sale, nil); err != nil {
 			recordPaymentFailure("bulk_capture")
 			res.Error = err.Error()
@@ -2723,7 +2723,7 @@ func (h *RESTHandlers) confirmSale(w http.ResponseWriter, r *http.Request, actx 
 	ref := r.PathValue("ref")
 	sale, err := h.Sales.ByRefCode(r.Context(), ref)
 	if err != nil || sale.AccountID != actx.Account.ID {
-		writeErr(w, http.StatusNotFound, "jualan tidak dijumpai")
+		writeErr(w, http.StatusNotFound, "sale not found")
 		return
 	}
 	if err := h.Sales.SetStatus(r.Context(), sale.ID, dbstore.SaleConfirmed); err != nil {

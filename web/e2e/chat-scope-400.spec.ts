@@ -164,7 +164,7 @@ async function stubAPI(page: Page, decisionStatus: number, decisionCode = "") {
       : r.fulfill(json({ reply: "Here is the change I would make.", proposals: [PROPOSAL] })),
   );
   const statusText: Record<number, string> = {
-    400: "skop workspace diperlukan — pilih workspace dahulu",
+    400: "a workspace scope is required — pick a workspace first",
     409: "cadangan ini sudah luput atau telah digunakan",
     429: "had pengesahan dicapai",
     500: "ralat dalaman",
@@ -210,7 +210,7 @@ const UNEXECUTABLE_CODE = PROPOSAL_ARGS_INVALID_CODE;
  * must carry the shape a real server sends, so this test proves the page tells
  * the live token from the dead one.
  */
-const UNEXECUTABLE_WIRE_TEXT = "cadangan itu tidak boleh dilaksanakan — minta pembantu menyediakan kad baharu";
+const UNEXECUTABLE_WIRE_TEXT = "that proposal cannot be carried out — ask the assistant to prepare a new card";
 
 /**
  * The scope refusal's code, read out of the WEB constant that mirrors the server's
@@ -234,7 +234,7 @@ const NON_SCOPE_400_CODE = "request.badRequest";
  * deliberately NOT the scope sentence: the stub must carry the shape a real server
  * sends, or the test would prove nothing about the page telling them apart.
  */
-const NON_SCOPE_400_WIRE_TEXT = "perlu peranan manage atau admin dalam workspace ini";
+const NON_SCOPE_400_WIRE_TEXT = "you need the manage or admin role dalam workspace ini";
 
 /**
  * The ROLE refusal (t_1900adef). Same 400, same scoped request shape, and the same

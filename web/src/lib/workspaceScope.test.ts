@@ -3,7 +3,7 @@
 // dashboard with no workspace at all.
 //
 // THE REPORTED BUG (Wan, 2026-09-20). Fresh register → try to create a form →
-// "workspace tidak dijumpai". The sequence from prod:
+// "workspace not found". The sequence from prod:
 //
 //   login                 -> 200
 //   GET  /v1/workspaces   -> 200     (the list answered fine: zero workspaces)
@@ -194,7 +194,7 @@ test("a foreign slug is dropped when the caller has NO workspace, and never sent
     result,
     "",
     "clearUnknownWorkspaceScope kept a slug that is not in the workspace list — " +
-      "that slug is what the API rejects with 403 \"workspace tidak dijumpai\"",
+      "that slug is what the API rejects with 403 \"workspace not found\"",
   );
   assert.equal(
     store.get("jf_workspace"),
@@ -738,7 +738,7 @@ test("the ask's create path is the endpoint the Go side serves, with the same st
   );
   // The statuses the client maps are the statuses the handler writes.
   assert.ok(
-    goRestWorkspaces.includes('writeErr(w, http.StatusConflict, "slug sudah digunakan")'),
+    goRestWorkspaces.includes('writeErr(w, http.StatusConflict, "slug already in use")'),
     "the handler no longer answers 409 for a taken slug — the client's slugTaken branch is dead",
   );
   // The handler still answers 400 for a bad slug — written from the package's
@@ -757,7 +757,7 @@ test("the ask's create path is the endpoint the Go side serves, with the same st
   // declaration, or a re-word would silently drop the code and the dashboard
   // would fall back to its generic 400 sentence (#6177).
   assert.ok(
-    goRestErrors.includes('workspaceSlugLengthMessage = "slug 3-40 aksara"'),
+    goRestErrors.includes('workspaceSlugLengthMessage = "slug 3-40 characters"'),
     "the slug-length literal moved or changed — the message→code table in errcode.go keys on this " +
       "exact string, so a rename silently drops the code and the dashboard falls back to its " +
       "generic 400 sentence",

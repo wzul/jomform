@@ -36,7 +36,7 @@ const invalidSlugMessage = "form slug must be 1-40 characters of a-z, 0-9 or -"
 // may live in — a Section (or raw-HTML) block, or a Text block written under
 // the old content model. A message that said "one text block" would tell the
 // merchant to add a field LABEL and publish a card reading "Nama anda".
-const templateNeedMetadataWire = "template perlu category dan satu blok description (Section atau text) sebelum diterbitkan ke galeri"
+const templateNeedMetadataWire = "a template needs a category and one description block (Section or text) before it can be published to the gallery"
 
 // The workspace slug rule's wire messages, declared HERE as literals for the
 // same reason invalidSlugMessage is (above): errcode.go's message→code table
@@ -50,9 +50,9 @@ const templateNeedMetadataWire = "template perlu category dan satu blok descript
 // sentinel is the rule's wording), and TestWorkspaceSlugWireMessagesAreTheStores
 // pins the two equal so the wire wording cannot drift from the store's.
 const (
-	workspaceSlugLengthMessage = "slug 3-40 aksara"
-	workspaceSlugCharsMessage  = "slug: a-z, 0-9, dash sahaja"
-	workspaceSlugTailMessage   = "slug tidak sah"
+	workspaceSlugLengthMessage = "slug 3-40 characters"
+	workspaceSlugCharsMessage  = "slug: a-z, 0-9, dash only"
+	workspaceSlugTailMessage   = "invalid slug"
 )
 
 // errorClass buckets an error into a stable, low-cardinality class used for
@@ -150,11 +150,11 @@ func respondErr(w http.ResponseWriter, r *http.Request, err error) {
 		errors.Is(err, dbstore.ErrWebhookNotFound),
 		errors.Is(err, dbstore.ErrWorkspaceNotFound),
 		errors.Is(err, payments.ErrNotFound):
-		writeErr(w, http.StatusNotFound, "tidak dijumpai")
+		writeErr(w, http.StatusNotFound, "not found")
 	case errors.Is(err, dbstore.ErrEmailTaken):
-		writeErr(w, http.StatusConflict, "emel sudah didaftarkan")
+		writeErr(w, http.StatusConflict, "email already registered")
 	case errors.Is(err, dbstore.ErrOutOfStock):
-		writeErr(w, http.StatusConflict, "produk telah habis (out of stock)")
+		writeErr(w, http.StatusConflict, "product is sold out (out of stock)")
 	case errors.Is(err, dbstore.ErrSlugTaken):
 		// A form's URL slug is unique per workspace: a rename onto a slug
 		// another live form already serves is refused with the reason, rather
@@ -164,7 +164,7 @@ func respondErr(w http.ResponseWriter, r *http.Request, err error) {
 		// machine `code` the dashboard translates and keeps the prose for
 		// API-key/curl/MCP callers. There is deliberately no local
 		// writeCodedErr here — one mechanism, so the two surfaces cannot drift.
-		writeErr(w, http.StatusConflict, "slug sudah digunakan oleh borang lain dalam workspace ini")
+		writeErr(w, http.StatusConflict, "the slug is already used by another form in this workspace")
 	case errors.Is(err, dbstore.ErrInvalidSlug):
 		// The slug is not a usable URL segment. The store's sentinel text IS the
 		// rule (1-40 chars of a-z, 0-9, dash), so it is the honest wire message;
@@ -191,7 +191,7 @@ func respondErr(w http.ResponseWriter, r *http.Request, err error) {
 		writeErr(w, http.StatusBadRequest,
 			templateNeedMetadataWire)
 	case errors.Is(err, payments.ErrNotConfigured):
-		writeErr(w, http.StatusBadRequest, "chip belum dikonfigurasi akaun ini")
+		writeErr(w, http.StatusBadRequest, "CHIP is not configured for this account")
 	default:
 		logError(r, "internal_error", err)
 		writeErr(w, http.StatusInternalServerError, "internal error")

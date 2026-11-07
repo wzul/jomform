@@ -750,7 +750,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -803,7 +803,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -856,7 +856,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "503": {
             "content": {
@@ -919,7 +919,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "429": {
             "content": {
@@ -998,7 +998,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "429": {
             "content": {
@@ -1077,7 +1077,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "429": {
             "content": {
@@ -1144,7 +1144,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1198,7 +1198,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1251,7 +1251,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1313,7 +1313,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1376,7 +1376,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1440,7 +1440,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1515,7 +1515,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1590,7 +1590,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1665,7 +1665,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1729,7 +1729,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1781,7 +1781,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1833,7 +1833,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1886,7 +1886,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1938,7 +1938,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -1992,7 +1992,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -2045,7 +2045,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "503": {
             "content": {
@@ -2107,7 +2107,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "503": {
             "content": {
@@ -2171,7 +2171,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "503": {
             "content": {
@@ -2246,7 +2246,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "503": {
             "content": {
@@ -2299,7 +2299,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -2360,7 +2360,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -2424,7 +2424,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -2502,7 +2502,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -2556,7 +2556,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -2620,7 +2620,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -2682,7 +2682,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -2754,7 +2754,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -2818,7 +2818,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -2892,7 +2892,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -2956,7 +2956,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3029,7 +3029,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3093,7 +3093,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3166,7 +3166,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3230,7 +3230,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3293,7 +3293,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3366,7 +3366,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3430,7 +3430,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3503,7 +3503,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3567,7 +3567,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3640,7 +3640,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3705,7 +3705,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3778,7 +3778,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3851,7 +3851,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -3933,7 +3933,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4008,7 +4008,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4084,7 +4084,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4149,7 +4149,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4214,7 +4214,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4289,7 +4289,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4364,7 +4364,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4439,7 +4439,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4503,7 +4503,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4566,7 +4566,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4641,7 +4641,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4693,7 +4693,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4755,7 +4755,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4818,7 +4818,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4871,7 +4871,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4925,7 +4925,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -4989,7 +4989,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5054,7 +5054,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5119,7 +5119,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5172,7 +5172,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5233,7 +5233,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5297,7 +5297,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5351,7 +5351,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5415,7 +5415,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5476,7 +5476,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5548,7 +5548,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5624,7 +5624,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5689,7 +5689,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5754,7 +5754,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "503": {
             "content": {
@@ -5807,7 +5807,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5870,7 +5870,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -5924,7 +5924,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6000,7 +6000,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6064,7 +6064,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6128,7 +6128,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6204,7 +6204,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6268,7 +6268,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6321,7 +6321,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6372,7 +6372,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6434,7 +6434,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6487,7 +6487,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6538,7 +6538,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6600,7 +6600,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6653,7 +6653,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6715,7 +6715,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6768,7 +6768,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6830,7 +6830,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6883,7 +6883,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6945,7 +6945,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -6999,7 +6999,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7054,7 +7054,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7117,7 +7117,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7171,7 +7171,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7247,7 +7247,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7312,7 +7312,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7364,7 +7364,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7428,7 +7428,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7480,7 +7480,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7544,7 +7544,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7596,7 +7596,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7661,7 +7661,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7725,7 +7725,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7800,7 +7800,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7852,7 +7852,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7905,7 +7905,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -7967,7 +7967,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8030,7 +8030,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8092,7 +8092,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8165,7 +8165,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8228,7 +8228,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8282,7 +8282,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8350,7 +8350,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8418,7 +8418,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8484,7 +8484,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8545,7 +8545,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8608,7 +8608,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8680,7 +8680,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8743,7 +8743,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8816,7 +8816,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {
@@ -8889,7 +8889,7 @@ export const OPENAPI_SPEC: OpenApiSpec = {
                 }
               }
             },
-            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."
+            "description": "Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."
           },
           "403": {
             "content": {

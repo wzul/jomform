@@ -52,7 +52,7 @@ func assertTemplateMiss(t *testing.T, h *RESTHandlers, key, method, path, body, 
 		t.Errorf("%s %s (%s) = %d, want 404 (body=%s)", method, path, what, code, raw)
 		return
 	}
-	if got := tplLookupBody(t, raw)["error"]; got != "tidak dijumpai" {
+	if got := tplLookupBody(t, raw)["error"]; got != "not found" {
 		t.Errorf("%s %s (%s) error = %v, want \"tidak dijumpai\" (body=%s)", method, path, what, got, raw)
 	}
 }

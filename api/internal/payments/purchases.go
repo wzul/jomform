@@ -731,7 +731,7 @@ type RefundResult struct {
 
 // ErrRefundNotRefundable is returned when a refund is attempted on a sale that
 // is not in a refundable state (the pre-existing paid/confirmed guard).
-var ErrRefundNotRefundable = errors.New("jualan bukan dalam status boleh-refund (paid/confirmed)")
+var ErrRefundNotRefundable = errors.New("the sale is not in a refundable status (paid/confirmed)")
 
 // RefundSale issues a refund against a paid sale (issue #407) and records the
 // amount on the sale (issue #518). amountSen nil = full refund of the

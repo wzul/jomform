@@ -249,7 +249,7 @@ export function Shell({
     // server actually returned. `if (!ws.length) return;` used to leave a
     // FOREIGN slug in localStorage when the caller has zero workspaces — the
     // next scoped write then went out as ?workspace=<other tenant> and the API
-    // answered 403 "workspace tidak dijumpai". clearUnknownWorkspaceScope drops
+    // answered 403 "workspace not found". clearUnknownWorkspaceScope drops
     // it (an empty list is a real answer) and is a no-op when there is no list.
     //
     // Every branch below PUBLISHES the resolved slug through
@@ -340,7 +340,7 @@ export function Shell({
     // Clear the per-user cached scope BEFORE the session is destroyed. jf_workspace
     // is never cleared anywhere else, so without this the next user on this
     // browser inherits the previous user's slug and every scoped write 403s
-    // with "workspace tidak dijumpai" — the reported bug. The sweep covers every
+    // with "workspace not found" — the reported bug. The sweep covers every
     // per-user key (lib/workspace.PER_USER_STORAGE_KEYS), not just the one that
     // bit, so a sibling key cannot be inherited the same way.
     clearPerUserStorage();

@@ -938,7 +938,7 @@ func responsesFor(d restRouteDoc) map[string]any {
 		ok: success,
 		"400": errorResponse("The request body or parameters are invalid. " +
 			"Error messages are returned in the API's own words, not a fixed enumeration."),
-		"401": errorResponse("Missing, unknown or revoked credential. Body: {\"error\":\"auth diperlukan\"}."),
+		"401": errorResponse("Missing, unknown or revoked credential. Body: {\"error\":\"authentication required\"}."),
 	}
 	if d.Access != AccessSession {
 		out["403"] = errorResponse("The credential is not allowed to do this: a readonly key on a write, " +

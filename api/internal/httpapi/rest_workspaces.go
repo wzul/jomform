@@ -34,7 +34,7 @@ func (h *RESTHandlers) cnameHost() string {
 	if host := installurl.CNAMEHost(h.BaseURL, h.SelfHosted); host != "" {
 		return host
 	}
-	return "asal pemasangan anda"
+	return "your installation origin"
 }
 
 // workspaceCreatedBody is the POST /v1/workspaces answer. BOTH create branches
@@ -81,7 +81,7 @@ func (h *RESTHandlers) workspaceRenamedBody(res *dbstore.WorkspaceRenameResult) 
 func (h *RESTHandlers) listWorkspaces(w http.ResponseWriter, r *http.Request, actx *AccountCtx) {
 	userID := h.sessionOwnerID(r)
 	if userID == "" {
-		writeErr(w, http.StatusUnauthorized, "auth diperlukan")
+		writeErr(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
 	workspaces, err := h.Workspaces.ByMember(r.Context(), userID)
@@ -135,7 +135,7 @@ func writeWorkspaceSlugReserved(w http.ResponseWriter, verr error) {
 func (h *RESTHandlers) createWorkspace(w http.ResponseWriter, r *http.Request, actx *AccountCtx) {
 	userID := h.sessionOwnerID(r)
 	if userID == "" {
-		writeErr(w, http.StatusUnauthorized, "auth diperlukan")
+		writeErr(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
 	var in struct {
@@ -143,7 +143,7 @@ func (h *RESTHandlers) createWorkspace(w http.ResponseWriter, r *http.Request, a
 		Slug string `json:"slug"`
 	}
 	if err := decodeJSON(r, &in); err != nil || in.Name == "" || in.Slug == "" {
-		writeErr(w, http.StatusBadRequest, "name dan slug wajib")
+		writeErr(w, http.StatusBadRequest, "name and slug are required")
 		return
 	}
 	// ONE shared rule (dbstore.ValidateWorkspaceName) — the rename path calls the
@@ -162,7 +162,7 @@ func (h *RESTHandlers) createWorkspace(w http.ResponseWriter, r *http.Request, a
 	}
 	if name == "" {
 		// A whitespace-only name is still a missing one.
-		writeErr(w, http.StatusBadRequest, "name dan slug wajib")
+		writeErr(w, http.StatusBadRequest, "name and slug are required")
 		return
 	}
 	// ONE shared rule (dbstore.ValidateWorkspaceSlug) — the rename path and both
@@ -236,7 +236,7 @@ func (h *RESTHandlers) createWorkspace(w http.ResponseWriter, r *http.Request, a
 			if err != nil {
 				var pgErr *pgconn.PgError
 				if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-					writeErr(w, http.StatusConflict, "slug sudah digunakan")
+					writeErr(w, http.StatusConflict, "slug already in use")
 					return
 				}
 				respondErr(w, r, err)
@@ -255,7 +255,7 @@ func (h *RESTHandlers) createWorkspace(w http.ResponseWriter, r *http.Request, a
 		var pgErr *pgconn.PgError
 		if errors.Is(err, dbstore.ErrWorkspaceSlugTaken) ||
 			(errors.As(err, &pgErr) && pgErr.Code == "23505") {
-			writeErr(w, http.StatusConflict, "slug sudah digunakan")
+			writeErr(w, http.StatusConflict, "slug already in use")
 			return
 		}
 		respondErr(w, r, err)
@@ -296,11 +296,11 @@ func (h *RESTHandlers) renameWorkspace(w http.ResponseWriter, r *http.Request, a
 		Slug *string `json:"slug"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "payload tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	if in.Name == nil && in.Slug == nil {
-		writeErr(w, http.StatusBadRequest, "name atau slug diperlukan")
+		writeErr(w, http.StatusBadRequest, "name or slug is required")
 		return
 	}
 	s, role, ok := h.workspaceAccessByID(w, r)
@@ -308,7 +308,7 @@ func (h *RESTHandlers) renameWorkspace(w http.ResponseWriter, r *http.Request, a
 		return
 	}
 	if !roleAtLeast(role, dbstore.RoleManage) {
-		writeErr(w, http.StatusForbidden, "perlu peranan manage atau admin")
+		writeErr(w, http.StatusForbidden, "you need the manage or admin role")
 		return
 	}
 	userID := h.sessionOwnerID(r)
@@ -331,11 +331,11 @@ func (h *RESTHandlers) renameWorkspace(w http.ResponseWriter, r *http.Request, a
 		switch {
 		case errors.Is(err, dbstore.ErrWorkspaceSlugNotOwned):
 			writeErr(w, http.StatusForbidden,
-				"hanya pemilik workspace boleh menukar slug — slug ialah alamat awam workspace")
+				"only the workspace owner can change the slug — the slug is the workspace's public address")
 			return
 		case errors.Is(err, dbstore.ErrWorkspaceSlugTaken),
 			errors.As(err, &pgErr) && pgErr.Code == "23505":
-			writeErr(w, http.StatusConflict, "slug sudah digunakan")
+			writeErr(w, http.StatusConflict, "slug already in use")
 			return
 		case errors.Is(err, dbstore.ErrWorkspaceNameLength):
 			// The name-cap message IS dbstore.ErrWorkspaceNameLength's text, so
@@ -366,10 +366,10 @@ func (h *RESTHandlers) renameWorkspace(w http.ResponseWriter, r *http.Request, a
 			writeWorkspaceSlugReserved(w, err)
 			return
 		case errors.Is(err, dbstore.ErrWorkspaceNoChange):
-			writeErr(w, http.StatusBadRequest, "tiada perubahan")
+			writeErr(w, http.StatusBadRequest, "no changes")
 			return
 		case errors.Is(err, dbstore.ErrWorkspaceNotFound):
-			writeErr(w, http.StatusNotFound, "workspace tidak dijumpai")
+			writeErr(w, http.StatusNotFound, "workspace not found")
 			return
 		}
 		respondErr(w, r, err)
@@ -392,22 +392,22 @@ func (h *RESTHandlers) renameWorkspace(w http.ResponseWriter, r *http.Request, a
 func (h *RESTHandlers) workspaceAccessByID(w http.ResponseWriter, r *http.Request) (*dbstore.Workspace, string, bool) {
 	sID := r.PathValue("id")
 	if _, perr := uuid.Parse(sID); perr != nil {
-		writeErr(w, http.StatusBadRequest, "id tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid id")
 		return nil, "", false
 	}
 	userID := h.sessionOwnerID(r)
 	if userID == "" {
-		writeErr(w, http.StatusUnauthorized, "auth diperlukan")
+		writeErr(w, http.StatusUnauthorized, "authentication required")
 		return nil, "", false
 	}
 	s, err := h.Workspaces.ByID(r.Context(), sID)
 	if err != nil || s == nil {
-		writeErr(w, http.StatusNotFound, "workspace tidak dijumpai")
+		writeErr(w, http.StatusNotFound, "workspace not found")
 		return nil, "", false
 	}
 	acc, ok, err := h.Workspaces.AccessByID(r.Context(), sID, userID)
 	if err != nil || !ok {
-		writeErr(w, http.StatusForbidden, "bukan workspace anda")
+		writeErr(w, http.StatusForbidden, "not your workspace")
 		return nil, "", false
 	}
 	return s, acc.Role, true
@@ -448,12 +448,12 @@ func (h *RESTHandlers) deleteWorkspace(w http.ResponseWriter, r *http.Request, a
 		return
 	}
 	if role != dbstore.RoleAdmin {
-		writeErr(w, http.StatusForbidden, "hanya pemilik workspace boleh memadamnya")
+		writeErr(w, http.StatusForbidden, "only the workspace owner can delete it")
 		return
 	}
 	userID := h.sessionOwnerID(r)
 	if userID == "" || s.Owner != userID {
-		writeErr(w, http.StatusForbidden, "hanya pemilik workspace boleh memadamnya")
+		writeErr(w, http.StatusForbidden, "only the workspace owner can delete it")
 		return
 	}
 	// Typed confirmation: {"confirm_slug":"<slug>"}. A missing or mismatching
@@ -462,12 +462,12 @@ func (h *RESTHandlers) deleteWorkspace(w http.ResponseWriter, r *http.Request, a
 		ConfirmSlug string `json:"confirm_slug"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "payload tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	if strings.TrimSpace(in.ConfirmSlug) != s.Slug {
 		writeErr(w, http.StatusBadRequest,
-			"taip slug workspace ("+s.Slug+") untuk sahkan pemadaman")
+			"type the workspace slug ("+s.Slug+") to confirm the deletion")
 		return
 	}
 	trashed, err := h.Workspaces.Delete(r.Context(), s.ID, userID, actx.KeyID)
@@ -477,14 +477,14 @@ func (h *RESTHandlers) deleteWorkspace(w http.ResponseWriter, r *http.Request, a
 			switch de.Reason {
 			case "last_workspace":
 				writeErr(w, http.StatusBadRequest,
-					"anda perlu sekurang-kurangnya satu workspace — cipta workspace baharu dahulu")
+					"you need at least one workspace — create a new workspace first")
 			default:
-				writeErr(w, http.StatusForbidden, "hanya pemilik workspace boleh memadamnya")
+				writeErr(w, http.StatusForbidden, "only the workspace owner can delete it")
 			}
 			return
 		}
 		if errors.Is(err, dbstore.ErrWorkspaceNotFound) {
-			writeErr(w, http.StatusNotFound, "workspace tidak dijumpai")
+			writeErr(w, http.StatusNotFound, "workspace not found")
 			return
 		}
 		respondErr(w, r, err)
@@ -775,7 +775,7 @@ func (h *RESTHandlers) saveWorkspaceSettings(w http.ResponseWriter, r *http.Requ
 		SpamJudgeEnabled *bool `json:"spam_judge_enabled"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "payload tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	// Issue #501: ONE shared scheme rule for every caller-supplied URL field
@@ -807,7 +807,7 @@ func (h *RESTHandlers) saveWorkspaceSettings(w http.ResponseWriter, r *http.Requ
 	// Issue #185: currency must be a supported code (default MYR). Empty is
 	// treated as "keep current" by the read-modify-write below.
 	if in.Currency != "" && !dbstore.IsSupportedCurrency(in.Currency) {
-		writeErr(w, http.StatusBadRequest, "mata wang tidak disokong")
+		writeErr(w, http.StatusBadRequest, "unsupported currency")
 		return
 	}
 	// Language placement: the workspace's buyer-facing default language must be
@@ -816,7 +816,7 @@ func (h *RESTHandlers) saveWorkspaceSettings(w http.ResponseWriter, r *http.Requ
 	// silently persisted (a stored "fr" would leave the storefront on a language
 	// the renderer has no strings for).
 	if in.DefaultLang != "" && !dbstore.ValidProfileLang(in.DefaultLang) {
-		writeErr(w, http.StatusBadRequest, "bahasa tidak disokong")
+		writeErr(w, http.StatusBadRequest, "unsupported language")
 		return
 	}
 	s, role, ok := h.workspaceAccessByID(w, r)
@@ -824,7 +824,7 @@ func (h *RESTHandlers) saveWorkspaceSettings(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if !roleAtLeast(role, dbstore.RoleManage) {
-		writeErr(w, http.StatusForbidden, "perlu peranan manage atau admin")
+		writeErr(w, http.StatusForbidden, "you need the manage or admin role")
 		return
 	}
 	// Read-modify-write: omitted fields keep their current value (issue #185
@@ -932,7 +932,7 @@ func (h *RESTHandlers) saveWorkspaceEmailSettings(w http.ResponseWriter, r *http
 		HTML                *bool  `json:"html"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "payload tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	s, role, ok := h.workspaceAccessByID(w, r)
@@ -940,7 +940,7 @@ func (h *RESTHandlers) saveWorkspaceEmailSettings(w http.ResponseWriter, r *http
 		return
 	}
 	if !roleAtLeast(role, dbstore.RoleManage) {
-		writeErr(w, http.StatusForbidden, "perlu peranan manage atau admin")
+		writeErr(w, http.StatusForbidden, "you need the manage or admin role")
 		return
 	}
 	// Read-modify-write: omitted fields keep their current value.
@@ -983,7 +983,7 @@ func (h *RESTHandlers) saveWorkspaceEmailSettings(w http.ResponseWriter, r *http
 func (h *RESTHandlers) listTrashedWorkspaces(w http.ResponseWriter, r *http.Request, _ *AccountCtx) {
 	userID := h.sessionOwnerID(r)
 	if userID == "" {
-		writeErr(w, http.StatusUnauthorized, "auth diperlukan")
+		writeErr(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
 	list, err := h.Workspaces.ListTrashed(r.Context(), userID)
@@ -1030,19 +1030,19 @@ func (h *RESTHandlers) listTrashedWorkspaces(w http.ResponseWriter, r *http.Requ
 func (h *RESTHandlers) restoreWorkspace(w http.ResponseWriter, r *http.Request, _ *AccountCtx) {
 	userID := h.sessionOwnerID(r)
 	if userID == "" {
-		writeErr(w, http.StatusUnauthorized, "auth diperlukan")
+		writeErr(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
 	workspaceID := r.PathValue("id")
 	if err := h.Workspaces.Restore(r.Context(), workspaceID, userID); err != nil {
 		if errors.Is(err, dbstore.ErrWorkspaceSlugTaken) {
 			writeErr(w, http.StatusConflict,
-				"tidak boleh dipulihkan: slug workspace ini telah diambil workspace lain — "+
-					"tukar slug workspace itu dahulu, kemudian cuba pulihkan semula")
+				"cannot be restored: this workspace's slug has been taken by another workspace — "+
+					"change that workspace's slug first, then try restoring again")
 			return
 		}
 		if errors.Is(err, dbstore.ErrWorkspaceNotFound) {
-			writeErr(w, http.StatusNotFound, "workspace tidak dijumpai dalam tong sampah")
+			writeErr(w, http.StatusNotFound, "workspace not found in the bin")
 			return
 		}
 		respondErr(w, r, err)
@@ -1098,7 +1098,7 @@ func (h *RESTHandlers) restoreWorkspace(w http.ResponseWriter, r *http.Request, 
 func (h *RESTHandlers) purgeWorkspace(w http.ResponseWriter, r *http.Request, _ *AccountCtx) {
 	userID := h.sessionOwnerID(r)
 	if userID == "" {
-		writeErr(w, http.StatusUnauthorized, "auth diperlukan")
+		writeErr(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
 	workspaceID := r.PathValue("id")
@@ -1106,7 +1106,7 @@ func (h *RESTHandlers) purgeWorkspace(w http.ResponseWriter, r *http.Request, _ 
 		ConfirmSlug string `json:"confirm_slug"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "payload tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	// Read the BINNED workspace to compare the confirmation slug. TrashedByID is
@@ -1114,7 +1114,7 @@ func (h *RESTHandlers) purgeWorkspace(w http.ResponseWriter, r *http.Request, _ 
 	s, err := h.Workspaces.TrashedByID(r.Context(), workspaceID)
 	if err != nil {
 		if errors.Is(err, dbstore.ErrWorkspaceNotFound) {
-			writeErr(w, http.StatusNotFound, "workspace tidak dijumpai dalam tong sampah")
+			writeErr(w, http.StatusNotFound, "workspace not found in the bin")
 			return
 		}
 		respondErr(w, r, err)
@@ -1122,12 +1122,12 @@ func (h *RESTHandlers) purgeWorkspace(w http.ResponseWriter, r *http.Request, _ 
 	}
 	// Owner-only, matching who may bin and restore it.
 	if s.Owner != userID {
-		writeErr(w, http.StatusForbidden, "hanya pemilik workspace boleh memadamnya")
+		writeErr(w, http.StatusForbidden, "only the workspace owner can delete it")
 		return
 	}
 	if strings.TrimSpace(in.ConfirmSlug) != s.Slug {
 		writeErr(w, http.StatusBadRequest,
-			"taip slug workspace ("+s.Slug+") untuk sahkan pemadaman kekal")
+			"type the workspace slug ("+s.Slug+") to confirm the permanent deletion")
 		return
 	}
 	purged, err := h.Workspaces.Purge(r.Context(), workspaceID, userID)
@@ -1138,15 +1138,15 @@ func (h *RESTHandlers) purgeWorkspace(w http.ResponseWriter, r *http.Request, _ 
 				sales = counts["sales"]
 			}
 			writeJSON(w, http.StatusConflict, map[string]any{
-				"error": "workspace ini mempunyai jualan — sejarah jualan tidak boleh dimusnahkan " +
-					"dengan memadam workspace. Ia kekal dalam tong sampah.",
+				"error": "this workspace has sales — sales history cannot be destroyed " +
+					"by deleting the workspace. It stays in the bin.",
 				"code":        CodeWorkspaceHasSales,
 				"sales_count": sales,
 			})
 			return
 		}
 		if errors.Is(err, dbstore.ErrWorkspaceNotFound) {
-			writeErr(w, http.StatusNotFound, "workspace tidak dijumpai dalam tong sampah")
+			writeErr(w, http.StatusNotFound, "workspace not found in the bin")
 			return
 		}
 		respondErr(w, r, err)

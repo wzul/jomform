@@ -172,7 +172,7 @@ const feeAcknowledgementText = payments.FeeAcknowledgementText
 // the merchant sees what they saved) plus the acknowledgement state.
 func (h *RESTHandlers) getFeeSettings(w http.ResponseWriter, r *http.Request, actx *AccountCtx) {
 	if h.PaymentFees == nil {
-		writeErr(w, http.StatusServiceUnavailable, "tetapan caj tidak tersedia")
+		writeErr(w, http.StatusServiceUnavailable, "fee settings are not available")
 		return
 	}
 	wsID, err := h.PaymentFees.WorkspaceIDForAccount(r.Context(), actx.Account.ID)
@@ -226,7 +226,7 @@ func (h *RESTHandlers) putFeeSettings(w http.ResponseWriter, r *http.Request, ac
 		return
 	}
 	if h.PaymentFees == nil {
-		writeErr(w, http.StatusServiceUnavailable, "tetapan caj tidak tersedia")
+		writeErr(w, http.StatusServiceUnavailable, "fee settings are not available")
 		return
 	}
 	var in struct {
@@ -239,7 +239,7 @@ func (h *RESTHandlers) putFeeSettings(w http.ResponseWriter, r *http.Request, ac
 		Acknowledged bool `json:"acknowledged"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "payload tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	wsID, err := h.PaymentFees.WorkspaceIDForAccount(r.Context(), actx.Account.ID)
@@ -291,7 +291,7 @@ func (h *RESTHandlers) putFeeSettings(w http.ResponseWriter, r *http.Request, ac
 		// Switching the fee on without the merchant accepting the disclosure
 		// sentence would let a charge reach a buyer that nobody acknowledged
 		// passing on.
-		writeErr(w, http.StatusBadRequest, "tick pengakuan pendedahan sebelum mengaktifkan caj pemprosesan")
+		writeErr(w, http.StatusBadRequest, "tick the disclosure acknowledgement before enabling the processing fee")
 		return
 	}
 	if enabling {
@@ -322,15 +322,15 @@ func (h *RESTHandlers) putFormFeeOverride(w http.ResponseWriter, r *http.Request
 		Override string `json:"fee_override"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "payload tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	if err := h.Forms.SetFeeOverride(r.Context(), actx.Account.ID, formID, strings.TrimSpace(in.Override)); err != nil {
 		if errors.Is(err, dbstore.ErrFormNotFound) {
-			writeErr(w, http.StatusNotFound, "borang tidak dijumpai")
+			writeErr(w, http.StatusNotFound, "form not found")
 			return
 		}
-		writeErr(w, http.StatusBadRequest, "override caj tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid fee override")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "saved"})
@@ -342,7 +342,7 @@ func (h *RESTHandlers) getFormFeeOverride(w http.ResponseWriter, r *http.Request
 	ov, err := h.Forms.FeeOverrideFor(r.Context(), actx.Account.ID, formID)
 	if err != nil {
 		if errors.Is(err, dbstore.ErrFormNotFound) {
-			writeErr(w, http.StatusNotFound, "borang tidak dijumpai")
+			writeErr(w, http.StatusNotFound, "form not found")
 			return
 		}
 		respondErr(w, r, err)

@@ -720,7 +720,7 @@ func (h *RESTHandlers) authed(next func(http.ResponseWriter, *http.Request, *Acc
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		actx, ok := h.resolve(w, r)
 		if !ok {
-			writeErr(w, http.StatusUnauthorized, "auth diperlukan")
+			writeErr(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
 		ctx := context.WithValue(r.Context(), acctRequestKey{}, actx)

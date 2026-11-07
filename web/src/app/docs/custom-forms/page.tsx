@@ -135,7 +135,8 @@ export default function CustomFormsDocsPage() {
           <strong>field_id is the name.</strong> Every control in the markup must carry that exact
           value in its name attribute — that is how a submitted value is matched to the contract.
           Each id must be non-empty and unique; a save with an empty id, a duplicate id or a type
-          outside the vocabulary is refused, and the refusal says which one it is.
+          outside the vocabulary is refused and says which one (field_id is required, duplicate
+          field_id, invalid field type).
         </li>
         <li>
           <strong>label is what an error names.</strong> The server&apos;s validation message quotes
@@ -157,8 +158,8 @@ export default function CustomFormsDocsPage() {
         field_id has no control the page can read — an input, select or textarea carrying that name,
         or a button carrying a non-empty value — because the buyer&apos;s page can only submit
         controls it can find, and a contract with no control behind it would make every submit fail.
-        The refusal names the field — the message lists the name attributes it could not find — and
-        comes back from the form and template write paths as well as from upsert_form,
+        The refusal names the field (required field missing from the HTML, then the missing name attributes)
+        and comes back from the form and template write paths as well as from upsert_form,
         create_template and update_template. Optional fields need no control at all.
       </p>
       <p className="mt-3 text-sm leading-relaxed text-slate-600">

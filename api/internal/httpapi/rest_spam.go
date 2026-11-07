@@ -77,7 +77,7 @@ func (h *RESTHandlers) unspamSubmission(w http.ResponseWriter, r *http.Request, 
 	id := r.PathValue("id")
 	sub, err := h.Submissions.ByID(r.Context(), id)
 	if err != nil || sub.AccountID != actx.Account.ID {
-		writeErr(w, http.StatusNotFound, "submission tidak dijumpai")
+		writeErr(w, http.StatusNotFound, "submission not found")
 		return
 	}
 	if err := h.Submissions.UnSpam(r.Context(), id); err != nil {
@@ -127,7 +127,7 @@ func (h *RESTHandlers) unspamSale(w http.ResponseWriter, r *http.Request, actx *
 	ref := r.PathValue("ref")
 	sale, err := h.Sales.ByRefCode(r.Context(), ref)
 	if err != nil || sale.AccountID != actx.Account.ID {
-		writeErr(w, http.StatusNotFound, "jualan tidak dijumpai")
+		writeErr(w, http.StatusNotFound, "sale not found")
 		return
 	}
 	if err := h.Sales.UnSpam(r.Context(), sale.ID); err != nil {

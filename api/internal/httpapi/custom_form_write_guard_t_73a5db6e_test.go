@@ -100,7 +100,7 @@ func TestCreateFormRefusesUnsubmittableCustomForm(t *testing.T) {
 			"Storing it is the carded defect: the form answers 400 `Nama is required` "+
 			"on every submit and no buyer can ever satisfy it.", code, raw)
 	}
-	if body := string(raw); !strings.Contains(body, "medan wajib tiada dalam HTML") ||
+	if body := string(raw); !strings.Contains(body, "required field missing from the HTML") ||
 		!strings.Contains(body, `name=\"nama\"`) {
 		t.Errorf("400 body = %s, want it to name the missing control (name=\"nama\")", body)
 	}
@@ -231,7 +231,7 @@ func TestTemplateWritesRefuseUnsubmittableCustomForm(t *testing.T) {
 		t.Fatalf("POST /v1/rest/templates with an unsatisfiable custom form = %d, want 400 (body %s)",
 			code, raw)
 	}
-	if body := string(raw); !strings.Contains(body, "medan wajib tiada dalam HTML") {
+	if body := string(raw); !strings.Contains(body, "required field missing from the HTML") {
 		t.Errorf("400 body = %s, want the customform refusal", body)
 	}
 	// Nothing was stored by the refused create.

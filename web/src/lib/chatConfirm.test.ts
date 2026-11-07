@@ -70,7 +70,7 @@ function goScopeRequiredMessage(): string | null {
 
 /** The exact wire body the server writes for each refusal, as a parsed object. */
 const scopeRefusalBody = {
-  error: "skop workspace diperlukan — pilih workspace dahulu",
+  error: "a workspace scope is required — pick a workspace first",
   code: "workspace.scopeRequired",
 };
 /** Two DIFFERENT 400s, both reachable from /chat/confirm. */
@@ -85,7 +85,7 @@ test("the guard reads the real server and the real page (it cannot pass vacuousl
   );
   assert.equal(
     goScopeRequiredMessage(),
-    "skop workspace diperlukan — pilih workspace dahulu",
+    "a workspace scope is required — pick a workspace first",
     "rest_scope.go's scopeRequiredMessage moved or changed wording — errcode.go's message→code table keys on " +
       "the EXACT literal, so the refusal would keep answering 400 but silently lose its code",
   );

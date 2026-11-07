@@ -115,7 +115,7 @@ func (h *RESTHandlers) saveFormEmailSettings(w http.ResponseWriter, r *http.Requ
 		HTMLOverride           *bool `json:"html_override"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "payload tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	formID := r.PathValue("id")

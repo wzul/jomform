@@ -76,7 +76,7 @@ func (h *RESTHandlers) useTemplate(w http.ResponseWriter, r *http.Request, actx 
 		Name       string `json:"name,omitempty"`
 	}
 	if err := decodeJSON(r, &in); err != nil || (in.Slug == "" && in.TemplateID == "") {
-		writeErr(w, http.StatusBadRequest, "slug atau template_id wajib")
+		writeErr(w, http.StatusBadRequest, "slug or template_id is required")
 		return
 	}
 	var tpl *dbstore.Form
@@ -88,7 +88,7 @@ func (h *RESTHandlers) useTemplate(w http.ResponseWriter, r *http.Request, actx 
 		tpl, err = h.Forms.TemplateBySlug(r.Context(), in.Slug)
 	}
 	if err != nil {
-		writeErr(w, http.StatusNotFound, "template tidak dijumpai")
+		writeErr(w, http.StatusNotFound, "template not found")
 		return
 	}
 	// Card t_d9b179d9: this older door copies tpl.Theme verbatim onto a real
@@ -180,7 +180,7 @@ func (h *RESTHandlers) getOwnTemplate(w http.ResponseWriter, r *http.Request, ac
 	})
 }
 
-// refuseBlockedCustomJS answers the same 400 (`custom_js ditolak: <reason>`) the
+// refuseBlockedCustomJS answers the same 400 (`custom_js rejected: <reason>`) the
 // form write paths (updateForm, createForm) and both MCP form doors answer, and
 // reports whether it refused.
 //
@@ -226,7 +226,7 @@ func (h *RESTHandlers) createOwnTemplate(w http.ResponseWriter, r *http.Request,
 		Theme  map[string]any `json:"theme"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "payload tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	// Card t_5c35bfeb: a template's theme is cloned onto a real form
@@ -300,7 +300,7 @@ func (h *RESTHandlers) createOwnTemplate(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	if title == "" {
-		writeErr(w, http.StatusBadRequest, "title atau form_id wajib")
+		writeErr(w, http.StatusBadRequest, "title or form_id is required")
 		return
 	}
 
@@ -334,7 +334,7 @@ func (h *RESTHandlers) updateOwnTemplate(w http.ResponseWriter, r *http.Request,
 		Theme  map[string]any `json:"theme"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "payload tidak sah")
+		writeErr(w, http.StatusBadRequest, "invalid payload")
 		return
 	}
 	// Card t_5c35bfeb: same custom_js refusal as createOwnTemplate — an update

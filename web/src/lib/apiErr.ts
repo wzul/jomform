@@ -7,7 +7,7 @@
 //
 // The fallback `t(...)` is localized; `d.error` — the branch that actually
 // fires on a real server failure — was whatever Malay sentence the API sent. A
-// user on `lang=en` therefore read "workspace tidak dijumpai".
+// user on `lang=en` therefore read "workspace not found".
 //
 // THE RULE, IN ONE PLACE. No component may render the server's `error` prose.
 // It goes through the API's machine `code` (see
@@ -32,7 +32,7 @@ import type { Key } from "../components/i18n";
 /**
  * The error envelope the API sends on every failure (issue #6177):
  *
- *   { "error": "workspace tidak dijumpai", "code": "workspace.notFound" }
+ *   { "error": "workspace not found", "code": "workspace.notFound" }
  *
  * `error` is the human wire prose (never rendered by the dashboard), `code` the
  * stable machine key. Older/other endpoints can answer without `code` (a proxy
@@ -329,7 +329,7 @@ export function translateApiErr(body: unknown, t: (k: Key) => string): string {
  * WHY THIS LIST EXISTS (card t_da4b2031). The server answers a `?workspace=`
  * slug the session cannot resolve with **403** and the code below
  * (api/internal/httpapi/rest_scope.go's scopeOr403 →
- * "workspace tidak dijumpai"). web/src/lib/wsfetch.ts reads 401/403 as "the
+ * "workspace not found"). web/src/lib/wsfetch.ts reads 401/403 as "the
  * session is no longer valid" and navigates to /login, so a slug sitting in
  * `localStorage` from a workspace that was since renamed or deleted could log a
  * perfectly signed-in merchant out. Measured on prod (v1.17.0): `/chat` with

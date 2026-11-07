@@ -41,9 +41,9 @@ var workspaceSlugUnsafe = regexp.MustCompile(`[^a-z0-9-]+`)
 // A caller that needs to tell one refusal from another (the MCP rename tool
 // switches on them) matches these by errors.Is rather than by comparing text.
 var (
-	ErrWorkspaceSlugLength   = errors.New("slug 3-40 aksara")
-	ErrWorkspaceSlugChars    = errors.New("slug: a-z, 0-9, dash sahaja")
-	ErrWorkspaceSlugReserved = errors.New("slug tidak sah")
+	ErrWorkspaceSlugLength   = errors.New("slug 3-40 characters")
+	ErrWorkspaceSlugChars    = errors.New("slug: a-z, 0-9, dash only")
+	ErrWorkspaceSlugReserved = errors.New("invalid slug")
 )
 
 // ErrWorkspaceSlugReservedSubdomain is the reserved-LIST refusal: the label the

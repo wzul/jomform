@@ -244,12 +244,12 @@ export default function ApiDocsPage() {
           Failures use the HTTP status for the class and a JSON body that says what went wrong:
         </p>
         <pre tabIndex={0} className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs leading-5 text-slate-100">
-          <code>{`{ "error": "auth diperlukan" }`}</code>
+          <code>{`{ "error": "authentication required" }`}</code>
         </pre>
         <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-600">
           <li>
             <strong>400</strong> — the request is invalid. The message is written for the caller
-            (&ldquo;nama dan price_sen wajib&rdquo;, &ldquo;tidak dijumpai&rdquo;) rather than being a
+            (&ldquo;name and price_sen are required&rdquo;, &ldquo;not found&rdquo;) rather than being a
             fixed catalogue, so it may change wording without a version bump.
           </li>
           <li>

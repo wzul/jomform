@@ -47,7 +47,7 @@ const WorkspaceNameMaxChars = 120
 // switches: it fell through to the default and the merchant got
 // `500 {"error":"internal error"}` for a name that is simply too long. It is
 // returned as a stated 400 by REST and as a readable tool error by MCP.
-var ErrWorkspaceNameLength = errors.New("nama workspace maksimum 120 aksara")
+var ErrWorkspaceNameLength = errors.New("workspace name maximum 120 characters")
 
 // ValidateWorkspaceName trims a caller-supplied workspace name and reports
 // whether it is within the cap. It returns the NORMALISED (trimmed) name so a

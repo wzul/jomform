@@ -1148,7 +1148,7 @@ func (s *Server) deleteFormMCPSoft(
 // and it is duplicated as a literal here because httpapi imports this package, so
 // mcpsrv cannot import that constant back — httpapi's
 // TestBulkSkipReasonIsOneSentenceOnBothDoors pins the two equal instead.
-const BulkGallerySkippedReason = "template perlu category dan satu blok description (Section atau text) sebelum diterbitkan ke galeri"
+const BulkGallerySkippedReason = "a template needs a category and one description block (Section or text) before it can be published to the gallery"
 
 // bulkFormsMCP mirrors POST /v1/rest/forms/bulk: publish|draft|delete over
 // many ids in one call (dedup, ≤500), returning how many actually changed.

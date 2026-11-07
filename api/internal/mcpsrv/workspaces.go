@@ -725,7 +725,7 @@ func (s *Server) updateWorkspace(
 			//     address") and #694's rule is that the caller decides its sentence
 			//     from the code rather than from prose. The shape legs above stay
 			//     transport errors: their remedy is to retype the value, and no
-			//     caller needs a token to act on "slug 3-40 aksara".
+			//     caller needs a token to act on "slug 3-40 characters".
 			return nil, map[string]any{
 				"status":       "refused",
 				"error":        err.Error(),

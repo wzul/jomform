@@ -139,6 +139,49 @@ func respondAIErr(w http.ResponseWriter, r *http.Request, err error, unavailable
 	respondErr(w, r, err)
 }
 
+// paymentInternalText is the generic sentence a payment-path INTERNAL fault says
+// on the wire — the same one respondErr's default branch writes. It exists for
+// the bulk-capture results, which are 200-body fields with no status of their own.
+const paymentInternalText = "internal error"
+
+// paymentNotConfiguredText is the sentence respondErr writes for
+// payments.ErrNotConfigured. errcode.go's table is keyed on this exact literal,
+// so the refusal keeps its payment.notConfigured code; it is one constant so the
+// door and the bulk-capture per-item text cannot drift.
+const paymentNotConfiguredText = "CHIP is not configured for this account"
+
+// writePaymentErr writes a payment operation's failure (capture, release,
+// refund, single or bulk).
+//
+// Every refusal a caller can ACT on keeps its 400 and its own sentence: the
+// sale-state guards and CHIP's own rejection text are written to be read by a
+// merchant. Two classes do not go through the generic 400: a stored CHIP key
+// that will not decrypt (payments.ErrChipKeyUnreadable) is a server-side fault,
+// so it takes the generic masked 500 and a logged stack; and the not-configured
+// refusal is the door's own sentence, which is what errcode.go keys
+// payment.notConfigured on. Before this (card t_0eb36e44) an unconfigured
+// account's refund answered 400 "ciphertext too short": an internal detail, and
+// no remedy for the merchant.
+func writePaymentErr(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, payments.ErrChipKeyUnreadable) || errors.Is(err, payments.ErrNotConfigured) {
+		respondErr(w, r, err)
+		return
+	}
+	writeErr(w, http.StatusBadRequest, err.Error())
+}
+
+// paymentErrText is writePaymentErr's text-only form, for a per-item result that
+// has no status code to set (bulk capture's results[].error).
+func paymentErrText(err error) string {
+	if errors.Is(err, payments.ErrChipKeyUnreadable) {
+		return paymentInternalText
+	}
+	if errors.Is(err, payments.ErrNotConfigured) {
+		return paymentNotConfiguredText
+	}
+	return err.Error()
+}
+
 // respondErr maps an error to a user-facing response. User-actionable errors
 // get a clear localized message; everything else is a generic 500 with the
 // real cause logged (never leaked to the client).
@@ -191,7 +234,7 @@ func respondErr(w http.ResponseWriter, r *http.Request, err error) {
 		writeErr(w, http.StatusBadRequest,
 			templateNeedMetadataWire)
 	case errors.Is(err, payments.ErrNotConfigured):
-		writeErr(w, http.StatusBadRequest, "CHIP is not configured for this account")
+		writeErr(w, http.StatusBadRequest, paymentNotConfiguredText)
 	default:
 		logError(r, "internal_error", err)
 		writeErr(w, http.StatusInternalServerError, "internal error")

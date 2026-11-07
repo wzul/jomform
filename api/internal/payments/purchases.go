@@ -915,15 +915,32 @@ func (s *Service) CreateChipPurchaseForSaleWithOverride(ctx context.Context, sal
 }
 
 // decryptSecret fetches the account and decrypts its CHIP secret key.
-// decryptSecret fetches the account and decrypts its CHIP secret key.
+//
+// This is the credential resolver for the SALE LIFECYCLE operations — capture,
+// release and refund — so it must refuse an account with no CHIP keys the same
+// way its siblings do (accountSecrets in service.go, CreateChipPurchaseForSale
+// below). Without the empty-value guard it went straight to
+// cryptoutil.Decrypt(""), which answers "ciphertext too short": a fresh signup
+// that never configured CHIP got that raw crypto string back as a 400 on every
+// refund/capture/release, instead of the ErrNotConfigured refusal the merchant
+// can act on (card t_0eb36e44).
+//
+// A key that IS present but will not open is a different case: it is not the
+// caller's fault, so it answers ErrChipKeyUnreadable (the REST door masks that
+// to a logged 500) rather than a 400. The cause is logged here, once, with the
+// account id, because the sentinel deliberately carries no inner detail.
 func (s *Service) decryptSecret(ctx context.Context, accountID string) (string, error) {
 	acc, err := s.Accounts.ByID(ctx, accountID)
 	if err != nil {
 		return "", err
 	}
+	if acc.ChipBrandID == "" || acc.ChipSecretKeyEnc == "" {
+		return "", ErrNotConfigured
+	}
 	dec, err := cryptoutil.Decrypt(s.DecryptKey, acc.ChipSecretKeyEnc)
 	if err != nil {
-		return "", err
+		slog.Error("chip_key_decrypt_failed", "account_id", accountID, "err", err)
+		return "", ErrChipKeyUnreadable
 	}
 	return string(dec), nil
 }

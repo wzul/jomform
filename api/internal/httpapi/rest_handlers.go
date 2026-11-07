@@ -2519,7 +2519,7 @@ func (h *RESTHandlers) captureSale(w http.ResponseWriter, r *http.Request, actx 
 	_ = decodeJSON(r, &in)
 	if err := h.Pay.CaptureSale(r.Context(), sale, in.AmountSen); err != nil {
 		recordPaymentFailure("capture")
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writePaymentErr(w, r, err)
 		return
 	}
 	if err := h.Sales.MarkCaptured(r.Context(), sale.ID); err != nil {
@@ -2547,7 +2547,7 @@ func (h *RESTHandlers) releaseSale(w http.ResponseWriter, r *http.Request, actx 
 	}
 	if err := h.Pay.ReleaseSale(r.Context(), sale); err != nil {
 		recordPaymentFailure("release")
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writePaymentErr(w, r, err)
 		return
 	}
 	if err := h.Sales.SetStatus(r.Context(), sale.ID, dbstore.SaleCancelled); err != nil {
@@ -2600,7 +2600,7 @@ func (h *RESTHandlers) refundSale(w http.ResponseWriter, r *http.Request, actx *
 	res, err := h.Pay.RefundSale(r.Context(), sale, in.AmountSen)
 	if err != nil {
 		recordPaymentFailure("refund")
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writePaymentErr(w, r, err)
 		return
 	}
 	// Issue #407: audit refunds (who, amount, when). Issue #518: extend the
@@ -2695,7 +2695,7 @@ func (h *RESTHandlers) bulkCaptureSales(w http.ResponseWriter, r *http.Request, 
 			res.Error = "not an authorization awaiting capture"
 		} else if err := h.Pay.CaptureSale(r.Context(), sale, nil); err != nil {
 			recordPaymentFailure("bulk_capture")
-			res.Error = err.Error()
+			res.Error = paymentErrText(err)
 		} else if err := h.Sales.MarkCaptured(r.Context(), sale.ID); err != nil {
 			res.Error = err.Error()
 		} else {

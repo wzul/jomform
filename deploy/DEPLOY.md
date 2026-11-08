@@ -229,11 +229,63 @@ git ls-tree -d origin/main api/cmd/    # not `main` — the local ref may be sta
 git rev-list --count main..origin/main    # how far apart are they
 ```
 
+## Cutting a release (`cut-release.sh`) and what the notes look like
+
+A release is a **product decision**, not a build log: one tag, one GitHub release whose body
+is a changelog a customer can read, then a ship that is proved on prod before anything is
+mirrored.
+
+```bash
+./deploy/cut-release.sh --dry-run            # version, plan and the exact notes — changes nothing
+SSH_HOST=<host> ./deploy/cut-release.sh --yes
+```
+
+`cut-release.sh` refuses a diff that **owes no image** (exit 3, `nothing to release: the diff
+ships no image`) — see "A release that owes no image" below. The flags that exist because of
+that rule are `--tag-only` (tag + push only, no GitHub release, so the **Latest** badge stays
+on the version prod runs), `--prerelease` (a prerelease never takes the badge) and `--force`
+(a deliberate, Latest-taking release).
+
+### The notes are a grouped changelog, not a diff dump
+
+The body is generated from the commits in the window (subject + touched paths), so it cannot
+rot into a stale hand-written list:
+
+```markdown
+# v1.28.0 — 2026-11-09
+
+**42 commits · 11 PRs · 8 product areas** since v1.27.4
+
+Images owed: API + Web (the diff touches web/).
+
+## Forms
+- Duplicate submissions are rejected when a form is rate-limited (#1651)
+
+## Payments
+- The fee breakdown shows the merchant's cut before checkout (#1653)
+
+## Internal
+- 14 plumbing commit(s) (deploy/, CI, tests, repo docs) — no image owed (#1650, #1649, #1645)
+```
+
+* one line per **user-visible** change, in the customer's language, carrying the PR that
+  shipped it;
+* grouped by product area (Forms, Payments, Domains, Chat, MCP, QR & menus, Templates, …);
+  the area comes from the conventional-commit scope (`fix(chat): …` → Chat) and falls back to
+  the touched paths;
+* plumbing is a **single** `Internal` line (or absent when the window has no plumbing) —
+  `deploy/`, CI, tests and repo docs never appear as a list of paths;
+* `--notes-file <f>` still replaces the generated body entirely, for a release that deserves
+  a hand-written highlight.
+
 ## Deploy order (the whole sequence, every time)
 
-1. **Tag + release first.** Merge all PRs, then
-   `git tag vX.Y.Z && git push origin vX.Y.Z && gh release create vX.Y.Z`.
-   Never build before the tag exists.
+1. **Tag + release first.** Merge all PRs, then cut the release with the tool that owns
+   the decision: `SSH_HOST=<host> ./deploy/cut-release.sh --yes` (it tags, publishes the
+   changelog, ships and verifies — see below). Never build before the tag exists.
+   A manual `git tag vX.Y.Z && git push origin vX.Y.Z && gh release create vX.Y.Z` skips
+   every check this section describes; `deploy/require-release-tag.sh` still refuses an
+   untagged tree at deploy time, which is the backstop, not the process.
 2. `./deploy/build-and-ship.sh --ship` on a clean tree (the script refuses otherwise).
    It runs `scripts/preflight.sh` itself — do not pre-check by hand and do not
    reach for `--skip-tests`. **Before it takes a slot in the host gate pool it
@@ -297,10 +349,41 @@ whether the service actually serves; the flag only tells you what binary it is.
 
 ### A release that owes no image (the delta cannot move the shipped artefact)
 
-Steps 1–7 assume the release owes an image. Some releases do not, and then the
-sequence is **step 1 only** — but only when that is *proved*, never asserted. The
-screen is: every changed file is either excluded from the build context that
-produces the image, or read by no build input.
+Steps 1–7 assume the release owes an image. Some deltas do not, and then there is **no
+release at all** — the commits accumulate and ride along with the next release that does owe
+an image, where the generated notes roll them into one `Internal` line.
+
+That is a rule, not advice: `deploy/cut-release.sh` classifies the diff by path
+(`deploy/release_scope.sh`) and **refuses** (exit 3, `nothing to release: the diff ships no
+image`) when the only changed paths are `deploy/`, `scripts/`, CI, tests or repo docs.
+`deploy/release-due.sh` applies the same rule before it files a release card, so a
+tooling-only window does not even produce the card.
+
+Why it is enforced: four of the last eight releases before this rule (v1.25.0, v1.25.1,
+v1.27.2, v1.27.4) shipped no image and each still took GitHub's **Latest** badge off the
+version prod was actually running. v1.27.4's own notes said "NO IMAGE IS OWED … this tag is
+not a shipped prod version" — while being published as a release. `Latest` is how a reader
+learns what prod runs, so a tag with no image behind it must never take it.
+
+Three sanctioned exits when the diff owes nothing:
+
+| command | what it produces |
+|---|---|
+| `./deploy/cut-release.sh --yes --tag-only` | tag + push only. No GitHub release, no ship, no mirror. The changelog goes into the annotated tag. This is the tooling-milestone record. |
+| `./deploy/cut-release.sh --yes --prerelease` | a GitHub **pre-release** — a prerelease never takes the Latest badge |
+| `./deploy/cut-release.sh --yes --force` | a normal, Latest-taking release. A deliberate product decision; prefer `--tag-only`. |
+
+**What counts as owing an image.** `api/**`, `web/**`, `MCP-PARITY.md` (a build input of both
+images) and `docs/guides/**` (user-visible guides are materialised into `web/src/lib/
+guides.gen.ts` + `web/public` by `web/scripts/guides.mjs`, so the web image is what renders
+them). Everything else — `deploy/`, `scripts/`, `.github/`, `e2e/`, `loadtest/`, `AGENTS.md`,
+`GATE-INVENTORY.md`, `docs/*` that are not guides — owes nothing.
+
+The classification is by path, so it says "an image is owed", not "the image bytes will
+differ". A delta of `*_test.go` files under `api/` owes the API image by this rule even
+though Go never compiles them into the binary. The byte-identity proof below is how you
+prove that a *ship* is unnecessary once a release is owed for a real reason — do not use it
+to justify publishing a release for an image-less diff.
 
 **api image** (context `api/`, `api/Dockerfile`). The load-bearing rule is Go's
 own: `go build ./cmd/jomform-api` never compiles a `_test.go` file, so a delta

@@ -58,8 +58,10 @@ CUT="$HERE/cut-release.sh"
 SYNC="$HERE/sync-oss.sh"
 # deploy/web_modules.sh is the SEEDER the release path needs (see section Q): without it
 # cut-release cannot give its tag-pinned worktree a web/node_modules, so a missing one is
-# a broken release path, not a skipped case.
-for f in "$RRT" "$CUT" "$SYNC" "$HERE/web_modules.sh"; do
+# a broken release path, not a skipped case. deploy/release_scope.sh is the RULE that says
+# whether a diff owes an image at all (section S); without it both release tools refuse to
+# run, so a missing one is likewise a broken release path.
+for f in "$RRT" "$CUT" "$SYNC" "$HERE/web_modules.sh" "$HERE/release_scope.sh"; do
   [ -f "$f" ] || { echo "$PROG: missing $f" >&2; exit 1; }
 done
 
@@ -130,7 +132,8 @@ DROP_TAGS
 git tag -a v1.0.0 -m "Release v1.0.0"
 git push -q origin v1.0.0
 printf 'feature\n' >> README.md
-git commit -q -am "feat: something worth releasing"
+mkdir -p api && printf 'package api\n' > api/feature.go
+git add -A && git commit -q -m "feat(api): something worth releasing"
 git push -q origin main
 BEFORE=$(git tag --list | wc -l | tr -d ' ')
 OUT=$(bash "$CUT" --dry-run 2>&1); RC=$?
@@ -250,7 +253,7 @@ printf '%s\n' "$OUT" | sed 's/^/    /'
 [ $RC -eq 1 ] && ok "no commits since the tag -> not due" || bad "expected exit 1, got $RC"
 grep -q 'nothing on' <<<"$OUT" && ok "says there is nothing to release" || bad "empty window not explained"
 
-printf 'one\n' >> README.md && git commit -q -am "fix: one commit" && git push -q origin main
+mkdir -p api && printf 'one\n' > api/one.go && git add -A && git commit -q -m "fix(api): one commit" && git push -q origin main
 OUT=$(RELEASE_MIN_COMMITS=5 RELEASE_MAX_AGE_HOURS=0 bash "$DUE" 2>&1); RC=$?
 printf '%s\n' "$OUT" | sed 's/^/    /'
 [ $RC -eq 1 ] && ok "1 commit, threshold 5 -> not due" || bad "expected exit 1, got $RC"
@@ -272,11 +275,56 @@ grep -qi 'forced' <<<"$OUT" && ok "says it was forced" || bad "forced reason mis
 # Its dedupe is verified by reading the code path, not by poking the real kanban.
 
 
+# K2 — THE DEFECT THIS CARD EXISTS FOR. A window of deploy/-only commits is "due" on the
+# arithmetic (6 commits >= 5) and was released four times in eight (v1.25.0, v1.25.1,
+# v1.27.2, v1.27.4) — each taking GitHub's "Latest" badge with no image behind it. The
+# schedule now asks whether the diff owes anything at all.
+drop_tags_keep_main() { DROP_TAGS; git push -q origin main 2>/dev/null || true; }
+drop_tags_keep_main
+git tag -a v1.9.0 -m "Release v1.9.0" && git push -q origin v1.9.0
+mkdir -p deploy
+for i in 1 2 3 4 5 6; do
+  printf 'tooling %s\n' "$i" >> deploy/release-tooling.txt
+  git add -A && git commit -q -m "chore(deploy): tooling change $i"
+done
+git push -q origin main
+OUT=$(RELEASE_MIN_COMMITS=1 RELEASE_MAX_AGE_HOURS=0 bash "$DUE" 2>&1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ "$RC" -eq 1 ] && ok "a deploy/-only window is NOT due, however many commits it holds" \
+  || bad "expected exit 1, got $RC (the schedule would cut a version for deploy/ again)"
+grep -q 'owe no image' <<<"$OUT" && ok "says the window owes no image" || bad "the no-image reason is not stated"
+grep -qi 'scope: deploy/' <<<"$OUT" && ok "names the paths that made it plumbing" || bad "the scope is not named"
+grep -q 'ride along with the next real release' <<<"$OUT" && ok "says the commits are kept for the next real release" \
+  || bad "the commits' fate is not stated"
+
+# The control: --force is an explicit decision (Wan said "release now") and still files.
+OUT=$(RELEASE_MIN_COMMITS=0 RELEASE_MAX_AGE_HOURS=0 bash "$DUE" --force 2>&1); RC=$?
+[ "$RC" -eq 0 ] && ok "control: --force is still DUE on a tooling-only window" || bad "expected exit 0, got $RC"
+
+# No regression: one api/ commit in the same window makes it a release again.
+printf 'package api\n' > api/real.go && git add -A && git commit -q -m "fix(api): a real change (#1234)"
+git push -q origin main
+OUT=$(RELEASE_MIN_COMMITS=1 RELEASE_MAX_AGE_HOURS=0 bash "$DUE" 2>&1); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ "$RC" -eq 0 ] && ok "an api/ commit makes the window due again (no regression)" || bad "expected exit 0, got $RC"
+grep -q 'this window owes an image' <<<"$OUT" && ok "says the window owes an image" || bad "the image debt is not reported"
+grep -qi 'scope:.*api/' <<<"$OUT" && ok "names api/ as the reason" || bad "the scope is not named"
+
+# And a web/ commit alone is enough too: the frontend is a shipped artefact.
+drop_tags_keep_main
+git tag -a v1.9.1 -m "Release v1.9.1" && git push -q origin v1.9.1
+mkdir -p web && printf 'export const y = 1;\n' > web/another.tsx && git add -A && git commit -q -m "fix(web): a frontend change"
+git push -q origin main
+OUT=$(RELEASE_MIN_COMMITS=1 RELEASE_MAX_AGE_HOURS=0 bash "$DUE" 2>&1); RC=$?
+[ "$RC" -eq 0 ] && ok "a web/-only window is DUE" || bad "expected exit 0, got $RC"
+grep -qi 'scope:.*web/' <<<"$OUT" && ok "names web/ as the reason" || bad "the scope is not named"
+
+
 echo "== L. the repair path re-cuts the SAME version (--tag), never a new one"
 DROP_TAGS
 git push -q origin main 2>/dev/null || true
 git tag -a v1.5.0 -m "Release v1.5.0" && git push -q origin v1.5.0
-printf 'repair\n' >> README.md && git commit -q -am "fix: needs re-cutting" && git push -q origin main
+printf 'repair\n' > api/repair.go && git add -A && git commit -q -m "fix(api): needs re-cutting" && git push -q origin main
 OUT=$(bash "$CUT" --dry-run --tag v1.5.0 2>&1); RC=$?
 printf '%s\n' "$OUT" | sed 's/^/    /'
 [ $RC -eq 4 ] && ok "a tag that still exists is never silently moved (exit 4)" || bad "expected exit 4, got $RC"
@@ -401,6 +449,27 @@ grep -q '^TITLE: release: cut the next release' <<<"$OUT" && ok "prints the card
 grep -q 'cut-release.sh --yes' <<<"$OUT" && ok "prints the body a lane can file" || bad "no body printed"
 [ ! -s "$FL" ] && ok "--print-card never touches the board" || bad "--print-card called the board"
 
+# N6 — THE CARD ITSELF. A deploy/-only window must not even CREATE the card that leads to a
+# version cut: filing it and refusing it later would cost a deploy-lane run to discover.
+reset_fake
+git push -q origin main 2>/dev/null || true
+git tag -a v1.7.5 -m "Release v1.7.5" && git push -q origin v1.7.5
+printf 'tooling only\n' >> deploy/release-tooling.txt
+git add -A && git commit -q -m "chore(deploy): tooling only (#1700)"
+git push -q origin main
+OUT=$( unset HERMES_DELEGATED_CHILD_CONTEXT; PATH="$S/bin:$PATH" FAKE_LOG="$FL" FAKE_STATE="$FB" \
+       bash "$DUE" --file-card 2>&1 ); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ "$RC" -eq 1 ] && ok "a deploy/-only window files NO card (exit 1)" || bad "expected exit 1, got $RC"
+! grep -q 'ARGV .* create ' "$FL" && ok "…create was never called" \
+  || bad "it filed a release card for a tooling-only window"
+grep -q 'owe no image' <<<"$OUT" && ok "…and says why nothing was filed" || bad "no reason printed"
+# The control: --force is the explicit "release now", and it does file.
+reset_fake
+OUT=$(due_open); RC=$?
+[ "$RC" -eq 0 ] && grep -q 'ARGV .* create ' "$FL" && ok "control: --force files the card anyway" \
+  || bad "control: --force did not file (rc=$RC)"
+
 
 echo "== O. build-and-ship cannot be told a version that contradicts the tag"
 BS="$S/ship"; mkdir -p "$BS/deploy" "$BS/api"
@@ -520,7 +589,7 @@ qfixture() {   # $1 = sandbox dir -> sets QD, QTREE, QDEPS, QGATE
   rm -rf "$QD" "$QD.git-origin" "$QD.donor2" "$QGATE"
   rm -f "$QD.ssh.log"
   mkdir -p "$QD/deploy" "$QD/web" "$QGATE"
-  cp "$HERE/cut-release.sh" "$HERE/web_modules.sh" "$HERE/ship_proof.sh" "$QD/deploy/"
+  cp "$HERE/cut-release.sh" "$HERE/web_modules.sh" "$HERE/ship_proof.sh" "$HERE/release_scope.sh" "$QD/deploy/"
   # The mirror is a STUB here: the release path must be unable to reach it on an unshipped
   # tree, and "SYNC STUB RAN" in the output is how a case proves it did or did not.
   cat > "$QD/deploy/sync-oss.sh" <<'SYNCSTUB'
@@ -1061,6 +1130,141 @@ if qfixture "$QREPO"; then
   printf '%s\n' "$OUT" | sed 's/^/    /'
   [ "$RC" -eq 0 ] && ok "Q11 --oss-only mirrors once the tag is verified on prod" || bad "Q11 expected exit 0, got $RC"
   grep -q 'SYNC STUB RAN' <<<"$OUT" && ok "Q11 the mirror ran on the verified tag" || bad "Q11 the mirror never ran"
+fi
+
+echo "== S. a diff that ships no image is REFUSED (this is how v1.27.4 took \"Latest\")"
+# The whole defect, end to end: a window of deploy/-only commits, the same shape as v1.25.1,
+# v1.27.2 and v1.27.4. The cutter must refuse BEFORE the tag exists — a tag is the record of
+# the decision, and this is the decision not to make one. --tag-only is the sanctioned way to
+# record a tooling milestone: it publishes no GitHub release, so "Latest" keeps pointing at
+# the version prod runs.
+SREPO=$S/srepo; SORIGIN=$S/srepo.git; SGH=$S/srepo.gh.log
+rm -rf "$SREPO" "$SORIGIN"; mkdir -p "$SREPO/deploy" "$SREPO/api"
+cp "$HERE/cut-release.sh" "$HERE/release_scope.sh" "$HERE/ship_proof.sh" "$SREPO/deploy/"
+cat > "$S/bin/gh" <<'GH'
+#!/usr/bin/env bash
+printf 'gh %s\n' "$*" >> "${GH_LOG:-/dev/null}"
+echo "gh-stub $*"
+GH
+chmod +x "$S/bin/gh"
+scut() {   # <cut-release args...>; no server, so only the pre-tag decisions are reachable
+  ( cd "$SREPO" && env -u SSH_HOST -u REMOTE_BUILD_HOST PATH="$S/bin:$PATH" GH_LOG="$SGH" \
+      bash deploy/cut-release.sh "$@" 2>&1 )
+}
+if (
+  cd "$SREPO" || exit 1
+  git init -q .
+  git config user.name "Release Selftest"
+  git config user.email "user38@example.com"
+  printf 'FROM scratch\n' > api/Dockerfile
+  printf '#!/bin/sh\ntrue\n' > deploy/tool.sh
+  git add -A && git commit -q -m "initial"
+  git branch -M main
+  git init -q --bare "$SORIGIN"
+  git remote add origin "$SORIGIN"
+  git tag -a v2.0.0 -m "Release v2.0.0"
+  git push -q -u origin main v2.0.0
+  printf 'tool 1\n' >> deploy/tool.sh && git commit -q -am "chore(deploy): tooling one (#1600)"
+  printf 'tool 2\n' >> deploy/tool.sh && git commit -q -am "chore(deploy): tooling two (#1601)"
+  printf 'tool 3\n' >> deploy/tool.sh && git commit -q -am "ci: workflow tidy (#1602)"
+  git push -q origin main
+) >/dev/null 2>&1; then
+  : > "$SGH"
+
+  # S1 — the refusal. Exit 3 (nothing to release), the reason in plain words, and no tag:
+  # a tag left behind here IS the defect, because `require-release-tag.sh` would then accept
+  # those bytes for a deploy and GitHub would advertise them as "Latest".
+  OUT=$(scut --yes --no-oss); RC=$?
+  printf '%s\n' "$OUT" | sed 's/^/    /'
+  [ "$RC" -eq 3 ] && ok "a deploy/-only diff is refused with exit 3" || bad "S1 expected exit 3, got $RC"
+  grep -q 'nothing to release: the diff ships no image' <<<"$OUT" \
+    && ok "S1 says exactly what is missing (no image)" || bad "S1 the refusal is not explained"
+  grep -qi 'touch only deploy/' <<<"$OUT" && ok "S1 names deploy/ as the whole delta" || bad "S1 the scope is not named"
+  grep -q -- '--tag-only' <<<"$OUT" && ok "S1 offers the honest alternative (--tag-only)" \
+    || bad "S1 no remedy named"
+  git -C "$SREPO" rev-parse --verify --quiet refs/tags/v2.1.0 >/dev/null \
+    && bad "S1 an image-less diff was TAGGED anyway" || ok "S1 nothing was tagged"
+  [ ! -s "$SGH" ] && ok "S1 no GitHub release was published" || bad "S1 it published a release"
+
+  # S2 — and --dry-run does not paint a plan either: the refusal is the answer.
+  OUT=$(scut --dry-run); RC=$?
+  [ "$RC" -eq 3 ] && ok "S2 --dry-run refuses too (exit 3)" || bad "S2 expected exit 3, got $RC"
+  ! grep -q 'DRY RUN' <<<"$OUT" && ok "S2 it plans nothing, because there is nothing to plan" \
+    || bad "S2 a plan was printed for an unreleasable diff"
+
+  # S3 — --tag-only records the decision without stealing "Latest".
+  OUT=$(scut --yes --tag-only); RC=$?
+  printf '%s\n' "$OUT" | sed 's/^/    /'
+  [ "$RC" -eq 0 ] && ok "S3 --tag-only records the tag (exit 0)" || bad "S3 expected exit 0, got $RC"
+  git -C "$SREPO" rev-parse --verify --quiet refs/tags/v2.1.0 >/dev/null \
+    && ok "S3 the tag exists" || bad "S3 no tag"
+  git -C "$SORIGIN" rev-parse --verify --quiet refs/tags/v2.1.0 >/dev/null \
+    && ok "S3 the tag was pushed" || bad "S3 the tag was not pushed"
+  grep -q 'no GitHub release (--tag-only)' <<<"$OUT" && ok "S3 it publishes no GitHub release" \
+    || bad "S3 it published a release"
+  [ ! -s "$SGH" ] && ok "S3 gh was never asked to publish (Latest keeps its meaning)" \
+    || bad "S3 gh released it anyway"
+  grep -q 'tagged and pushed ONLY' <<<"$OUT" && ok "S3 the final line does not overstate the run" \
+    || bad "S3 the final line overstates it"
+  ! grep -q 'shipping the tagged tree' <<<"$OUT" && ok "S3 nothing was shipped or mirrored" \
+    || bad "S3 it shipped an image-less tree"
+  # Remove the record again: S4/S5 measure the SAME deploy-only window, and a tag on it would
+  # turn the next runs into the "tag already exists" refusal instead of the case under test.
+  ( cd "$SREPO" && git tag -d v2.1.0 >/dev/null 2>&1; git push -q origin --delete v2.1.0 >/dev/null 2>&1 )
+
+  # S4 — --force is the deliberate product decision: it gets PAST the scope gate (and then
+  # stops at the next precondition, because this fixture has no server — that is exit 7, a
+  # different refusal, which is the proof that --force was accepted).
+  OUT=$(scut --yes --force --no-oss); RC=$?
+  [ "$RC" -eq 7 ] && ok "S4 --force bypasses the scope gate (stops later, at exit 7)" \
+    || bad "S4 expected exit 7 from the ship precondition, got $RC"
+  ! grep -q 'nothing to release' <<<"$OUT" && ok "S4 the scope refusal did not fire" \
+    || bad "S4 --force was ignored"
+
+  # S5 — NO REGRESSION: one api/ commit and the same window releases, and the notes are a
+  # grouped changelog rather than a dump of the diff.
+  printf 'package api\n' > "$SREPO/api/thing.go"
+  git -C "$SREPO" add -A && git -C "$SREPO" commit -q -m "fix(chat): keep the stopped answer (#1610)"
+  printf '\nvar Y = 1\n' >> "$SREPO/api/thing.go"
+  git -C "$SREPO" add -A && git -C "$SREPO" commit -q -m "feat(payments): show the fee breakdown (#1611)"
+  printf 'notes\n' >> "$SREPO/README.md"
+  git -C "$SREPO" add -A && git -C "$SREPO" commit -q -m "chore(deploy): plumbing (#1612)"
+  git -C "$SREPO" push -q origin main
+  OUT=$(scut --dry-run); RC=$?
+  printf '%s\n' "$OUT" | sed 's/^/    /'
+  [ "$RC" -eq 0 ] && ok "S5 an api/ commit still plans a release (no regression)" || bad "S5 expected exit 0, got $RC"
+  grep -q 'this diff owes an image' <<<"$OUT" && ok "S5 the plan names the image debt" || bad "S5 scope not reported"
+  grep -q '^    | # v2.1.0 — ' <<<"$OUT" && ok "S5 the notes are TITLED and DATED" || bad "S5 no dated title"
+  grep -q '^    | ## Chat' <<<"$OUT" && ok "S5 the notes group by area (Chat)" || bad "S5 no area headings"
+  grep -q '^    | ## Payments' <<<"$OUT" && ok "S5 …and by the second area (Payments)" || bad "S5 one area only"
+  grep -q '^    | - keep the stopped answer (#1610)' <<<"$OUT" && ok "S5 each line is human, with its PR" \
+    || bad "S5 the bullet does not carry the PR number"
+  grep -q '^    | - show the fee breakdown (#1611)' <<<"$OUT" && ok "S5 …and the second one" \
+    || bad "S5 second bullet missing"
+  grep -q '^    | ## Internal' <<<"$OUT" && ok "S5 plumbing is rolled into Internal" || bad "S5 no Internal rollup"
+  grep -q '4 plumbing commit(s)' <<<"$OUT" && ok "S5 the Internal line counts, it does not list" \
+    || bad "S5 the Internal line is not a rollup"
+  ! grep -qE '^    \| (deploy|README)' <<<"$OUT" && ok "S5 no path dump in the notes" \
+    || bad "S5 the notes still look like a build log"
+  grep -q 'commits · .* PRs · .* product areas' <<<"$OUT" && ok "S5 aggregate stats are present" \
+    || bad "S5 no stats line"
+
+  # S6 — user-visible docs OWE the WEB image: web/scripts/guides.mjs materialises
+  # docs/guides into web/src/lib/guides.gen.ts + web/public, so a guide change is a product
+  # change. This is the case that makes "docs" a release trigger rather than plumbing.
+  mkdir -p "$SREPO/docs/guides/demo"
+  printf '# Demo\n\nA guide a user reads.\n' > "$SREPO/docs/guides/demo/README.md"
+  git -C "$SREPO" add -A && git -C "$SREPO" commit -q -m "docs(guides): a new guide (#1620)"
+  git -C "$SREPO" push -q origin main
+  OUT=$(scut --dry-run); RC=$?
+  printf '%s\n' "$OUT" | sed 's/^/    /'
+  [ "$RC" -eq 0 ] && ok "S6 a docs/guides change is releasable (exit 0)" || bad "S6 expected exit 0, got $RC"
+  grep -q 'IMAGE=jomform-web' <<<"$OUT" && ok "S6 …and it owes the WEB image (the guides are baked into it)" \
+    || bad "S6 a guide change would ship no web image"
+  grep -q '^    | ## Documentation' <<<"$OUT" && ok "S6 the notes file it under Documentation" \
+    || bad "S6 the guide is not grouped as Documentation"
+else
+  bad "section S fixture could not be built"
 fi
 
 printf '\nrelease selftest: %d passed, %d failed\n' "$pass" "$fail"

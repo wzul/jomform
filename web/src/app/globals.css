@@ -243,6 +243,41 @@
   --jf-shadow-2: 0 2px 8px rgba(23, 24, 28, 0.1);
   --jf-shadow-3: 0 8px 24px rgba(23, 24, 28, 0.14);
 
+  /* ── INK BAND (card t_09f60795) ────────────────────────────────────────────
+     The landing hero's "stage": a dark panel the white order-form card sits
+     on (variant A, product-led). This is a BAND, not a theme role: it is a
+     fixed slab painted the same whichever theme wraps it, so it is declared
+     ONCE here, in `:root`, and deliberately NOT re-declared in the
+     `[data-theme="dark"]` block below. Its ink is measured against the band's
+     own two fills, never against the page, so a theme that moves `--jf-bg`
+     cannot move it — while a second declaration site would create two sources
+     for one colour. (The MOTION note below says why there is only one
+     `:root`.)
+
+     Every pairing is MEASURED and recorded in `src/lib/designTokenRatios.ts`
+     (`LIGHT_CONTRASTS`), which `designTokens.test.ts` recomputes from THIS
+     file — a value changed here without re-measuring fails the unit suite.
+     The light-theme tokens cannot be reused on the band: `--jf-text` on
+     `--jf-ink` is 1.08:1 (invisible) and `--jf-muted` on it is 3.94:1 (below
+     the 4.5:1 AA floor for the 12-14px text this band carries).
+
+       --jf-ink-text   #f2f5fb  17.48:1 on --jf-ink, 15.72:1 on --jf-ink-raised
+       --jf-ink-muted  #a6b0c3   8.75:1 on --jf-ink,  7.87:1 on --jf-ink-raised
+       --jf-ink-accent #a99dff   8.14:1 on --jf-ink   (the terminal's "you" cue
+                                 and the card's kicker line)
+       --jf-ink-ok     #7ee0b0  11.98:1 on --jf-ink   (the agent's reply line)
+       --jf-ink-border #232c3f   1.37:1 on --jf-ink   decorative hairline (not
+                                 text, not judged — 1.4.11 does not apply)
+     In the default (light) theme the order-form card inside the band paints
+     `--jf-surface`: --jf-text on it is 17.74:1, --jf-muted 4.83:1. */
+  --jf-ink: #0a0f1e;
+  --jf-ink-raised: #141b2c;
+  --jf-ink-border: #232c3f;
+  --jf-ink-text: #f2f5fb;
+  --jf-ink-muted: #a6b0c3;
+  --jf-ink-accent: #a99dff;
+  --jf-ink-ok: #7ee0b0;
+
   /* ── MOTION (card t_d5336ec6) ──────────────────────────────────────────────
      Declared HERE, in the one `:root`, because a second top-level `:root` block
      did not survive the production CSS pipeline. Measured on the built chunk

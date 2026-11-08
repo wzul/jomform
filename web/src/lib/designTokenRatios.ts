@@ -76,6 +76,15 @@ export const LIGHT_CONTRASTS: readonly ContrastPair[] = [
   { fg: "--jf-switch-off", bg: "--jf-surface", ratio: 4.76, min: 3.0, role: "the switch's OFF track (its white knob is 4.76:1 on it)" },
   { fg: "--jf-chart-axis", bg: "--jf-surface", ratio: 2.54, min: 1.0, role: "a chart's axis — lighter than any body text on purpose" },
   { fg: "--jf-chart-grid", bg: "--jf-surface", ratio: 1.16, min: 1.0, role: "a chart's gridline" },
+  // The INK BAND (card t_09f60795): a fixed dark slab on the landing hero, so its
+  // ink is held to the band's own two fills rather than to the page.
+  { fg: "--jf-ink-text", bg: "--jf-ink", ratio: 17.48, min: 4.5, role: "the ink band's primary text" },
+  { fg: "--jf-ink-text", bg: "--jf-ink-raised", ratio: 15.72, min: 4.5, role: "the ink band's primary text on its raised slab" },
+  { fg: "--jf-ink-muted", bg: "--jf-ink", ratio: 8.75, min: 4.5, role: "secondary copy on the ink band" },
+  { fg: "--jf-ink-muted", bg: "--jf-ink-raised", ratio: 7.87, min: 4.5, role: "secondary copy on the ink band's raised slab" },
+  { fg: "--jf-ink-accent", bg: "--jf-ink", ratio: 8.14, min: 4.5, role: "the terminal's \"you\" cue and the hero's kicker line" },
+  { fg: "--jf-ink-ok", bg: "--jf-ink", ratio: 11.98, min: 4.5, role: "the agent's reply line in the terminal" },
+  { fg: "--jf-ink-border", bg: "--jf-ink", ratio: 1.37, min: 1.0, role: "the band's decorative hairline (never a text or control edge)" },
 ];
 
 export const DARK_CONTRASTS: readonly ContrastPair[] = [

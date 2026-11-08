@@ -19,11 +19,20 @@ import { Endonym } from "../../../components/Endonym";
 // documents the reversible set it may prepare, the confirmation step, the
 // rate/cost limits and why they exist, and the behaviour that matters when the
 // assistant does not know — the honest answer, not a guess.
+//
+// PRODUCT KNOWLEDGE (card t_1e3af6b8) is the second half of what it answers. The
+// assistant is not only a data reader: it carries a short, provenance-checked
+// guide to how JomForm works (api/internal/chat/knowledge.go), so "how do I pass
+// the processing fee to a buyer" is answered from the product's own rules rather
+// than from the model's priors. The "What it knows about JomForm" section below
+// states that, including the two properties a reader needs to trust it: every
+// fact is checked against these docs when the app is built, and a fact the guide
+// does not cover is answered with "I do not know" rather than a guess.
 
 export const metadata: Metadata = docsMetadata({
   title: "In-app assistant — JomForm Docs",
   description:
-    "What JomForm's built-in chat assistant can and cannot do: it answers questions about your own forms, sales and products, it can file a feedback report, and it can prepare a small reversible change for you to confirm — it can never apply a change by itself.",
+    "What JomForm's built-in chat assistant can and cannot do: it answers questions about how JomForm works and about your own forms, sales and products, it can file a feedback report, and it can prepare a small reversible change for you to confirm — it can never apply a change by itself.",
   path: "/docs/chat",
 });
 
@@ -39,12 +48,22 @@ const SECTIONS: Section[] = [
     id: "what",
     title: "What the assistant is",
     body: [
-      "The assistant is a chat panel inside the dashboard. Ask it a question about your own account in plain language — which forms are live, what a form recorded, how many sales came in, what a customer's submission said, which subscriptions are past due — and it looks the answer up in your data with the same tools an AI agent would use over MCP.",
-      "It is not a general chatbot and it is not a support ticket by another name. It answers from your data, and when the answer is not in your data it says so.",
+      "The assistant is a chat panel inside the dashboard. Ask it a question in plain language and it answers two kinds of question: how JomForm works, and what your own account holds — which forms are live, what a form recorded, how many sales came in, what a customer's submission said, which subscriptions are past due. For your account it looks the answer up in your data with the same tools an AI agent would use over MCP.",
+      "It is not a general chatbot: it is the assistant for JomForm specifically. Ask how to pass the processing fee to a buyer, how delivery is priced, whether you can take donations or use your own domain, and it answers from a short guide to the product that ships with the app — not from whatever the underlying model happens to remember about other form builders. When neither the guide nor your data can answer, it says so.",
       <>
         It speaks the language you write in: <Endonym l="en" />, <Endonym l="ms" />,{" "}
         <Endonym l="zh" />, <Endonym l="ta" /> or <Endonym l="ar" />.
       </>,
+    ],
+  },
+  {
+    id: "product-guide",
+    title: "What it knows about JomForm",
+    body: [
+      "The product answers come from a short guide that ships inside the app. It covers the questions a merchant asks most: the buyer-borne processing fee and who pays it, shipping zones and courier quotes, products including pay-what-you-want and donations, subscriptions and what happens when a charge fails, refunds, forms that collect responses rather than payments, custom domains, email notifications, spam review, two-factor sign-in, the MCP server that AI agents connect to, and the REST API.",
+      "Every fact in that guide is checked against these documentation pages when the app is built. If a guide sentence stops matching the docs — a rate model changed, a block was withdrawn, a limit moved — the build fails and names the sentence, so the assistant is re-read against the docs instead of quietly repeating a rule that is no longer true.",
+      "It also knows what the product does NOT do, and says so plainly instead of inventing a workaround. Discount codes are the example: there is no coupon block and nothing applies a discount code at checkout, so asking for one is answered with that fact and an offer to file it as a feature request — never with a description of a coupon setting that does not exist. The same applies to anything the guide does not cover: it says it does not know rather than guessing, because a merchant sent looking for a control that was never built concludes the product is broken.",
+      "The guide is small on purpose. It is a fixed, bounded block of a few thousand characters, part of the same bounded request as the assistant's own instructions, so a product question does not cost more than the limits below describe. It is also not a substitute for your data: a question about your forms, prices or customers is still answered by reading them, and the assistant will not answer it from the guide.",
     ],
   },
   {
@@ -146,7 +165,7 @@ const SECTIONS: Section[] = [
     id: "when-stuck",
     title: "When it does not know",
     body: [
-      "If the assistant cannot answer from your data, it says so and offers to file it as feedback. It is not allowed to guess about your money, your customers or your settings, and it will not invent a number to look helpful.",
+      "If the assistant cannot answer from your data or from its guide to the product, it says so and offers to file it as feedback. It is not allowed to guess about your money, your customers or your settings, and it will not invent a number or a feature to look helpful.",
       "If it tells you it found nothing, that is a statement about the lookup that ran, not about your account — and saying which form or period it looked at is a fair question to ask.",
       "For anything about a payment that went wrong, a payout, or an account you cannot access, file it from the Feedback page or reply in the assistant's thread: a conversation with a person is the right channel, and the chat will say so rather than pretend otherwise.",
     ],
@@ -161,9 +180,9 @@ export default function ChatDocsPage() {
       </p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight">In-app assistant</h1>
       <p className="mt-3 text-sm text-[var(--jf-muted)]">
-        The built-in chat: it answers questions about your own data, it files feedback for you, and
-        it can prepare a small reversible change for you to confirm. It cannot apply a change by
-        itself — by design, and enforced on the server.
+        The built-in chat: it answers questions about how JomForm works and about your own data, it files
+        feedback for you, and it can prepare a small reversible change for you to confirm. It cannot apply a
+        change by itself — by design, and enforced on the server.
       </p>
       <nav className="mt-6 flex flex-wrap gap-2">
         {SECTIONS.map((s) => (

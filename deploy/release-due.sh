@@ -116,12 +116,17 @@ Dasar pada masa kad ini difailkan:
 ## Apa yang perlu dibuat
 
 1. \`./deploy/cut-release.sh --dry-run\` — baca pelan dan versi seterusnya dahulu.
-2. \`./deploy/cut-release.sh --yes\` — tag, GitHub release, ship (inventori penuh), mirror ke
-   \`wzul/jomform-oss\`.
-3. Jika ini HOTFIX (prod rosak sekarang): \`./deploy/cut-release.sh --yes --patch\`.
+2. \`SSH_HOST=<host prod> ./deploy/cut-release.sh --yes\` — tag, GitHub release, ship
+   (inventori penuh), kemudian VERIFY pada prod dan barulah mirror ke
+   \`wzul/jomform-oss\`. Tanpa SSH_HOST (atau REMOTE_BUILD_HOST) ia MENOLAK dengan
+   exit 7 dan tidak mencipta tag: release yang tidak boleh sampai ke prod bukan release.
+   Tag+publish sahaja mesti disertakan \`--no-ship --no-oss\` — mirror tidak
+   pernah menerima pokok yang tidak di-ship.
+3. Jika ini HOTFIX (prod rosak sekarang): \`SSH_HOST=<host> ./deploy/cut-release.sh --yes --patch\`.
 4. Jika ship gagal selepas tag: tag itu KEKAL sebagai rekod; betulkan pohon, kemudian
-   \`./deploy/cut-release.sh --yes --ship-only\`.
-5. Jika mirror gagal: release tetap sah; \`./deploy/cut-release.sh --yes --oss-only\`.
+   \`SSH_HOST=<host> ./deploy/cut-release.sh --yes --ship-only\`.
+5. Jika mirror gagal: release tetap sah; \`SSH_HOST=<host> ./deploy/cut-release.sh --yes --oss-only\`
+   (ia sahkan tag itu benar-benar hidup pada prod sebelum mirror).
 
 Jangan cipta tag sendiri dan jangan jalankan \`build-and-ship.sh\` pada pokok tanpa tag — ia
 akan menolak (exit 4).

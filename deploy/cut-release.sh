@@ -11,21 +11,41 @@
 # A release here is a DECISION with an order that cannot be reordered safely:
 #   1. tag origin/main                      (the decision, and the record of it)
 #   2. publish the GitHub release           (notes = what merged since the last tag)
-#   3. ship THAT TREE                       (build-and-ship.sh, full inventory)
+#   3. ship THAT TREE                       (build-and-ship.sh --ship, full inventory)
 #   4. mirror the released tree to jomform-oss
 # Nothing public points at a tree that did not ship: the mirror is step 4, and it is only
 # reached once the ship's own verification passed.
+#
+# STEP 3 AND STEP 4 ARE ENFORCED, NOT DOCUMENTED. Measured on v1.27.3 (2026-11-08): this
+# script returned 0 and printed "shipped the API image", "shipped the web image",
+# "mirrored v1.27.3", "RELEASED v1.27.3" while build-and-ship had only said
+# "SSH_HOST not set — skipping scp". Prod still ran v1.27.1, no v1.27.3 image existed on the
+# host, and the public mirror advertised a release prod had never received. The failure was
+# reachable by doing nothing wrong: nothing in this environment sets SSH_HOST.
+#   * With SHIP=1 the run REFUSES (exit 7, before the tag exists) unless it can reach a
+#     server — SSH_HOST, or REMOTE_BUILD_HOST to build there. It never tags a release it
+#     cannot ship.
+#   * The ship is run with REQUIRE_SHIP=1, so build-and-ship performs scp+load+tag+recreate
+#     itself and refuses (exit 7) if it cannot prove the running container carries the tag.
+#   * After EACH image this script asks the server again (deploy/ship_proof.sh) and exits 5
+#     if the running service does not carry $NEXT. A child's exit code is a claim; this is
+#     the evidence.
+#   * The mirror (step 4) is unreachable unless that verification passed. `--oss-only`
+#     re-verifies the tag on prod before it mirrors, because the invariant is about the
+#     TREE, not about which flag was used.
 #
 # Usage:
 #   deploy/cut-release.sh --dry-run               # print the plan and the version, change nothing
 #   deploy/cut-release.sh --print-next            # just the version the next release would carry
 #   deploy/cut-release.sh --yes                   # cut the next MINOR release, ship, mirror
 #   deploy/cut-release.sh --yes --patch           # hotfix: bump the patch instead
-#   deploy/cut-release.sh --yes --no-ship         # tag + publish only (ship separately later)
+#   deploy/cut-release.sh --yes --no-ship         # tag + publish only (ship separately later;
+#                                                 # needs --no-oss: nothing unshipped is mirrored)
 #   --no-oss          release without mirroring the public repo
 #   --api-only        skip the web image even when the release touched web/
 #   deploy/cut-release.sh --yes --ship-only       # retry steps 3–4 for an EXISTING tag
-#   deploy/cut-release.sh --yes --oss-only        # retry step 4 for an existing tag
+#   deploy/cut-release.sh --yes --oss-only        # retry step 4 for an existing tag (proves
+#                                                 # the tag is live on prod first)
 #
 #   --tag <vX.Y.Z>    cut THIS version instead of the next one — the repair path for a tag
 #                     that exists but never shipped (delete the ref, then re-cut it here, so
@@ -38,7 +58,8 @@
 # Exit: 0 released / plan printed · 2 usage · 3 nothing to release
 #       4 the next version is already tagged · 5 the ship failed (the tag REMAINS — it is
 #       the record of the decision; fix and re-run with --ship-only) · 6 the mirror failed
-#       (the release stands; re-run with --oss-only)
+#       (the release stands; re-run with --oss-only) · 7 the run cannot reach a server, so it
+#       refuses to tag or mirror an unshippable release (nothing was tagged)
 #
 # WHAT IT GUARANTEES ABOUT THE TREE IT SHIPS
 #   The ship runs in a DETACHED worktree pinned to the tag, so it is exactly the tagged
@@ -56,6 +77,9 @@ warn() { printf '%s: %s\n' "$PROG" "$*" >&2; }
 
 DRY=0; YES=0; KIND=minor; FROM=origin/main; WANT_TAG=
 SHIP=1; OSS=1; SHIP_ONLY=0; OSS_ONLY=0; PRINT_NEXT=0; NOTES_FILE=""; API_ONLY=0
+# Whether a tree actually reached prod in THIS run (and the web half of it). The mirror is
+# gated on these, not on a flag: see section 4.
+SHIPPED=0; WEB_SHIPPED=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run)   DRY=1; shift ;;
@@ -80,6 +104,16 @@ done
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || die "not in a git repo"
 cd "$ROOT" || die "cannot cd $ROOT"
 [ -n "$(git status --porcelain)" ] && die "working tree is dirty — a release is cut from a clean tree"
+
+# THE SHIP PROOF IS SHARED WITH build-and-ship.sh (deploy/ship_proof.sh). One definition of
+# "the tag is live on the server" is what stops the ship and the mirror from disagreeing
+# about whether a tree shipped — the v1.27.3 failure was exactly that disagreement: the ship
+# said nothing, this script said "shipped", and the mirror believed the script.
+SHIP_PROOF_LIB="$ROOT/deploy/ship_proof.sh"
+if [ -r "$SHIP_PROOF_LIB" ]; then
+  # shellcheck source=deploy/ship_proof.sh
+  . "$SHIP_PROOF_LIB"
+fi
 
 # THE RELEASE TREE IS DETACHED AT THE TAG, SO IT ARRIVES WITHOUT web/node_modules.
 # (gitignored, so `git worktree add` cannot bring it.) Both halves of step 3
@@ -208,18 +242,69 @@ if [ "$DRY" = 1 ]; then
   say "  1. git tag -a $NEXT $SHA && git push origin $NEXT"
   say "  2. gh release create $NEXT --title $NEXT --notes <generated>"
   if [ "$SHIP" = 1 ]; then
-    say "  3. worktree @ $NEXT -> ./deploy/build-and-ship.sh  (FULL inventory, tagged tree)"
+    say "  3. worktree @ $NEXT -> REQUIRE_SHIP=1 ./deploy/build-and-ship.sh  (FULL inventory, tagged tree, then scp+load+tag+recreate+verify)"
     if [ "$API_ONLY" = 0 ] && touches_web; then
-      say "  3b. IMAGE=jomform-web -> ./deploy/build-and-ship.sh  (the release touches web/)"
+      say "  3b. IMAGE=jomform-web -> REQUIRE_SHIP=1 ./deploy/build-and-ship.sh  (the release touches web/)"
+    fi
+    # A plan that hides the refusal is a plan that lies: say it here, while it is free.
+    if command -v ship_proof_target >/dev/null && ! ship_proof_target; then
+      say "  !!!  THIS RUN WOULD REFUSE (exit 7): neither SSH_HOST nor REMOTE_BUILD_HOST is set,"
+      say "       so the ship cannot reach prod. Nothing would be tagged, and nothing mirrored —"
+      say "       a release that cannot ship is not cut."
+    else
+      say "      ship target: ${SP_DEST:-<none>}"
     fi
   fi
-  [ "$OSS" = 1 ] && say "  4. ./deploy/sync-oss.sh --tag $NEXT --yes"
+  if [ "$OSS" = 1 ]; then
+    if [ "$SHIP" = 0 ] && [ "$OSS_ONLY" = 0 ]; then
+      say "  4. REFUSED: the mirror needs a shipped tree (--no-ship with the mirror is not a release)"
+    else
+      say "  4. ./deploy/sync-oss.sh --tag $NEXT --yes   (only reachable once the ship is verified on prod)"
+    fi
+  fi
   say "notes preview (first 12 lines):"
   emit_notes | head -12 | sed 's/^/    | /'
   exit 0
 fi
 
 [ "$YES" = 1 ] || die "refusing to release without --yes (re-run with --dry-run to see the plan)"
+
+# ------------------------------------------------- precondition: nothing unshipped is mirrored
+# The header invariant — "nothing public points at a tree that did not ship" — is enforced
+# here rather than merely stated. Tagging a release while skipping the ship is a legitimate
+# step (--no-ship), but the MIRROR is what makes the claim public, so it cannot ride along
+# with a tree nobody deployed. `--oss-only` is exempt: it is a retry of step 4 for a tag that
+# is verified on prod below before anything is pushed.
+if [ "$SHIP" = 0 ] && [ "$OSS" = 1 ] && [ "$OSS_ONLY" = 0 ]; then
+  die "--no-ship with the mirror is refused: nothing public points at a tree that did not ship (use --no-oss to tag+publish only, or ship it and mirror after)"
+fi
+
+# ------------------------------------------------- precondition: the ship must be REACHABLE
+# Checked BEFORE the tag exists, because the order in this file is tag -> publish -> ship ->
+# mirror and a tag is the record of a decision. An unshippable release must not leave that
+# record behind: on v1.27.3 the release was tagged, published and mirrored from a run that
+# could not reach prod at all, and only a human finishing the server half by hand made the
+# mirror's claim true. Exit 7, nothing tagged.
+if [ "$SHIP" = 1 ] || [ "$OSS_ONLY" = 1 ]; then
+  command -v ship_proof_target >/dev/null 2>&1 || die \
+    "deploy/ship_proof.sh is missing from $ROOT — this script cannot tell a shipped tree from a built one, so it refuses to release"
+fi
+if [ "$SHIP" = 1 ]; then
+  if ! ship_proof_target; then
+    warn "REFUSING to cut $NEXT: this run must SHIP, but nothing can reach the server —"
+    warn "  neither SSH_HOST (the deploy host) nor REMOTE_BUILD_HOST (build there) is set."
+    warn "  A release that cannot reach prod must not be tagged, and its tree must never be mirrored:"
+    warn "  on v1.27.3 this exact state reported RELEASED and mirrored the public repo while prod"
+    warn "  stayed on the previous version and no image with that tag existed on the host."
+    warn "  Do one of:"
+    warn "    SSH_HOST=<deploy host> $PROG --yes [--tag $NEXT]          # ship for real, then verify"
+    warn "    REMOTE_BUILD_HOST=<deploy host> $PROG --yes [--tag $NEXT] # build there, then verify"
+    warn "    $PROG --yes --no-ship --no-oss                            # tag + publish ONLY (nothing shipped, nothing mirrored)"
+    warn "  NOTHING was tagged."
+    exit 7
+  fi
+  say "ship target: $SP_DEST ($SP_TARGET_KIND), compose dir $SP_COMPOSE_DIR"
+fi
 
 # ---------------------------------------------------------------- 1. the tag
 if [ "$SHIP_ONLY" = 0 ] && [ "$OSS_ONLY" = 0 ]; then
@@ -310,28 +395,70 @@ if [ "$SHIP" = 1 ]; then
     say "no gate record for tree ${TREE:0:7} — the ship gates in full"
   fi
 
-  if ! ( cd "$WT" && VERSION_OVERRIDE="$NEXT" ./deploy/build-and-ship.sh ); then
+  if ! ( cd "$WT" && REQUIRE_SHIP=1 VERSION_OVERRIDE="$NEXT" ./deploy/build-and-ship.sh ); then
     warn "SHIP FAILED for $NEXT — the tag and release REMAIN (they are the record of the decision)"
     warn "  fix the tree, re-cut with --tag $NEXT after deleting the ref, or re-run: $PROG --yes --ship-only"
     exit 5
   fi
-  say "shipped the API image for $NEXT"
+  # A CHILD'S EXIT CODE IS A CLAIM; THIS IS THE EVIDENCE. build-and-ship already asked the
+  # server (it runs the same deploy/ship_proof.sh), and this asks again so a release cannot
+  # report itself shipped on the strength of a child that no longer verifies anything. The
+  # cost is one ssh round trip; the alternative is the v1.27.3 mirror.
+  if ! ship_proof_live api jomform-api "$NEXT"; then
+    warn "SHIP NOT PROVEN for $NEXT — the API ship returned success, but prod is not running $NEXT."
+    warn "  The tag and release REMAIN. Nothing will be mirrored: the public repo only carries a"
+    warn "  tree prod actually received. Fix the server half and re-run: $PROG --yes --ship-only"
+    exit 5
+  fi
+  say "shipped the API image for $NEXT (verified: prod runs $NEXT)"
+  WEB_SHIPPED=0
   if [ "$API_ONLY" = 0 ] && touches_web; then
     say "the release touches web/ — shipping the web image too"
     if ! ( cd "$WT" && IMAGE=jomform-web CONTEXT=. DOCKERFILE=web/Dockerfile \
-             VERSION_OVERRIDE="$NEXT" ./deploy/build-and-ship.sh ); then
+             REQUIRE_SHIP=1 VERSION_OVERRIDE="$NEXT" ./deploy/build-and-ship.sh ); then
       warn "WEB SHIP FAILED for $NEXT — the API image is already on prod under this tag"
       warn "  fix the tree, re-cut with --tag $NEXT after deleting the ref, or re-run: $PROG --yes --ship-only"
       exit 5
     fi
-    say "shipped the web image for $NEXT"
+    if ! ship_proof_live web jomform-web "$NEXT"; then
+      warn "WEB SHIP NOT PROVEN for $NEXT — the web ship returned success, but prod's web container"
+      warn "  is not running $NEXT (the half-shipped state of issue #576)."
+      warn "  The tag and release REMAIN; nothing will be mirrored. Re-run: $PROG --yes --ship-only"
+      exit 5
+    fi
+    say "shipped the web image for $NEXT (verified: prod's web container runs $NEXT)"
+    WEB_SHIPPED=1
   fi
+  SHIPPED=1
 else
   say "skipping the ship (--no-ship/--oss-only)"
 fi
 
 # ---------------------------------------------------------------- 4. the mirror
+# THE INVARIANT, ENFORCED: the public repo only ever carries a tree prod received. With
+# SHIP=1 that means the verification above passed (SHIPPED=1); with --oss-only it means the
+# tag is live on prod NOW, checked here rather than assumed from a flag.
 if [ "$OSS" = 1 ]; then
+  if [ "$SHIPPED" != 1 ]; then
+    [ "$OSS_ONLY" = 1 ] || die "refusing to mirror $NEXT: this run did not ship (internal: the mirror is only reached by a verified ship)"
+    say "mirror retry: verifying first that prod really runs $NEXT (the mirror only carries shipped trees)"
+    if ! ship_proof_target; then
+      warn "REFUSING to mirror $NEXT: --oss-only needs SSH_HOST (or REMOTE_BUILD_HOST) to prove the tag"
+      warn "  is live on prod. Nothing public points at a tree that did not ship."
+      exit 7
+    fi
+    if ! ship_proof_live api jomform-api "$NEXT"; then
+      warn "REFUSING to mirror $NEXT — prod is not running it. Ship it first ($PROG --yes --ship-only)."
+      exit 7
+    fi
+    if [ "$API_ONLY" = 0 ] && touches_web; then
+      if ! ship_proof_live web jomform-web "$NEXT"; then
+        warn "REFUSING to mirror $NEXT — the API is live but prod's web container is not on $NEXT."
+        exit 7
+      fi
+    fi
+    say "verified on prod: $NEXT is live — the mirror may carry it"
+  fi
   if ! ./deploy/sync-oss.sh --tag "$NEXT" --yes; then
     warn "MIRROR FAILED for $NEXT — the release stands; re-run: $PROG --yes --oss-only"
     exit 6
@@ -341,4 +468,17 @@ else
   say "skipping the public mirror (--no-oss)"
 fi
 
-say "RELEASED $NEXT"
+# THE FINAL LINE IS NOT ALLOWED TO OVERSTATE THE RUN. "RELEASED" means a tag that shipped;
+# a tag+publish-only run says so, because that is what it did.
+if [ "$SHIPPED" = 1 ] || [ "$OSS_ONLY" = 1 ]; then
+  FINAL="RELEASED $NEXT"
+  if [ "$SHIPPED" = 1 ] && [ "$WEB_SHIPPED" = 1 ]; then
+    FINAL="$FINAL (api + web verified running $NEXT on prod)"
+  elif [ "$SHIPPED" = 1 ]; then
+    FINAL="$FINAL (api verified running $NEXT on prod)"
+  fi
+  [ "$OSS" = 1 ] && FINAL="$FINAL, mirrored to the public repo"
+  say "$FINAL"
+else
+  say "CUT $NEXT — tagged and published; NOTHING was shipped (--no-ship) and nothing was mirrored"
+fi

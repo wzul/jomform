@@ -126,9 +126,25 @@ not move into the preflight; it is documented as a manual on-demand run.
 ## Usage
 
 ```bash
-./deploy/build-and-ship.sh            # builds jomform-api from api/Dockerfile
+./deploy/build-and-ship.sh            # BUILDS jomform-api and prints the server steps
+./deploy/build-and-ship.sh --ship     # builds AND ships: scp + load + tag :latest + recreate
+                                      # + verify; needs SSH_HOST (or REMOTE_BUILD_HOST)
 ./deploy/build-and-ship.sh v1.0.1     # explicit version stamp instead of git describe
 ```
+
+`--ship` (or `REQUIRE_SHIP=1`) is the difference between a build and a deploy, and it is
+deliberate that the script cannot blur it:
+
+* without it the script stops after the tarball and prints steps 4–7 for a human — it never
+  claims anything shipped;
+* with it the script refuses up front (exit 7, before the gate and before any build) when
+  neither `SSH_HOST` nor `REMOTE_BUILD_HOST` is set, performs the server half itself, and
+  then **proves** it by reading `org.opencontainers.image.version` off the RUNNING container
+  (`deploy/ship_proof.sh`). A recreate that left the old image live exits 7 instead of
+  passing quietly.
+
+A release never runs without it: `deploy/cut-release.sh` sets `REQUIRE_SHIP=1` on both of its
+ships and asks the server again itself before it will mirror the tree to the public repo.
 
 Environment overrides:
 
@@ -138,8 +154,10 @@ Environment overrides:
 | `CONTEXT` | `api` | build context directory — **`api` for the api image, `.` (the repo root) for the web image** |
 | `DOCKERFILE` | `api/Dockerfile` | Dockerfile path |
 | `OUT_DIR` | `/tmp` | tarball output (kept **outside** the repo on purpose — anything inside the repo would trip the dirty-tree guard) |
-| `SSH_HOST` | unset | set to scp the tarball (e.g. the prod VPS IP) |
+| `SSH_HOST` | unset | the deploy host: scps the tarball, and (with `--ship`) runs the load/tag/recreate/proof there. **Required for `--ship`** on a local build |
 | `SSH_USER` / `SSH_PORT` / `SSH_PATH` | `root` / `22` / `/tmp` | scp destination details |
+| `REMOTE_COMPOSE_DIR` | `/opt/jomform` | compose directory on the server (`docker compose` runs there, and the ship proof reads the running container from it) |
+| `REQUIRE_SHIP` | `0` | same as `--ship` |
 | `LOCK_FILE` | `/tmp/jomform-build.lock` | single-writer lock path |
 
 Example — build the web image instead:
@@ -216,7 +234,7 @@ git rev-list --count main..origin/main    # how far apart are they
 1. **Tag + release first.** Merge all PRs, then
    `git tag vX.Y.Z && git push origin vX.Y.Z && gh release create vX.Y.Z`.
    Never build before the tag exists.
-2. `./deploy/build-and-ship.sh` on a clean tree (the script refuses otherwise).
+2. `./deploy/build-and-ship.sh --ship` on a clean tree (the script refuses otherwise).
    It runs `scripts/preflight.sh` itself — do not pre-check by hand and do not
    reach for `--skip-tests`. **Before it takes a slot in the host gate pool it
    reads the per-tree result record** (`scripts/preflight_reuse.sh`): a tree
@@ -239,7 +257,10 @@ git rev-list --count main..origin/main    # how far apart are they
                                    # a full-green per-tree record already covers the bytes.
    ```
    Run it standalone first if you want to see a failure before the lock is held.
-3. Ship the tarball (`SSH_HOST=... ./deploy/build-and-ship.sh` or scp manually).
+3. Ship it: `--ship` already did the scp, so steps 4–7 below ran inside the script and were
+   verified. If the run was a BUILD (no `--ship`), ship it yourself
+   (`SSH_HOST=<host> ./deploy/build-and-ship.sh --ship`, or scp the tarball and do 4–7 by
+   hand — but then nothing has verified it, so verify step 7 yourself).
 4. On the server: `docker load -i /tmp/jomform-api-vX.Y.Z.tar.gz`.
 5. On the server: `docker tag jomform-api:vX.Y.Z jomform-api:latest`.
    Compose runs `:latest` — if you skip this, `restart`/`up` keeps the old
@@ -249,8 +270,17 @@ git rev-list --count main..origin/main    # how far apart are they
 7. Verify: `docker compose logs api | head` must show
    `version=vX.Y.Z commit=<sha>` matching the tag; then curl the health route.
 
-Steps 4–7 are printed by the script at the end as a reminder; they are always
-run on the server manually.
+`--ship` runs 3–7 for the API image (and the web image too, when
+`deploy/cut-release.sh` ships a web-touching release) and refuses to exit 0 unless the
+running container reports the tag. A build-only run prints 4–7 as a reminder and says
+"run manually" — it never reports a ship.
+
+**Deployed without evidence is not done.** The evidence the scripts accept is the running
+container's `org.opencontainers.image.version` label (`deploy/ship_proof.sh`), read over ssh
+from `REMOTE_COMPOSE_DIR`. That is deliberately stricter than "the build succeeded", "the
+tarball was copied" or "an image with that tag exists on the host": on 2026-11-08 the
+v1.27.3 release reported success and mirrored the public repo while prod still served
+v1.27.1 and no v1.27.3 image existed on the host at all.
 
 **Probing the running version must not disturb the service.** To read the release
 a container is running, use

@@ -2672,6 +2672,63 @@ export const DICT = {
   "chat.proposal.value.chargeCountOne": { en: "1 time", ms: "1 kali", zh: "1 次", ta: "1 முறை", ar: "1 مرة" },
   "chat.proposal.value.variationSet": { en: "{n} rows — the full list, replacing the existing one", ms: "{n} baris — senarai penuh, menggantikan senarai sedia ada", zh: "{n} 行——完整列表，将替换现有列表", ta: "{n} வரிசைகள் — முழுப் பட்டியல், தற்போதைய ஒன்றை மாற்றும்", ar: "{n} صفوف — القائمة الكاملة، وتستبدل القائمة الحالية" },
   "chat.proposal.value.variationSetOne": { en: "1 row — the full list, replacing the existing one", ms: "1 baris — senarai penuh, menggantikan senarai sedia ada", zh: "1 行——完整列表，将替换现有列表", ta: "1 வரிசை — முழுப் பட்டியல், தற்போதைய ஒன்றை மாற்றும்", ar: "1 صف — القائمة الكاملة، وتستبدل القائمة الحالية" },
+  // ── TOOL NAMES, IN HUMAN WORDS (card t_ec87d6c7) ──────────────────────────
+  // The confirmation card prints the tool it will run, and the refusal block
+  // prints the tool that was refused. Both used to print the RAW name — a
+  // merchant was shown `upsert_form` and `propose_write`, which are internal
+  // identifiers, not language. These keys are the human name of each tool the
+  // chat can DISPLAY, in all five locales.
+  //
+  // The list is not hand-maintained: src/lib/chatProposal.test.ts reads
+  // api/internal/mcpsrv/chat_tools.go (the read allowlist and the proposable set,
+  // the two lists the server's exposure comes from) and the two in-process tool
+  // names, and fails when one of them has no entry here — or when an entry
+  // carries an underscore. A tool added later therefore fails the suite instead of
+  // appearing on the card as an identifier; at runtime an unmapped name is
+  // humanised (`some_new_tool` → "Some new tool") so no snake_case can reach the
+  // screen even before its translation lands.
+  "chat.tool.get_account": { en: "Account details", ms: "Butiran akaun", zh: "账号详情", ta: "கணக்கு விவரங்கள்", ar: "تفاصيل الحساب" },
+  "chat.tool.list_workspaces": { en: "Workspace list", ms: "Senarai ruang kerja", zh: "工作区列表", ta: "பணியிடப் பட்டியல்", ar: "قائمة مساحات العمل" },
+  "chat.tool.list_forms": { en: "Form list", ms: "Senarai borang", zh: "表单列表", ta: "படிவப் பட்டியல்", ar: "قائمة النماذج" },
+  "chat.tool.get_form": { en: "Form details", ms: "Butiran borang", zh: "表单详情", ta: "படிவ விவரங்கள்", ar: "تفاصيل النموذج" },
+  "chat.tool.get_form_analytics": { en: "Form analytics", ms: "Analitik borang", zh: "表单分析", ta: "படிவ பகுப்பாய்வு", ar: "تحليلات النموذج" },
+  "chat.tool.list_form_submissions": { en: "Form responses", ms: "Respons borang", zh: "表单回复", ta: "படிவப் பதில்கள்", ar: "ردود النموذج" },
+  "chat.tool.list_products": { en: "Product list", ms: "Senarai produk", zh: "产品列表", ta: "தயாரிப்புப் பட்டியல்", ar: "قائمة المنتجات" },
+  "chat.tool.list_product_variations": { en: "Product variations", ms: "Variasi produk", zh: "产品变体", ta: "தயாரிப்பு மாறுபாடுகள்", ar: "أنواع المنتج" },
+  "chat.tool.get_product_analytics": { en: "Product analytics", ms: "Analitik produk", zh: "产品分析", ta: "தயாரிப்பு பகுப்பாய்வு", ar: "تحليلات المنتج" },
+  "chat.tool.list_sales": { en: "Sales list", ms: "Senarai jualan", zh: "销售列表", ta: "விற்பனைப் பட்டியல்", ar: "قائمة المبيعات" },
+  "chat.tool.get_sales_summary": { en: "Sales summary", ms: "Ringkasan jualan", zh: "销售汇总", ta: "விற்பனைச் சுருக்கம்", ar: "ملخص المبيعات" },
+  "chat.tool.get_sale_email_status": { en: "Sale email status", ms: "Status e-mel jualan", zh: "销售邮件状态", ta: "விற்பனை மின்னஞ்சல் நிலை", ar: "حالة بريد البيع" },
+  "chat.tool.list_subscriptions": { en: "Subscription list", ms: "Senarai langganan", zh: "订阅列表", ta: "சந்தாப் பட்டியல்", ar: "قائمة الاشتراكات" },
+  "chat.tool.list_email_deliveries": { en: "Email deliveries", ms: "Penghantaran e-mel", zh: "邮件送达", ta: "மின்னஞ்சல் அனுப்புகைகள்", ar: "تسليمات البريد" },
+  "chat.tool.list_spam_sales": { en: "Spam sales", ms: "Jualan spam", zh: "垃圾销售", ta: "ஸ்பேம் விற்பனைகள்", ar: "مبيعات مزعجة" },
+  "chat.tool.list_spam_submissions": { en: "Spam responses", ms: "Respons spam", zh: "垃圾回复", ta: "ஸ்பேம் பதில்கள்", ar: "ردود مزعجة" },
+  "chat.tool.list_media": { en: "Media library", ms: "Pustaka media", zh: "媒体库", ta: "ஊடக நூலகம்", ar: "مكتبة الوسائط" },
+  "chat.tool.list_events": { en: "Activity log", ms: "Log aktiviti", zh: "活动日志", ta: "செயல்பாட்டுப் பதிவு", ar: "سجل النشاط" },
+  "chat.tool.list_templates": { en: "Template list", ms: "Senarai templat", zh: "模板列表", ta: "வார்ப்புருப் பட்டியல்", ar: "قائمة القوالب" },
+  "chat.tool.list_own_templates": { en: "Your templates", ms: "Templat anda", zh: "您的模板", ta: "உங்கள் வார்ப்புருக்கள்", ar: "قوالبك" },
+  "chat.tool.list_feedback": { en: "Feedback threads", ms: "Thread maklum balas", zh: "反馈会话", ta: "கருத்து நூல்கள்", ar: "محادثات الملاحظات" },
+  "chat.tool.get_feedback_thread": { en: "One feedback thread", ms: "Satu thread maklum balas", zh: "单个反馈会话", ta: "ஒரு கருத்து நூல்", ar: "محادثة ملاحظات واحدة" },
+  // The four SETTINGS reads (mcpsrv.chatReadTools). The assistant answers questions
+  // about how this merchant's account is configured as well as about their records,
+  // so these names reach the refusal block like any other read tool and need words
+  // in every locale for the same reason: the merchant must never be shown
+  // `get_payment_fees`.
+  "chat.tool.get_workspace_settings": { en: "Workspace settings", ms: "Tetapan ruang kerja", zh: "工作区设置", ta: "பணியிட அமைப்புகள்", ar: "إعدادات مساحة العمل" },
+  "chat.tool.get_payment_fees": { en: "Processing fee settings", ms: "Tetapan caj pemprosesan", zh: "手续费设置", ta: "செயலாக்கக் கட்டண அமைப்புகள்", ar: "إعدادات رسوم المعالجة" },
+  "chat.tool.get_shipping_rates": { en: "Shipping rates", ms: "Kadar penghantaran", zh: "运费费率", ta: "ஷிப்பிங் கட்டணங்கள்", ar: "أسعار الشحن" },
+  "chat.tool.get_shipping_couriers": { en: "Courier connections", ms: "Sambungan kurier", zh: "快递连接", ta: "கூரியர் இணைப்புகள்", ar: "اتصالات شركات الشحن" },
+  // The four WRITE tools the chat may propose (mcpsrv.chatProposableTools).
+  // upsert_form's label is "Form save" rather than the card's own title ("Create
+  // or update form"): the title is rendered three lines above the footnote, and a
+  // footnote that repeats it tells the merchant nothing.
+  "chat.tool.update_product": { en: "Product update", ms: "Kemas kini produk", zh: "产品更新", ta: "தயாரிப்புப் புதுப்பிப்பு", ar: "تحديث منتج" },
+  "chat.tool.update_product_variation": { en: "Product variation update", ms: "Kemas kini variasi produk", zh: "产品变体更新", ta: "தயாரிப்பு மாறுபாடு புதுப்பிப்பு", ar: "تحديث نوع منتج" },
+  "chat.tool.set_form_theme": { en: "Form style update", ms: "Kemas kini gaya borang", zh: "表单样式更新", ta: "படிவ பாணி புதுப்பிப்பு", ar: "تحديث نمط النموذج" },
+  "chat.tool.upsert_form": { en: "Form save", ms: "Simpan borang", zh: "保存表单", ta: "படிவத்தைச் சேமி", ar: "حفظ النموذج" },
+  // The chat's two in-process tools, which appear in the refusal trace.
+  "chat.tool.propose_write": { en: "Change proposal", ms: "Cadangan perubahan", zh: "更改提议", ta: "மாற்ற முன்மொழிவு", ar: "مقترح تغيير" },
+  "chat.tool.submit_feedback": { en: "Feedback filing", ms: "Penghantaran maklum balas", zh: "提交反馈", ta: "கருத்துச் சமர்ப்பிப்பு", ar: "إرسال ملاحظات" },
   "chat.confirm": { en: "Confirm", ms: "Sahkan", zh: "确认", ta: "உறுதிப்படுத்து", ar: "تأكيد" },
   "chat.cancel": { en: "Cancel", ms: "Batal", zh: "取消", ta: "ரத்து", ar: "إلغاء" },
   "chat.confirmHint": { en: "Nothing has changed yet.", ms: "Belum ada apa-apa yang berubah.", zh: "目前尚未发生任何更改。", ta: "இதுவரை எதுவும் மாறவில்லை.", ar: "لم يتغير شيء بعد." },

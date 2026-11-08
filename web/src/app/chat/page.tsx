@@ -101,6 +101,7 @@ import {
   proposalSummary,
   proposalTitle,
   proposalValue,
+  toolLabel,
   type ProposalCardData,
 } from "../../lib/chatProposal";
 import { dropWorkspaceScopeIfCurrent, workspaceQuery } from "../../lib/workspace";
@@ -833,7 +834,7 @@ export default function ChatPage() {
                     const why = refusalText(s, t);
                     return (
                       <span key={s.tool} className="mt-1 block opacity-80">
-                        {s.tool}
+                        {toolLabel(s.tool, t)}
                         {why ? ` — ${why}` : ""}
                       </span>
                     );
@@ -929,13 +930,16 @@ export default function ChatPage() {
                             {p.note}
                           </p>
                         )}
-                        {/* The tool name is the SMALLEST text on the card (10px)
-                            and it carries information the user is asked to judge
-                            ("update_product" is part of what they confirm), so it
-                            gets the card's strongest muted weight: opacity-80 =
-                            5.32:1 on the tint. At opacity-60 it measured 3.24:1,
-                            the worst node of the five axe reported (t_f5f269a8). */}
-                        <p className="mt-2 font-mono text-jf-3xs opacity-80">{p.tool}</p>
+                        {/* The tool name, in HUMAN WORDS (card t_ec87d6c7).
+                            It used to print the raw server identifier
+                            (`upsert_form`), which is not a word in any language —
+                            a merchant cannot look it up and it cannot be
+                            translated. toolLabel resolves `chat.tool.<name>` in
+                            the dashboard's language and humanises an unmapped
+                            name, so no snake_case can reach the screen. It stays
+                            the SMALLEST text on the card (10px) because it is a
+                            footnote, not the decision. */}
+                        <p className="mt-2 font-mono text-jf-3xs opacity-80">{toolLabel(p.tool, t)}</p>
 
                         {open && (
                           <div className="mt-2 flex flex-wrap items-center gap-2">

@@ -203,6 +203,26 @@ func (h *RESTHandlers) chatWorkspaceScopeOr403(w http.ResponseWriter, r *http.Re
 	return h.requireResolvedWorkspaceScope(w, r, actx)
 }
 
+// chatDashboardLang is the caller's dashboard UI language from their profile
+// ("" when unset). It is the language the confirmation card is displayed in, and
+// therefore the language the model must write the card's one model-authored
+// sentence in (card t_ec87d6c7).
+//
+// BOTH failure modes are "not set", never an error: a nil store (bare-mode tests)
+// and a failed read. A chat message must not fail because a locale could not be
+// read — the card falls back to English, which is the dashboard's own default and
+// what a merchant with no preference sees anyway.
+func (h *RESTHandlers) chatDashboardLang(ctx context.Context, userID string) string {
+	if h.Users == nil || userID == "" {
+		return ""
+	}
+	lang, err := h.Users.Lang(ctx, userID)
+	if err != nil {
+		return ""
+	}
+	return lang
+}
+
 // handleChat: POST /v1/rest/chat — answer one message.
 func (h *RESTHandlers) handleChat(w http.ResponseWriter, r *http.Request, actx *AccountCtx) {
 	// Session only. A chat is a person's conversation, and the one write it has
@@ -276,6 +296,18 @@ func (h *RESTHandlers) handleChat(w http.ResponseWriter, r *http.Request, actx *
 	// the workspace this request resolved, so those tools also read and write the
 	// workspace the user is looking at (issue #747).
 	ctx := chatContextFor(r.Context(), scope, actx.Account.ID, uid)
+	// The card's own words are dictionary keys the page resolves; the ONE
+	// sentence on it the MODEL writes (propose_write's reason) is prose. Tell the
+	// model which language that card is displayed in (card t_ec87d6c7): the
+	// merchant's DASHBOARD language — users.lang, the column the dashboard
+	// resolves its own locale from — not the language of the message, which may
+	// legitimately differ.
+	//
+	// It is read here, not sent by the client: the request body carries no
+	// language, and a client-supplied one would be a value the card's meaning
+	// depends on but nothing verifies. A failed read is NOT a failed message — the
+	// chat still answers, with the card in English, the dashboard's default.
+	ctx = chat.WithDashboardLang(ctx, h.chatDashboardLang(r.Context(), uid))
 
 	res, err := h.Chat.Run(ctx, in.History, msg)
 	if err != nil {

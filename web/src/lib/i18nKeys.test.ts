@@ -278,9 +278,17 @@ test("the scan is looking at a real tree and resolving the bulk of it", () => {
   // A CEILING, not a target: the unresolved remainder must shrink, never grow.
   // Above this, the scanner has degraded into "we only check the easy half" and
   // the honest thing is to fix the scanner or say so in this file's header.
+  //
+  // 60 → 61 (card t_ec87d6c7): toolLabel in src/lib/chatProposal.ts asks for
+  // `chat.tool.<name>` built from the tool name the server sent, so the key exists
+  // only at runtime and no static scan can name it. That trade is paid for by a
+  // guard written for exactly this set: src/lib/chatProposal.test.ts reads the
+  // tool lists out of api/internal/mcpsrv/chat_tools.go and asserts every one of
+  // them has a `chat.tool.*` entry in all five locales, so the drift this scanner
+  // would have caught is caught there instead.
   assert.ok(
-    tree.dynamic.length <= 60,
-    `${tree.dynamic.length} call sites are no longer statically resolved (ceiling 60). ` +
+    tree.dynamic.length <= 61,
+    `${tree.dynamic.length} call sites are no longer statically resolved (ceiling 61). ` +
       `The guard covers that many fewer keys than it did — see the dynamic list in src/lib/i18nKeys.ts:\n  ` +
       tree.dynamic.map((d) => `${rel(d.file)}:${d.line} ${d.expr.trim()}`).join("\n  "),
   );

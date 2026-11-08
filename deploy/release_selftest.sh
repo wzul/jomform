@@ -653,9 +653,19 @@ fi
 
 # Q3 — no donor anywhere and npm cannot run: the ship must NOT start, must name the seed as
 # the reason, and must LEAVE THE TAG (the tag is the record of the decision).
+#
+# "NO DONOR" HAS TO BE ENFORCED, NOT ASSUMED. deploy/web_modules.sh deliberately borrows an
+# install from this host (PASS 1: the exact webdeps a record names; PASS 2: the same
+# lockfile), so a real machine that has ever built web/ hands the sandbox a donor and the
+# seeder SUCCEEDS — the run then dies later on the witness check with a different banner.
+# That is what made this case fail on this host while passing on a clean one. Every donor
+# source is therefore emptied for this case only: WM_REPO is a directory that is not a git
+# repository (so `worktree list` yields nothing), and the explicit override paths are blank.
+NODONOR=$(mktemp -d)
 if qfixture "$QREPO"; then
   rm -rf "$QD/web/node_modules"
-  OUT=$(qcut x WM_NPM=/bin/false); RC=$?
+  OUT=$(qcut x WM_NPM=/bin/false WM_REPO="$NODONOR" WM_TEMPLATE= WM_CACHE_DIR= \
+        WM_LOCK_CACHE= RELEASE_NODE_MODULES=); RC=$?
   printf '%s\n' "$OUT" | sed 's/^/    /'
   [ "$RC" -eq 5 ] && ok "an unseedable release tree exits 5 instead of shipping" \
     || bad "expected exit 5, got $RC"

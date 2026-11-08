@@ -21,6 +21,8 @@ export { Card } from "./Card";
 export type { CardProps } from "./Card";
 export { Checkbox } from "./Checkbox";
 export type { CheckboxProps } from "./Checkbox";
+export { CodeInput } from "./CodeInput";
+export type { CodeInputProps } from "./CodeInput";
 export { Container } from "./Container";
 export type { ContainerProps } from "./Container";
 export { EmptyState } from "./EmptyState";

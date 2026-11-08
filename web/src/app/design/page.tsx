@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   Checkbox,
+  CodeInput,
   Container,
   EmptyState,
   Field,
@@ -468,6 +469,9 @@ export default function DesignSystemPage() {
             </Field>
             <Field id="design-notes" label="Notes" hint="Markdown is not supported." className="md:col-span-2">
               <Textarea placeholder="Delivery instructions" />
+            </Field>
+            <Field id="design-code" label="Verification code" hint="Six digits from your authenticator app." className="md:col-span-2">
+              <CodeInput defaultValue="123456" aria-label="Verification code" />
             </Field>
             <div className="flex flex-col gap-jf-2">
               <Specimen label="Checkbox — default / checked / disabled">

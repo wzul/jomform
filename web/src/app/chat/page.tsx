@@ -51,18 +51,22 @@
 //      translation was inert (t_57a77d02). `r.error` is errorKey's ONLY consumer;
 //      nothing else in this file reads it.
 //
-//   7. THE CONVERSATION SURVIVES A RELOAD. The transcript is kept in this
-//      browser, keyed by user AND workspace, and restored on mount — a refresh,
-//      a tab close or a trip to another page used to destroy it, and with it the
-//      answers and the proposal cards the user had just been reading. The key
-//      and the codec live in lib/chatTranscript.ts; this page only decides WHEN
-//      to load, save and clear. Nothing here is stored on the server, and only
-//      the visible turns are stored: a proposal card's token is a single-use
-//      capability with a five-minute life, so it is deliberately not kept at
-//      rest. "New conversation" clears the stored transcript, and a bounce to
-//      /login clears every transcript in this browser — a retained conversation
-//      with no way to start clean, or one handed to the next person at a shared
-//      device, is its own defect.
+//   7. THE CONVERSATION LIVES ON THE SERVER, NOT IN THIS BROWSER. It used to be
+//      kept in localStorage and DELETED whenever the session ended — so logging
+//      out (or a session expiring, or another device) destroyed every
+//      conversation the user had had. The history is now stored per person and
+//      per workspace (GET/POST /v1/rest/chat/sessions, and the exchange itself is
+//      appended by POST /v1/rest/chat), the sidebar lists it, and the most recent
+//      conversation is re-opened on load. Signing out deletes nothing: the next
+//      login shows the same list.
+//      Only the WORDS are stored: a proposal card's token is a single-use
+//      capability with a five-minute life, so a restored conversation shows the
+//      answer and the tool trail and never a button whose token expired hours
+//      ago.
+//      "New conversation" starts a new stored conversation (the old one stays in
+//      the sidebar), and each row can be renamed or deleted. The parsing of the
+//      wire lives in lib/chatSessions.ts; this page only decides WHEN to load,
+//      create, rename and delete.
 //
 //   8. THE ANSWER ARRIVES WHILE THE MODEL WRITES IT (card t_148d7100). The
 //      exchange used to be one POST whose body appeared only at the end: measured
@@ -157,15 +161,17 @@ import {
   type ProposalCardData,
 } from "../../lib/chatProposal";
 import { dropWorkspaceScopeIfCurrent, workspaceQuery, workspaceUrl } from "../../lib/workspace";
+// The stored conversations: the wire codec lives there (pure, executed by
+// lib/chatSessions.test.ts), so this page only decides WHEN to load one, create
+// one, rename one or delete one.
 import {
-  browserStorage,
-  chatTranscriptKey,
-  clearChatTranscripts,
-  clearTranscript,
-  loadTranscript,
-  maySaveTranscript,
-  saveTranscript,
-} from "../../lib/chatTranscript";
+  parseSessionDetail,
+  parseSessionList,
+  readSession,
+  sessionAfterDelete,
+  sessionLabel,
+  type ChatSession,
+} from "../../lib/chatSessions";
 // The streamed answer (card t_148d7100): the frame parser and the rule that turns
 // progress into the bubble's text. Both are pure and executed by
 // src/lib/chatStream.test.ts — a frame split across two network chunks is not a
@@ -361,6 +367,10 @@ export default function ChatPage() {
   const endRef = useRef<HTMLDivElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // The transcript as it stands, readable from inside an async callback whose
+  // closure may be a frame behind (the history load decides whether to re-open a
+  // stored conversation, and it must not overwrite a message the user just sent).
+  const msgsRef = useRef<Msg[]>([]);
   // The in-flight request. Aborting it is Stop: the browser closes the
   // connection, the API sees its write fail, and the runner stops the model work
   // behind it (api/internal/httpapi/rest_chat_stream.go).
@@ -384,60 +394,249 @@ export default function ChatPage() {
   // in, not a state the server can send.
   const historyCap = limits?.max_history_turns || MAX_HISTORY;
 
-  // The stored transcript this page shows and writes, or "" when there is
-  // nothing to scope it to (no signed-in user id yet). Never a key shared
-  // between users or between workspaces — see lib/chatTranscript.ts.
-  const transcriptKey = chatTranscriptKey(user?.id ?? "", workspace);
+  // Keep the ref in step with the state, so a callback can ask "is the transcript
+  // empty right now?" without a stale closure.
+  useEffect(() => {
+    msgsRef.current = msgs;
+  }, [msgs]);
 
-  // Which key's turns are IN `msgs`. State, not a ref, and set in the SAME batch
-  // as the restore: the save effect must be able to tell "these turns belong to
-  // this key" from "this render is mid-transition", and a ref updated one commit
-  // early reports the wrong thing (measured in a browser: a first-paint key change
-  // then wrote the previous key's turns under the new key, and deleted the stored
-  // conversation under the old one).
-  const [shownKey, setShownKey] = useState<string | null>(null);
+  // The stored conversations in this scope, most recently used first — the order
+  // the server decides (see lib/chatSessions.ts: this page never re-sorts it).
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  // The conversation on screen, or null for one that has not been created yet.
+  const [activeId, setActiveId] = useState<string | null>(null);
+  // Which row is being renamed (its id), or null. An inline input rather than a
+  // prompt(): the label belongs in the list, next to the others, not in a modal
+  // that covers them.
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  // The scope whose conversations are ON SCREEN (ref, not state): the load
+  // effect must not re-run when it records what it has loaded. A `shownScope`
+  // STATE here cancelled its own fetch — setting it re-rendered, the dependency
+  // array changed, the cleanup set `cancelled = true`, and the effect's second
+  // pass returned early at the "already shown" guard, so the list silently
+  // stayed empty. Measured in the browser (e2e/chat-history.spec.ts), not
+  // reasoned about.
+  const shownScopeRef = useRef<string | null>(null);
+
+  // The scope this page's history belongs to. A conversation is stored per person
+  // AND per workspace, so a workspace switch is a different sidebar — and the
+  // value is built from the server's own answers (the session bundle's user id and
+  // the shell's workspace slug), never from anything a caller could type.
+  const historyScope = user?.id ? `${user.id}:${workspace || "-"}` : "";
 
   const goToLogin = useCallback(() => {
-    // A dead session must not hand the next person at this device the previous
-    // conversation. The sweep covers every chat transcript in this browser (the
-    // keys are per user, so they are found by prefix), and it runs BEFORE the
-    // navigation so a redirect that never completes still leaves nothing behind.
-    clearChatTranscripts(browserStorage());
+    // Nothing to clear here any more: the conversation is on the server, so a dead
+    // session loses nothing and a shared device hands the next person an empty
+    // page (the sign-out path still sweeps the keys the OLD browser-only version
+    // wrote — see lib/chatTranscript.ts and Shell.signOut).
     router.replace("/login");
     window.location.href = "/login";
   }, [router]);
 
-  // Restore the conversation on mount — and again on a workspace switch, because
-  // the transcript is per workspace and showing the previous workspace's turns
-  // would be exactly the leak the key prevents.
-  //
-  // THE FIRST RESTORE ONLY FILLS AN EMPTY TRANSCRIPT: a message already sent in
-  // this mount (the user typed before the session bundle answered) is newer than
-  // anything stored, and replacing it would drop what they just asked.
-  //
-  // `setShownKey` and `setMsgs` go together in one batch, so the render that
-  // carries the restored turns also carries the key they belong to.
-  useEffect(() => {
-    if (!transcriptKey) return;
-    if (shownKey === transcriptKey) return;
-    const isFirst = shownKey === null;
-    const stored = loadTranscript(browserStorage(), transcriptKey, historyCap);
-    setShownKey(transcriptKey);
-    setMsgs((prev) => (isFirst && prev.length > 0 ? prev : stored));
-  }, [transcriptKey, shownKey, historyCap]);
+  // Read one stored conversation and put it on screen.
+  const openSession = useCallback(
+    async (id: string) => {
+      const r = await runLoad(
+        () =>
+          fetchJson<unknown>(`/api/rest/chat/sessions/${id}${workspaceQuery()}`),
+        { onUnauth: goToLogin, message: t("chat.historyLoadFail"), errorKey: (b: unknown) => translateApiErr(b, t) },
+      );
+      if (!r.ok) {
+        // A refused read is reported, but it does not close the box: the
+        // conversation could not be restored, and the user can still ask a new
+        // question.
+        setErr(r.error || t("chat.historyLoadFail"));
+        return;
+      }
+      const detail = parseSessionDetail(r.data);
+      if (!detail) {
+        // A payload this page cannot render (a shape change, a partial write):
+        // start from an empty transcript rather than half a conversation.
+        setErr(t("chat.historyLoadFail"));
+        return;
+      }
+      setErr("");
+      setActiveId(detail.session.id);
+      setMsgs(
+        detail.turns.map((turn) => ({
+          role: turn.role,
+          content: turn.content,
+          steps: turn.steps,
+        })),
+      );
+    },
+    [goToLogin, t],
+  );
 
-  // Persist what is on screen. Only turns are written (the codec drops the
-  // filing/refusal/proposal cards, which are UI affordances — and a proposal card
-  // carries a single-use token that must not sit at rest).
+  // Start a conversation on the server ("New conversation", and the first message
+  // of a conversation that has no row yet).
   //
-  // The gate is `maySaveTranscript`, not "have we restored yet": on a first paint
-  // the key can change under the page (the session bundle answers, then the shell
-  // publishes the workspace it selected), and a save that trusted a one-shot flag
-  // wrote the previous key's turns under the new key. See its own comment.
+  // The row is created EAGERLY rather than on the first message: the card's
+  // contract is that the button starts a conversation, and a sidebar that only
+  // grows after you type is a control whose effect the user cannot see. The cost
+  // is that an abandoned new conversation stays in the list — which is why each
+  // row can be deleted, and why an unnamed one is labelled ("New conversation")
+  // rather than left blank.
+  const createSession = useCallback(async (): Promise<ChatSession | null> => {
+    const r = await runLoad(
+      () =>
+        fetchJson<unknown>(`/api/rest/chat/sessions${workspaceQuery()}`, {
+          method: "POST",
+          body: "{}",
+        }),
+      { onUnauth: goToLogin, message: t("chat.historyCreateFail"), errorKey: (b: unknown) => translateApiErr(b, t) },
+    );
+    if (!r.ok) {
+      setErr(r.error || t("chat.historyCreateFail"));
+      return null;
+    }
+    const row = readSession((r.data as { session?: unknown } | null)?.session);
+    if (!row) {
+      setErr(t("chat.historyCreateFail"));
+      return null;
+    }
+    return row;
+  }, [goToLogin, t]);
+
+  // Reload the sidebar after an exchange. The server names a conversation from its
+  // first question and moves it to the top, so the row on screen is stale as soon
+  // as an answer lands. Best-effort: the transcript itself is already correct.
+  const refreshSessions = useCallback(async () => {
+    const r = await runLoad(
+      () => fetchJson<unknown>(`/api/rest/chat/sessions${workspaceQuery()}`),
+      { onUnauth: goToLogin, message: t("chat.historyLoadFail"), errorKey: (b: unknown) => translateApiErr(b, t) },
+    );
+    if (r.ok) setSessions(parseSessionList(r.data));
+  }, [goToLogin, t]);
+
+  // Rename one conversation. The input is inline (see `renaming`), and an empty
+  // value means "leave it alone" rather than "blank the label": the sidebar has a
+  // fallback for an unnamed row, but a user who opens the field and changes their
+  // mind must not lose the name the server gave it.
+  async function commitRename(id: string) {
+    const title = renameValue.trim();
+    setRenaming(null);
+    if (!title) return;
+    try {
+      const r = await fetch(`/api/rest/chat/sessions/${id}${workspaceQuery()}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      if (!r.ok) {
+        setErr(t("chat.historySaveFail"));
+        return;
+      }
+      setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, title } : s)));
+    } catch {
+      setErr(t("chat.historySaveFail"));
+    }
+  }
+
+  // Delete one conversation. A delete destroys the messages (the server cascades),
+  // so it asks first — a mis-click on a list of similar-looking labels must not
+  // silently erase a transcript.
+  async function removeSession(id: string) {
+    if (!window.confirm(t("chat.deleteConfirm"))) return;
+    try {
+      const r = await fetch(`/api/rest/chat/sessions/${id}${workspaceQuery()}`, { method: "DELETE" });
+      if (!r.ok) {
+        setErr(t("chat.historySaveFail"));
+        return;
+      }
+    } catch {
+      setErr(t("chat.historySaveFail"));
+      return;
+    }
+    const next = sessionAfterDelete(sessions, id, activeId);
+    setSessions((prev) => prev.filter((s) => s.id !== id));
+    if (activeId === id) {
+      setMsgs([]);
+      setActiveId(null);
+      if (next) await openSession(next);
+    }
+  }
+
+  // Switch the transcript to another stored conversation. The row is marked
+  // active immediately and the turns are dropped while the read is in flight, so
+  // the header can never sit over the PREVIOUS conversation's messages.
+  async function selectSession(id: string) {
+    // Re-clicking the conversation already on screen is a no-op — unless it is
+    // empty because the last read was refused, in which case the click is the
+    // retry.
+    if (id === activeId && msgsRef.current.length > 0) return;
+    setErr("");
+    setRenaming(null);
+    setActiveId(id);
+    setMsgs([]);
+    await openSession(id);
+  }
+
+  // Open the rename field for one row, seeded with the label the user is
+  // looking at (empty for a conversation the server has not named yet).
+  function startRename(s: ChatSession) {
+    setRenaming(s.id);
+    setRenameValue(s.title || "");
+  }
+
+  // LOAD THE SIDEBAR, THEN RE-OPEN THE MOST RECENT CONVERSATION.
+  //
+  // This runs on mount and again on a scope change (a different user, or the
+  // workspace the shell publishes after it answers — the same two-step the
+  // availability probe already handles). `shownScopeRef` is what makes the effect
+  // run once per scope, and it is a REF so recording it does not re-render and
+  // cancel the very fetch it was recording (see the ref's own comment).
+  //
+  // A message already sent in this mount is never replaced: the page only opens a
+  // stored conversation into an EMPTY transcript, which is the state a fresh
+  // mount is in.
   useEffect(() => {
-    if (!maySaveTranscript(shownKey, transcriptKey)) return;
-    saveTranscript(browserStorage(), transcriptKey, msgs, historyCap);
-  }, [msgs, transcriptKey, shownKey, historyCap]);
+    if (!historyScope || shownScopeRef.current === historyScope) return;
+    let cancelled = false;
+    // A scope CHANGE invalidates the transcript on screen (it belongs to the
+    // previous workspace/user); the FIRST resolution does not, because the user
+    // may have typed before the session bundle answered and that message is newer
+    // than anything stored.
+    const firstScope = shownScopeRef.current === null;
+    shownScopeRef.current = historyScope;
+    setRenaming(null);
+    setSessions([]);
+    setActiveId(null);
+    if (!firstScope) setMsgs([]);
+    void (async () => {
+      const r = await runLoad(
+        () => fetchJson<unknown>(`/api/rest/chat/sessions${workspaceQuery()}`),
+        { onUnauth: goToLogin, message: t("chat.historyLoadFail"), errorKey: (b: unknown) => translateApiErr(b, t) },
+      );
+      if (cancelled) return;
+      if (!r.ok) {
+        // The availability probe above already reports a broken deployment; this
+        // is the history half, and it says so rather than showing an empty
+        // sidebar as if the user had never talked to the assistant.
+        setErr(r.error || t("chat.historyLoadFail"));
+        return;
+      }
+      const rows = parseSessionList(r.data);
+      setSessions(rows);
+      // Re-open the most recent conversation only into an EMPTY transcript: a
+      // question the user sent while the session bundle was still answering is
+      // newer than anything stored, and replacing it would drop what they asked.
+      if (rows.length > 0 && msgsRef.current.length === 0) await openSession(rows[0].id);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // `openSession` is stable, and adding it would re-run this on every render of
+    // the parent context — the scope is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historyScope, goToLogin]);
+
+  // THE MESSAGE LIST IS SAVED BY THE SERVER, not by an effect here: POST
+  // /v1/rest/chat appends the question and the answer to the conversation named
+  // by `session_id` (api/internal/httpapi/rest_chat_sessions.go). There is no
+  // client-side write, so there is nothing to mirror — and nothing for a failed
+  // render or a closing tab to lose.
 
   // Availability first: with no LLM the box must not be offered at all.
   useEffect(() => {
@@ -729,6 +928,23 @@ export default function ChatPage() {
     // something, so the answer is what they want to see.
     setPinned(true);
 
+    // THE CONVERSATION THIS EXCHANGE IS STORED IN. A page that has never sent
+    // anything has no row yet, so one is created here — lazily, so a visit that
+    // asks nothing does not leave an empty conversation behind.
+    //
+    // A failure here does NOT block the answer: the message is still sent, it just
+    // is not stored, and the page says so. Losing the copy is bad; refusing to
+    // answer because a side store is unavailable would be worse.
+    let sessionId = activeId;
+    if (!sessionId) {
+      const created = await createSession();
+      if (created) {
+        sessionId = created.id;
+        setActiveId(created.id);
+        setSessions((prev) => [created, ...prev]);
+      }
+    }
+
     const ctrl = new AbortController();
     controllerRef.current = ctrl;
     let placeholder = false;
@@ -742,7 +958,7 @@ export default function ChatPage() {
           "Content-Type": "application/json",
           Accept: "text/event-stream",
         },
-        body: JSON.stringify({ message: text, history }),
+        body: JSON.stringify({ message: text, history, session_id: sessionId || undefined }),
         signal: ctrl.signal,
       });
       // ONE decision for the failure statuses, shared with runLoad: a 401 (or an
@@ -805,6 +1021,10 @@ export default function ChatPage() {
         const d = (await r.json()) as ChatReply;
         applyReply(d, false);
       }
+      // The answer landed, so the conversation has two more turns and (on the
+      // first question) a name. Re-read the sidebar so the row says what the
+      // server now says; the transcript itself is already on screen.
+      void refreshSessions();
     } catch {
       if (ctrl.signal.aborted) {
         // STOP. What was written stays: it is the only thing the user waited for.
@@ -1065,24 +1285,126 @@ export default function ChatPage() {
     );
   }
 
-  // "New conversation" — the control that makes the retention revocable. A
-  // retained transcript with no way to start clean is its own problem, so this
-  // drops the turns on screen AND the stored copy in one action. It clears the
-  // key explicitly rather than relying on the save effect: the effect is the
-  // mirror of the store, and a user asking for a clean sheet must not depend on
-  // an effect having run (nor be left with a key whose value is "[]").
-  function newConversation() {
+  // "New conversation" — a NEW stored conversation, with the previous one left
+  // where it is. It used to clear the browser's copy; now it creates a row on the
+  // server so the user can come back to the old one from the sidebar.
+  //
+  // The row is created immediately (see createSession). Starting a conversation is
+  // an action with a visible effect — a new entry in the list — and a control
+  // whose effect appears only after the next message reads as a control that did
+  // nothing.
+  async function newConversation() {
     setErr("");
     setInput("");
     setMsgs([]);
-    clearTranscript(browserStorage(), transcriptKey);
+    setRenaming(null);
+    setActiveId(null);
+    if (!historyScope) return; // not signed in yet: nothing to create under
+    const created = await createSession();
+    if (!created) return;
+    setActiveId(created.id);
+    setSessions((prev) => [created, ...prev]);
   }
 
   const disabled = sending || available === false;
 
   return (
     <Shell active="chat">
-      <div className="flex w-full flex-1 flex-col px-6 py-8">
+      <div className="flex w-full flex-1 flex-col gap-6 px-6 py-8 lg:flex-row">
+        {/* THE HISTORY SIDEBAR. The conversation is stored on the server, so this
+            is where every saved conversation lives — re-open one by clicking it,
+            rename it in place, or delete it. It is `aria-label`ed and each row is
+            a real button rather than a div so the whole list is reachable from a
+            keyboard. On a narrow screen it stacks above the transcript rather
+            than disappearing: a control that vanishes on a phone is a conversation
+            the user cannot get back there. */}
+        <aside aria-label={t("chat.history")} className="w-full shrink-0 lg:w-64">
+          <h2 className="text-jf-2xs font-semibold uppercase tracking-wide text-[var(--jf-muted)]">
+            {t("chat.history")}
+          </h2>
+          {sessions.length === 0 ? (
+            <p className="mt-2 text-xs text-[var(--jf-muted)]">{t("chat.historyEmpty")}</p>
+          ) : (
+            <ul className="mt-2 space-y-1">
+              {sessions.map((s) => {
+                const label = sessionLabel(s, t("chat.newConversation"));
+                const active = s.id === activeId;
+                return (
+                  <li key={s.id}>
+                    {renaming === s.id ? (
+                      // RENAME, IN PLACE. A form so Enter submits and the browser's
+                      // own "a text field in a form" behaviour applies; Escape
+                      // abandons the edit and leaves the stored label alone.
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void commitRename(s.id);
+                        }}
+                        className="flex items-center gap-1"
+                      >
+                        <input
+                          autoFocus
+                          value={renameValue}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape") setRenaming(null);
+                          }}
+                          aria-label={t("chat.rename")}
+                          maxLength={80}
+                          className="jf-input min-w-0 flex-1 px-2 py-1 text-xs"
+                        />
+                        <button
+                          type="submit"
+                          className="rounded px-2 py-1 text-xs font-medium text-[var(--jf-primary)] hover:underline"
+                        >
+                          {t("chat.renameSave")}
+                        </button>
+                      </form>
+                    ) : (
+                      <div
+                        className={`flex items-center gap-1 rounded-md border-l-2 ${
+                          active
+                            ? "border-[var(--jf-primary)] bg-slate-100"
+                            : "border-transparent hover:bg-slate-50"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void selectSession(s.id)}
+                          aria-current={active ? "true" : undefined}
+                          title={label}
+                          className="min-w-0 flex-1 truncate px-2 py-1.5 text-left text-xs text-[var(--jf-text)]"
+                        >
+                          {label}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startRename(s)}
+                          aria-label={`${t("chat.rename")}: ${label}`}
+                          title={t("chat.rename")}
+                          className="inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded text-jf-2xs text-[var(--jf-muted-on-tint)] hover:text-[var(--jf-primary)]"
+                        >
+                          ✎
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void removeSession(s.id)}
+                          aria-label={`${t("chat.delete")}: ${label}`}
+                          title={t("chat.delete")}
+                          className="inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded text-jf-2xs text-[var(--jf-muted-on-tint)] hover:text-red-600"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </aside>
+
+        <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
@@ -1093,18 +1415,17 @@ export default function ChatPage() {
             </h1>
             <p className="mt-1 max-w-2xl text-sm text-[var(--jf-muted)]">{t("chat.subtitle")}</p>
           </div>
-          {/* The retention is revocable: this drops the conversation on screen and
-              the copy stored in this browser. It sits beside the "?" doc link, in
-              the header rather than over the transcript, so it cannot be hit by
-              accident while reading. Disabled while the transcript is empty (there
-              is nothing to clear) and while a message is in flight (the reply
-              would repopulate it immediately, which reads as a control that did
-              nothing). */}
+          {/* Starts a SECOND conversation; the one on screen stays in the sidebar.
+              It sits beside the "?" doc link, in the header rather than over the
+              transcript, so it cannot be hit by accident while reading. Disabled
+              while a message is in flight (the reply would land in the new
+              conversation) and while the current conversation is an EMPTY new one
+              (pressing it again would only add a second empty row). */}
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={newConversation}
-              disabled={sending || msgs.length === 0}
+              disabled={sending || (!!activeId && msgs.length === 0)}
               title={t("chat.newConversationHint")}
               className="jf-btn-ghost"
             >
@@ -1574,6 +1895,7 @@ export default function ChatPage() {
             {t("chat.limitNote", { n: limits.messages_per_hour })}
           </p>
         )}
+        </div>
       </div>
     </Shell>
   );

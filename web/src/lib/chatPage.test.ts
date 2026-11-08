@@ -2905,7 +2905,13 @@ test("the chat page's availability fetch keeps the machine-code translation, not
   // THE call site. Isolated by its URL rather than by a line number, so an edit
   // above it cannot silently move the guard onto a different call.
   const pageCode = codeOnly(page);
-  const availability = runLoadCalls(pageCode).filter((s) => /\/api\/rest\/chat\b/.test(s));
+  // THE availability route is the bare `/api/rest/chat` fetch. The stored-history
+  // routes (`/api/rest/chat/sessions` and below) share that prefix but are a
+  // different call site with its own guards, so they are excluded explicitly
+  // rather than allowed to inflate the count this test refuses to guess across.
+  const availability = runLoadCalls(pageCode).filter(
+    (s) => /\/api\/rest\/chat\$\{workspaceQuery\(\)\}/.test(s) && !/\/sessions/.test(s),
+  );
   assert.equal(
     availability.length,
     1,

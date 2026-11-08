@@ -82,6 +82,12 @@ var _ = chatRatePerHour
 type chatRequestIn struct {
 	Message string      `json:"message"`
 	History []chat.Turn `json:"history"`
+	// SessionID is the stored conversation this exchange belongs to. When it is
+	// set, the server appends the user's turn and the reply to that conversation
+	// (scoped to the caller — somebody else's id is a 404 before the model is
+	// called). When it is empty the message is answered but not stored, which is
+	// what a caller that keeps its own transcript gets.
+	SessionID string `json:"session_id"`
 }
 
 type chatResponseOut struct {
@@ -96,6 +102,11 @@ type chatResponseOut struct {
 	// TOKEN they carry goes to the browser and is never sent to the model; without
 	// a click on one of these cards, no proposed write can happen.
 	Proposals []chat.ProposalCard `json:"proposals,omitempty"`
+	// SessionID echoes the stored conversation this exchange was appended to. It
+	// is the id the client sent, so a client can tell its own request apart; the
+	// field exists so a caller that did NOT send one learns nothing rather than
+	// accidentally adopting a conversation it does not own.
+	SessionID string `json:"session_id,omitempty"`
 	// Limits echoes the caps in force, so the UI can explain a 429 instead of
 	// showing a bare error.
 	Limits chatLimitsOut `json:"limits"`
@@ -269,6 +280,20 @@ func (h *RESTHandlers) handleChat(w http.ResponseWriter, r *http.Request, actx *
 		writeErr(w, http.StatusBadRequest, "conversation history is too long")
 		return
 	}
+	// THE CONVERSATION THIS EXCHANGE BELONGS TO (chat history). Resolved BEFORE
+	// the model is called: a session id that is not the caller's must not cause a
+	// model call, and must above all not have the answer appended to somebody
+	// else's conversation. 404 for "unknown" and "somebody else's" alike — the
+	// store scopes the read, so the two are indistinguishable by construction.
+	//
+	// An empty id is legitimate: the message is answered and not stored, which is
+	// what a caller keeping its own transcript gets. Nothing is auto-created,
+	// because an auto-created row on every message is how a user with one
+	// question ends up with forty conversations in their sidebar.
+	sessionWorkspaceID, ok := h.chatSessionWorkspaceOr404(w, r, actx, scope, uid, in.SessionID)
+	if !ok {
+		return
+	}
 
 	// The same flag GET reports: no runner, or a runner whose model has no
 	// credential, is "the assistant is unavailable". Checked AFTER the request
@@ -316,7 +341,7 @@ func (h *RESTHandlers) handleChat(w http.ResponseWriter, r *http.Request, actx *
 	// (and every e2e stub) already receives.
 	if wantsChatStream(r) {
 		if sr, ok := h.Chat.(streamingChatRunner); ok {
-			h.streamChat(w, r, sr, actx, ctx, in.History, msg)
+			h.streamChat(w, r, sr, actx, ctx, uid, in.History, msg, in.SessionID, sessionWorkspaceID)
 			return
 		}
 	}
@@ -331,11 +356,7 @@ func (h *RESTHandlers) handleChat(w http.ResponseWriter, r *http.Request, actx *
 		respondAIErr(w, r, err, "the chat assistant is not available")
 		return
 	}
-	h.recordChatEvent(r, actx, res)
-	writeJSON(w, http.StatusOK, chatResponseOut{
-		Reply: res.Reply, ReplyKey: res.ReplyKey, Steps: res.Steps, Filed: res.Filed,
-		Proposals: res.Proposals, Limits: chatLimits(),
-	})
+	writeJSON(w, http.StatusOK, h.chatAnswer(r, actx, uid, sessionWorkspaceID, in.SessionID, msg, res))
 }
 
 // handleChatConfirm: POST /v1/rest/chat/confirm — the HUMAN's half of phase 2.

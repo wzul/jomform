@@ -175,6 +175,11 @@ func newChatEnv(t *testing.T, runner ChatRunner) *chatEnv {
 		ChatLimiter: NewChatLimiter(),
 		// Phase 2: the confirmation bucket, fresh for the same reason.
 		ChatConfirmLimiter: NewChatConfirmLimiter(),
+		// Chat history: the stored conversations (rest_chat_sessions.go) and the
+		// workspace store that resolves their scope. Wired here so every chat test
+		// runs against the same server shape production has.
+		ChatSessions: dbstore.NewChatSessionStore(pool),
+		Workspaces:   dbstore.NewWorkspaceStore(pool),
 	}
 	mux := http.NewServeMux()
 	h.RegisterRoutes(mux)

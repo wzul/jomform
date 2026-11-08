@@ -134,6 +134,24 @@ async function stubAPI(page: Page) {
   await page.route(/(.*)\/api\/rest\/dashboard-bundle(\?.*)?$/, (r) => r.fulfill(json(BUNDLE)));
   await page.route(/(.*)\/api\/auth\/me$/, (r) => r.fulfill(json(BUNDLE.me)));
   await page.route(/(.*)\/api\/auth\/profile$/, (r) => r.fulfill(json({ lang: "" })));
+  // A well-formed conversation row. The page creates one on the FIRST send and
+  // treats a body it cannot read as a storage failure ("A new conversation could
+  // not be started."), which is a state a real deployment does not show — the
+  // catch-all stub used to answer `{}` here, so this spec drove the page with an
+  // alert rendered over the transcript. Stubbed so the arm measures the scroll
+  // contract alone.
+  const session = (n: number) => ({
+    id: "s-e2e-1",
+    title: "",
+    updated_at: "2026-01-01T00:00:00Z",
+    message_count: n,
+    archived: false,
+  });
+  await page.route(/(.*)\/api\/rest\/chat\/sessions(\?.*)?$/, (r) =>
+    r.request().method() === "POST"
+      ? r.fulfill(json({ session: session(0) }))
+      : r.fulfill(json({ sessions: [session(2)] })),
+  );
   await page.route(/(.*)\/api\/rest\/chat(\?.*)?$/, async (r) => {
     if (r.request().method() === "GET") {
       return r.fulfill(json({ available: true, limits: LIMITS, read_only: true }));
@@ -309,18 +327,24 @@ test("a reader who scrolled up is not pulled down, and Jump to latest brings the
   // is a place the reader can be. Short answers leave the log under its own
   // height, where `isAtBottom` is true by definition and this arm would pass for
   // the wrong reason.
+  //
+  // The fragments are 350ms apart (last one at ~8.3s) so the answer is still
+  // arriving well after the transcript has overflowed and the reader has
+  // scrolled up: the "did not move" assertion below needs fragments arriving
+  // WHILE the reader is up, and a tail that ends as soon as the box fills would
+  // make that claim true by vacuum on a loaded host.
   const sentence =
     "This answer is deliberately long so that the transcript has somewhere to scroll, which is the " +
     "only condition under which staying scrolled up can be observed at all. ";
   const frames: Frame[] = [];
   for (let i = 0; i < 24; i++) {
-    frames.push({ at: 250 + i * 250, data: { type: "delta", text: sentence } });
+    frames.push({ at: 250 + i * 350, data: { type: "delta", text: sentence } });
   }
   frames.push({
-    at: 250 + 24 * 250,
+    at: 250 + 24 * 350,
     data: { type: "done", result: { reply: sentence.repeat(24).trim(), steps: [] } },
   });
-  plan = { frames, endAt: 250 + 25 * 250 };
+  plan = { frames, endAt: 250 + 25 * 350 };
 
   await sendChatPrompt(page, baseURL, "tell me something long");
 
@@ -340,28 +364,72 @@ test("a reader who scrolled up is not pulled down, and Jump to latest brings the
   // The reader scrolls UP, mid-answer. Assigning scrollTop fires the same scroll
   // event a wheel or a drag would, which is how the page learns they left the
   // bottom (lib/chatScroll.ts).
-  await log.evaluate((el) => {
-    el.scrollTop = 0;
-  });
-
+  //
+  // THE RETRY IS THE POINT (this arm was red inside the full parallel suite and
+  // green standalone). The browser dispatches that scroll event on a later
+  // frame, while the page's follow effect runs on every fragment — so a single
+  // assignment can be overwritten by a fragment that lands in that one-frame gap,
+  // and a lost assignment never comes back because nothing else moves the
+  // reader. Re-assigning until the page has registered it is a WAIT for the
+  // property under test, not a weaker assertion: the control must still appear,
+  // and every position assertion below is unchanged.
   const jump = page.getByRole("button", { name: EN.jumpLatest });
-  await expect(
-    jump,
-    "after the reader scrolled up, the way back must be offered — staying put must not be a dead end",
-  ).toBeVisible({ timeout: 10_000 });
+  await expect(async () => {
+    await log.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await expect(
+      jump,
+      "after the reader scrolled up, the way back must be offered — staying put must not be a dead end",
+    ).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 20_000 });
 
-  const before = await log.evaluate((el) => el.scrollTop);
-  expect(before, "the reader was not actually at the top of the transcript").toBeLessThan(2);
+  const before = await log.evaluate((el) => ({
+    top: el.scrollTop,
+    len: (el as HTMLElement).innerText.length,
+  }));
+  expect(before.top, "the reader was not actually at the top of the transcript").toBeLessThan(2);
 
-  // Let several more fragments arrive. THE DEFECT: the old page called
-  // scrollIntoView on every change, so this is exactly where it yanked the
-  // reader away from the answer they had scrolled up to read.
-  await page.waitForTimeout(1200);
+  // Let the rest of the answer arrive while the reader stays up. THE DEFECT: the
+  // old page called scrollIntoView on every change, so this is exactly where it
+  // yanked the reader away from the answer they had scrolled up to read.
+  //
+  // The window is measured in CONTENT, not in clock time: wait for at least one
+  // more fragment to reach the transcript, and watch the reader's position the
+  // whole time. A fixed sleep would let a slow host finish the answer before the
+  // arm started looking, and "the transcript moved 0px" would then be true of a
+  // page that never got the chance to move it.
+  let pulledTo = 0;
+  await expect
+    .poll(
+      async () => {
+        const now = await log.evaluate((el) => ({
+          top: el.scrollTop,
+          len: (el as HTMLElement).innerText.length,
+        }));
+        if (now.top > before.top + 1) pulledTo = now.top;
+        return now.len > before.len ? 1 : 0;
+      },
+      {
+        timeout: 20_000,
+        message:
+          "no further fragment reached the transcript while the reader was scrolled up, so this arm " +
+          "has nothing to measure — the answer stopped arriving before the scroll-up",
+      },
+    )
+    .toBe(1);
+
   const after = await log.evaluate((el) => el.scrollTop);
   expect(
-    Math.abs(after - before),
-    `the transcript moved ${Math.abs(after - before)}px while the reader was scrolled up (scrollTop ${before} -> ${after}) — ` +
-      "the page must not follow the answer for a reader who is reading something else",
+    pulledTo,
+    `the page scrolled a reader who was reading something else to ${pulledTo}px while fragments kept ` +
+      "arriving — the follow effect must not move a scrolled-up reader",
+  ).toBe(0);
+  expect(
+    Math.abs(after - before.top),
+    `the transcript moved ${Math.abs(after - before.top)}px while the reader was scrolled up ` +
+      `(scrollTop ${before.top} -> ${after}) — the page must not follow the answer for a reader who ` +
+      "is reading something else",
   ).toBeLessThanOrEqual(1);
 
   // And the way back really works: pinned again, and at the end of the answer.

@@ -93,8 +93,11 @@ func (h *RESTHandlers) streamChat(
 	runner streamingChatRunner,
 	actx *AccountCtx,
 	ctx context.Context,
+	uid string,
 	history []chat.Turn,
 	msg string,
+	sessionID string,
+	sessionWorkspaceID string,
 ) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
@@ -102,7 +105,7 @@ func (h *RESTHandlers) streamChat(
 		// handler returned — a "stream" that arrives all at once, which is the
 		// defect this feature exists to remove. Answer the one-shot way instead
 		// of pretending.
-		h.chatJSONAnswer(w, r, actx, ctx, history, msg)
+		h.chatJSONAnswer(w, r, actx, ctx, uid, history, msg, sessionID, sessionWorkspaceID)
 		return
 	}
 
@@ -135,29 +138,19 @@ func (h *RESTHandlers) streamChat(
 		return
 	}
 
-	h.recordChatEvent(r, actx, res)
-	_ = writeChatFrame(w, fl, chatStreamEvent{
-		Type: "done",
-		Result: &chatResponseOut{
-			Reply: res.Reply, ReplyKey: res.ReplyKey, Steps: res.Steps, Filed: res.Filed,
-			Proposals: res.Proposals, Limits: chatLimits(),
-		},
-	})
+	out := h.chatAnswer(r, actx, uid, sessionWorkspaceID, sessionID, msg, res)
+	_ = writeChatFrame(w, fl, chatStreamEvent{Type: "done", Result: &out})
 }
 
 // chatJSONAnswer is the one-shot answer, factored out so the no-flush fallback in
 // streamChat produces byte-for-byte what POST /v1/rest/chat always produced.
-func (h *RESTHandlers) chatJSONAnswer(w http.ResponseWriter, r *http.Request, actx *AccountCtx, ctx context.Context, history []chat.Turn, msg string) {
+func (h *RESTHandlers) chatJSONAnswer(w http.ResponseWriter, r *http.Request, actx *AccountCtx, ctx context.Context, uid string, history []chat.Turn, msg, sessionID, sessionWorkspaceID string) {
 	res, err := h.Chat.Run(ctx, history, msg)
 	if err != nil {
 		respondAIErr(w, r, err, "the chat assistant is not available")
 		return
 	}
-	h.recordChatEvent(r, actx, res)
-	writeJSON(w, http.StatusOK, chatResponseOut{
-		Reply: res.Reply, ReplyKey: res.ReplyKey, Steps: res.Steps, Filed: res.Filed,
-		Proposals: res.Proposals, Limits: chatLimits(),
-	})
+	writeJSON(w, http.StatusOK, h.chatAnswer(r, actx, uid, sessionWorkspaceID, sessionID, msg, res))
 }
 
 // writeChatFrame writes one `data:` frame and flushes it.

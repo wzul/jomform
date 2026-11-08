@@ -28,6 +28,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -366,6 +367,7 @@ func (h *RESTHandlers) handleChatConfirm(w http.ResponseWriter, r *http.Request,
 
 	res, err := h.Chat.Confirm(r.Context(), writeCtx, uid, in.Token, in.ArgsHash)
 	if err != nil {
+		logChatDecisionFailure(r, actx, "chat_confirm_failed", in.Token, err)
 		h.recordChatConfirmEvent(r, actx, uid, in.Token, "", false, err)
 		writeErr(w, chatConfirmStatusFor(err), chatConfirmMessageFor(err))
 		return
@@ -427,6 +429,7 @@ func (h *RESTHandlers) handleChatCancel(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	if err := h.Chat.Cancel(r.Context(), uid, in.Token); err != nil {
+		logChatDecisionFailure(r, actx, "chat_cancel_failed", in.Token, err)
 		h.recordChatConfirmEvent(r, actx, uid, in.Token, "", false, err)
 		writeErr(w, chatConfirmStatusFor(err), chatConfirmMessageFor(err))
 		return
@@ -454,6 +457,15 @@ func chatConfirmStatusFor(err error) int {
 		// request the user sent is well formed — what has changed is the
 		// proposal's own fitness, which the user resolves by having the
 		// assistant prepare a fresh card, exactly like a spent or expired token.
+		return http.StatusConflict
+	case errors.Is(err, chat.ErrProposalWorkspaceRequired):
+		// The workspace gate refused the confirmed write AFTER the token was
+		// claimed (card t_bf4feea2): the account has no workspace at all, so a
+		// form creation can never land. Same reasoning as the unexecutable card
+		// above — and the same status the form-CREATE door answers this state
+		// with (rest_handlers.go's 409 workspace.required) — because the remedy is
+		// "create a workspace, then ask for a fresh card", never a retry of this
+		// one (its token is spent).
 		return http.StatusConflict
 	case errors.Is(err, dbstore.ErrChatProposalNotFound):
 		return http.StatusNotFound
@@ -497,6 +509,21 @@ func chatConfirmMessageFor(err error) string {
 		// claimed. The gate's own wording, so the reason the card was refused is
 		// the reason the user is shown.
 		return mcpsrv.RoleManageRequiredMessage
+	case errors.Is(err, chat.ErrProposalWorkspaceRequired):
+		// THE NO-WORKSPACE REFUSAL (card t_bf4feea2). The gate's own sentence,
+		// written as the shared literal so errcode.go's message→code table resolves
+		// it to `workspace.required` — the code the form-CREATE door already
+		// answers this state with, and the only thing that lets the dashboard name
+		// the cause instead of printing its generic failure copy.
+		//
+		// WHY NOT "request.badRequest". That is the class code, and the dashboard
+		// deliberately does not translate it (issue #6177): with it, every 400 on
+		// this route looks alike and the page cannot say WHY. Measured on staging:
+		// a magic-link account with no workspace confirmed a form-creation card and
+		// read "The change could not be applied. Please try again." — advice that
+		// cannot work, over a token the server had already spent, with no trace of
+		// the cause on the server either.
+		return workspaceRequiredMessage
 	case errors.Is(err, dbstore.ErrChatProposalNotFound):
 		return "proposal not found"
 	default:
@@ -549,6 +576,53 @@ func chatAuditAccountID(actx *AccountCtx) string {
 	return actx.Account.ID
 }
 
+// logChatDecisionFailure writes the ONE line that makes a failed confirmation (or
+// cancellation) diagnosable without a forensic read of the database (card
+// t_bf4feea2).
+//
+// THE DEFECT. A failed confirm left only the access log's status:
+//
+//	INFO http_request method=POST path=/v1/rest/chat/confirm status=400 duration_ms=113
+//
+// — no tool, no reason, no error. By the time it was written the token had already
+// been CLAIMED (the refusal happens after the claim), so the only surviving record
+// that could explain it was the proposal row, and nothing tied the request to that
+// row. Wan's report was therefore answered by reading staging's
+// `chat_write_proposals.args` by hand. This line is what makes the next report
+// answerable from the log.
+//
+// WHAT IT CARRIES, and why each field earns its place:
+//
+//	request_id  correlates this line with the access log and with writeErr's body
+//	tool        WHICH tool the card named — the first question of every report
+//	stage       WHERE the lane stopped (a stable token, never prose), so failures
+//	            can be grouped without parsing error text
+//	reason      ProposeRefusalKind's classification (the same vocabulary the audit
+//	            row uses), e.g. workspace_required
+//	token_fp    a non-reversible fingerprint, so an operator can match the line to
+//	            the proposal row — never the token itself, which is an authorisation
+//	account_id  the workspace the attempt was made in
+//	err         the cause, quoted
+//
+// It is WARN and not ERROR: every one of these is a refused user action with an
+// explanation, not a server fault.
+func logChatDecisionFailure(r *http.Request, actx *AccountCtx, event, token string, err error) {
+	tool, stage := "", ""
+	var cf *chat.ConfirmFailure
+	if errors.As(err, &cf) {
+		tool, stage = cf.Tool, cf.Stage
+	}
+	slog.Warn(event,
+		"request_id", middleware.GetRequestID(r.Context()),
+		"tool", tool,
+		"stage", stage,
+		"reason", chat.ProposeRefusalKind(err),
+		"token_fp", chat.ProposalTokenFingerprint(token),
+		"account_id", chatAuditAccountID(actx),
+		"err", err.Error(),
+	)
+}
+
 // recordChatConfirmEvent logs the SHAPE of a confirmation attempt: which tool,
 // whether it succeeded. It never records the argument values — a confirmed edit is
 // the merchant's own business, and the audit table is read by operators.
@@ -556,6 +630,12 @@ func chatAuditAccountID(actx *AccountCtx) string {
 // The row is filed on the account the request RESOLVED (see chatAuditAccountID):
 // a card approved in one workspace must not show up in another workspace's
 // Activity history.
+//
+// A FAILED attempt names its tool and its stage too (card t_bf4feea2). Before
+// this, `tool` was written as "" for every failure — the handler only learns the
+// tool from a SUCCESSFUL Confirm result — so the audit row said a card failed and
+// nothing about which one, which is the same "no trail" defect as the missing log
+// line. chat.ConfirmFailure carries both.
 func (h *RESTHandlers) recordChatConfirmEvent(r *http.Request, actx *AccountCtx, uid, token, tool string, ok bool, err error) {
 	if h.Events == nil {
 		return
@@ -573,6 +653,15 @@ func (h *RESTHandlers) recordChatConfirmEvent(r *http.Request, actx *AccountCtx,
 	}
 	if err != nil {
 		props["reason"] = chat.ProposeRefusalKind(err)
+		var cf *chat.ConfirmFailure
+		if errors.As(err, &cf) {
+			if tool == "" {
+				props["tool"] = cf.Tool
+			}
+			if cf.Stage != "" {
+				props["stage"] = cf.Stage
+			}
+		}
 	}
 	_ = h.Events.Record(r.Context(), accountID, uid, "chat.proposal_confirmed", props, "", "")
 }

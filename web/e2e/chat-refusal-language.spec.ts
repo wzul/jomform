@@ -418,7 +418,14 @@ test.describe("a refused proposal with no model prose still answers the merchant
       await expect(block.locator("span.block"), "the refused steps must each have a line").toHaveCount(2);
 
       const blockText = (await block.innerText()).trim();
-      const transcript = (await page.locator('[role="log"]').innerText()).trim();
+      // The transcript is a `role="group"` named by the page's own title in the
+      // CURRENT language (`t("chat.title")`) — not a `role="log"`, which
+      // t_148d7100 removed because it implies aria-live and re-announced the
+      // whole conversation. Same read, same meaning: the rendered transcript's
+      // text, which is what "nothing raw reached the screen" is measured against.
+      const transcript = (
+        await page.getByRole("group", { name: DICT["chat.title"][lang] }).innerText()
+      ).trim();
       console.log(`silent-proposal turn in ${lang}: block=${JSON.stringify(blockText)}`);
 
       // (1) THE HEADING says the change could not be prepared — in this dashboard's

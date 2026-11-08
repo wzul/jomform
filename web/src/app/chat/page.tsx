@@ -64,6 +64,58 @@
 //      with no way to start clean, or one handed to the next person at a shared
 //      device, is its own defect.
 //
+//   8. THE ANSWER ARRIVES WHILE THE MODEL WRITES IT (card t_148d7100). The
+//      exchange used to be one POST whose body appeared only at the end: measured
+//      on staging, the transcript jumped from 45 to 361 characters in a single
+//      frame, after 2–8 seconds of a static "Looking that up…". The request now
+//      asks for `?stream=1`, the server answers text/event-stream, and this page
+//      renders each `delta` into the bubble. THE FALLBACK IS THE POINT OF THE
+//      CONTENT-TYPE CHECK: a proxy that buffers, an older server, or a runner
+//      with no streaming capability all answer ONE JSON body, which is read
+//      exactly as before — the feature degrades to the previous behaviour rather
+//      than to an empty transcript.
+//
+//   9. STOP REALLY STOPS, AND KEEPS WHAT WAS WRITTEN. The send path had no
+//      AbortController at all, so a wrong question cost a whole answer to read and
+//      a full round of model calls to pay for. Stop aborts the fetch (the server
+//      sees the connection close and stops the model work behind it), and the
+//      partial text stays in the transcript, marked as incomplete — deleting it
+//      would throw away the only thing the user waited for.
+//
+//  10. THE STEP LINE SAYS WHAT IS HAPPENING. Tool steps used to be rendered ONLY
+//      when they were refused; the ordinary case showed nothing at all. The
+//      server emits a `step` event BEFORE it dispatches a tool, and this page says
+//      "Reading your forms…" while it runs (lib/chatSteps.ts turns the tool name
+//      into a sentence in the visitor's language — the API sends the identifier,
+//      never prose). The finished `called` steps stay in the transcript as a short
+//      trail, so the answer can be audited rather than merely believed.
+//
+//  11. THE EMPTY STATE IS CLICKABLE, THE ANSWER IS COPYABLE, THE BOX GROWS.
+//      Chips send a real question instead of describing one; a Copy button puts
+//      the assistant's own words on the clipboard; the textarea grows with its
+//      content up to eight lines (lib/chatComposerGrow.ts) instead of being a
+//      fixed two-line window with the resize handle disabled.
+//
+//  12. THE BUTTON IS A BUTTON AND THE STATUS IS A STATUS. While sending, the Send
+//      button used to change its label to "Looking that up…" — so the only control
+//      on the page was also the only state display, and the same sentence appeared
+//      twice. The button now always says Send (the e2e specs look it up by name),
+//      a Stop button appears beside it, and the state is its own `role="status"`
+//      line.
+//
+//  13. THE TRANSCRIPT NO LONGER ANNOUNCES ITSELF. `aria-live="polite"` sat on the
+//      WHOLE log, so a screen reader re-read the entire conversation every time a
+//      message arrived. The log is now a plain scroll region; only the LATEST
+//      assistant message is a live region, and it is `aria-busy` while the answer
+//      is being written, so assistive tech waits for the end of the answer instead
+//      of reading it character by character.
+//
+//  14. SCROLLING IS THE USER'S. The page called `scrollIntoView` on every change
+//      of `msgs.length`/`sending`, which pulled a reader who had scrolled up back
+//      to the bottom — and would have done it on every streamed fragment. The
+//      follow is now conditional on the reader being at the bottom (lib/chatScroll.ts);
+//      otherwise a "Jump to latest" control appears and the view stays put.
+//
 // The history it sends is the transcript the user can see, capped to the SERVER'S
 // own retention cap — the `max_history_turns` the availability probe reports,
 // whose value is chat.MaxTurns in api/internal/chat/chat.go. A literal here and a
@@ -104,7 +156,7 @@ import {
   toolLabel,
   type ProposalCardData,
 } from "../../lib/chatProposal";
-import { dropWorkspaceScopeIfCurrent, workspaceQuery } from "../../lib/workspace";
+import { dropWorkspaceScopeIfCurrent, workspaceQuery, workspaceUrl } from "../../lib/workspace";
 import {
   browserStorage,
   chatTranscriptKey,
@@ -114,6 +166,25 @@ import {
   maySaveTranscript,
   saveTranscript,
 } from "../../lib/chatTranscript";
+// The streamed answer (card t_148d7100): the frame parser and the rule that turns
+// progress into the bubble's text. Both are pure and executed by
+// src/lib/chatStream.test.ts — a frame split across two network chunks is not a
+// case a rendering test can produce on demand.
+import {
+  applyChatStreamEvent,
+  createChatStreamParser,
+  type ChatStreamEvent,
+} from "../../lib/chatStream";
+// Whether the transcript may follow new content — the decision that used to be
+// "always", which is what pulled a reader who had scrolled up back to the bottom.
+import { isAtBottom } from "../../lib/chatScroll";
+// The composer's auto-growing height (eight lines, then it scrolls).
+import { CHAT_COMPOSER_MAX_ROWS, composerHeight } from "../../lib/chatComposerGrow";
+// A tool name becomes a sentence here, in this visitor's language: the API sends
+// the identifier and never prose (issue #6177).
+import { stepLabel } from "../../lib/chatSteps";
+// The empty state's questions, as keys — each chip SENDS its own text.
+import { CHAT_STARTERS } from "../../lib/chatStarters";
 
 type Turn = { role: "user" | "assistant"; content: string };
 
@@ -217,10 +288,31 @@ type Msg = {
   // produced them.
   filed?: Filed;
   refused?: Step[];
+  // steps is the trail of tools this answer DID call (status "called"), which the
+  // page renders as a short list of sentences (lib/chatSteps.ts). It exists so the
+  // answer is auditable: before this card a step was shown only when it was
+  // REFUSED, so the ordinary "it read something and answered" left no trace at all.
+  steps?: Step[];
   proposals?: Proposal[];
   // states maps a proposal token to what happened to it.
   states?: Record<string, ProposalState>;
+  // streaming: this bubble is still being written (the cursor is shown, and the
+  // message is the aria-busy live region).
+  streaming?: boolean;
+  // stopped: the user pressed Stop, so the text above is PARTIAL. Marking it is
+  // the difference between an incomplete answer and an answer that looks finished
+  // and happens to end mid-sentence.
+  stopped?: boolean;
 };
+
+// What the assistant is doing right now, for the status line. "step" carries the
+// tool name (not a sentence): the wording is the dashboard's, in the visitor's
+// language — see lib/chatSteps.ts.
+type Activity =
+  | { kind: "thinking" }
+  | { kind: "step"; tool: string }
+  | { kind: "stopped" }
+  | null;
 
 // How much history the page sends when the server has not told it the cap yet,
 // i.e. the window between the first paint and GET /v1/rest/chat answering.
@@ -254,8 +346,30 @@ export default function ChatPage() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState("");
+  // What the assistant is doing, for the status line — SEPARATE from `sending`
+  // (which drives the controls) and from the button's label (which is always
+  // "Send"). "stopped" is sticky until the next send, so a cancelled answer keeps
+  // saying it was cancelled.
+  const [activity, setActivity] = useState<Activity>(null);
+  // Whether the transcript should follow new content. `true` until the reader
+  // scrolls away from the bottom — see lib/chatScroll.ts for the measurement and
+  // the tolerance.
+  const [pinned, setPinned] = useState(true);
+  // Which assistant message was just copied, so the button can say so for a beat.
+  const [copied, setCopied] = useState<number | null>(null);
 
   const endRef = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  // The in-flight request. Aborting it is Stop: the browser closes the
+  // connection, the API sees its write fail, and the runner stops the model work
+  // behind it (api/internal/httpapi/rest_chat_stream.go).
+  const controllerRef = useRef<AbortController | null>(null);
+  // The answer's text as it has arrived so far. Stop's handler runs in a `catch`,
+  // where the component's `msgs` closure may be a frame behind the stream (each
+  // fragment re-renders), so "was anything written?" is answered from this ref
+  // rather than from a stale render.
+  const partialRef = useRef("");
 
   // The retention cap: the server's `max_history_turns` once the probe has
   // answered, the pre-probe fallback before that. ONE derivation, read by the
@@ -409,15 +523,185 @@ export default function ChatPage() {
     if (anon) router.replace("/landing");
   }, [anon, router]);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [msgs.length, sending]);
+  // WHICH SURFACE THE READER IS SCROLLING (card t_148d7100).
+  //
+  // The transcript is a BOUNDED scroll box (`max-h-[60vh]` on it below), so
+  // normally IT is what moves. On a short viewport the page around it scrolls
+  // too, and a reader who dragged THAT up is reading something else just as
+  // much. Measured on the built page before the box was capped: the log's
+  // `scrollHeight` equalled its `clientHeight` (404/404) on a transcript long
+  // enough to overflow, because a `flex-1` box in an auto-height column grows
+  // instead of scrolling — so the log's `onScroll` never fired, `pinned` stayed
+  // `true`, and the follow yanked the reader's WINDOW back down. That is the
+  // original defect with a different scrollbar, which is why the decision reads
+  // whichever surface actually scrolls rather than assuming the box does.
+  const decidePinned = useCallback(() => {
+    const el = logRef.current;
+    if (!el) return;
+    const scrollsItself = el.scrollHeight > el.clientHeight + 1;
+    setPinned(
+      isAtBottom(
+        scrollsItself
+          ? { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
+          : {
+              scrollTop: window.scrollY,
+              scrollHeight: document.documentElement.scrollHeight,
+              clientHeight: window.innerHeight,
+            },
+      ),
+    );
+  }, []);
 
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    const text = input.trim();
+  // The page itself can be the scroller, so it is listened to as well as the log.
+  // `passive` because this handler only reads — it must never delay the reader's
+  // own scrolling.
+  useEffect(() => {
+    window.addEventListener("scroll", decidePinned, { passive: true });
+    return () => window.removeEventListener("scroll", decidePinned);
+  }, [decidePinned]);
+
+  // FOLLOW THE CONVERSATION ONLY WHEN THE READER IS AT THE BOTTOM.
+  //
+  // This effect used to run unconditionally on `msgs.length`/`sending`. Two
+  // things were wrong with that: a reader who had scrolled UP to re-read an
+  // earlier answer was yanked back down by the next message, and once the answer
+  // streams, "new content" happens many times a second — so the pull would have
+  // been continuous. `pinned` is the decision (lib/chatScroll.ts, executed by its
+  // test); the reader sets it by scrolling, and "Jump to latest" sets it back.
+  // `scrollIntoView` is the RIGHT primitive for two possible scrollers: it moves
+  // every scrollable ancestor as needed, so it follows the log when the log
+  // scrolls and the page when the page does.
+  useEffect(() => {
+    if (!pinned) return;
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [msgs, sending, activity, pinned]);
+
+  // THE COMPOSER GROWS WITH ITS CONTENT. `resize-none` + a fixed `rows` was a
+  // two-line window onto a 2,000-character message, and it removed the one
+  // affordance that could have made it bigger. The height is measured from the
+  // element itself (scrollHeight knows about wrapping, which a character count
+  // does not) and clamped to CHAT_COMPOSER_MAX_ROWS lines by the pure function.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const cs = window.getComputedStyle(el);
+    const lineHeight = parseFloat(cs.lineHeight) || 20;
+    const chrome =
+      (parseFloat(cs.paddingTop) || 0) +
+      (parseFloat(cs.paddingBottom) || 0) +
+      (parseFloat(cs.borderTopWidth) || 0) +
+      (parseFloat(cs.borderBottomWidth) || 0);
+    // Measure from `auto` so the box can SHRINK again when text is deleted —
+    // without the reset, scrollHeight is the height it already has and the box
+    // would only ever grow.
+    el.style.height = "auto";
+    el.style.height = `${composerHeight(el.scrollHeight, lineHeight, chrome, CHAT_COMPOSER_MAX_ROWS)}px`;
+  }, [input]);
+
+  // ── Sending, streaming, and Stop ────────────────────────────────────────────
+
+  // Replace the text of the LAST message. Only the streaming answer writes here,
+  // and only ever to the last turn — so a fragment that arrives after the answer
+  // was replaced (or after a Stop) cannot scribble on an earlier message.
+  function editLastMessage(fn: (m: Msg) => Msg) {
+    setMsgs((prev) => {
+      const i = prev.length - 1;
+      if (i < 0) return prev;
+      const next = [...prev];
+      next[i] = fn(next[i]);
+      return next;
+    });
+  }
+
+  // The finished answer, applied to the transcript. ONE renderer for both
+  // transports: the server puts the SAME body in a `done` frame that it would
+  // have returned from the plain POST, so a deployment without streaming renders
+  // the identical transcript.
+  function applyReply(d: ChatReply, hadPlaceholder: boolean) {
+    if (d.limits) setLimits(d.limits);
+    const refused = (d.steps ?? []).filter((s) => s.status === "refused");
+    // The steps that RAN. They used to be dropped from the transcript entirely
+    // unless they were refused, so "it looked something up" left no trace.
+    const called = (d.steps ?? []).filter((s) => s.status === "called");
+    const proposals = d.proposals ?? [];
+    const states: Record<string, ProposalState> = {};
+    for (const p of proposals) states[p.token] = "pending";
+    const msg: Msg = {
+      role: "assistant",
+      // The answer the visitor reads. The model's own words when it wrote any;
+      // otherwise the dictionary sentence the server named (t_7f1694cb), so a
+      // refused proposal cannot end the turn with an empty bubble. Both empty
+      // stays empty — the page must not invent a sentence of its own.
+      content: answerText(d.reply, d.reply_key, t),
+      filed: d.filed,
+      steps: called.length ? called : undefined,
+      refused: refused.length ? refused : undefined,
+      proposals: proposals.length ? proposals : undefined,
+      states: proposals.length ? states : undefined,
+    };
+    setMsgs((prev) => {
+      const last = prev[prev.length - 1];
+      if (hadPlaceholder && last?.role === "assistant") {
+        return [...prev.slice(0, -1), msg];
+      }
+      return [...prev, msg];
+    });
+  }
+
+  // Read one streamed answer into the transcript. Throws when the stream fails or
+  // ends without a `done` frame, so the caller's catch is the ONE failure path for
+  // both transports.
+  async function readStream(body: ReadableStream<Uint8Array>) {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    const parser = createChatStreamParser();
+    // The answer as the stream has produced it. This is the accumulator the
+    // reducer is applied to — not the message in state, which React may not have
+    // committed yet when a second frame arrives in the same chunk.
+    let text = "";
+    let finished = false;
+    try {
+      while (!finished) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const events: ChatStreamEvent[] = parser.push(decoder.decode(value, { stream: true }));
+        for (const ev of events) {
+          if (ev.type === "delta" || ev.type === "retract") {
+            text = applyChatStreamEvent(text, ev);
+            partialRef.current = text;
+            editLastMessage((m) => ({ ...m, content: text }));
+            continue;
+          }
+          if (ev.type === "step") {
+            setActivity({ kind: "step", tool: ev.tool });
+            continue;
+          }
+          if (ev.type === "error") {
+            throw new Error("the assistant failed while answering");
+          }
+          if (ev.type === "done") {
+            applyReply(ev.result as ChatReply, true);
+            finished = true;
+            break;
+          }
+        }
+      }
+      if (!finished) throw new Error("the stream ended before the answer did");
+    } finally {
+      // Closing the reader is what tears the connection down; on the Stop path the
+      // abort has already done it, and cancelling twice is harmless.
+      void reader.cancel().catch(() => {});
+    }
+  }
+
+  // The one send path, used by the form AND by the starter chips. A chip that
+  // had its own fetch would be a second place for the scope, the cap and the
+  // streaming fallback to drift.
+  async function sendText(raw: string) {
+    const text = raw.trim();
     if (!text || sending) return;
     setErr("");
+    setCopied(null);
 
     const cap = limits?.max_message_chars ?? 0;
     if (cap > 0 && text.length > cap) {
@@ -439,11 +723,27 @@ export default function ChatPage() {
     setMsgs((prev) => [...prev, { role: "user", content: text }]);
     setInput("");
     setSending(true);
+    setActivity({ kind: "thinking" });
+    partialRef.current = "";
+    // Sending brings the reader back to the conversation: they just asked
+    // something, so the answer is what they want to see.
+    setPinned(true);
+
+    const ctrl = new AbortController();
+    controllerRef.current = ctrl;
+    let placeholder = false;
     try {
-      const r = await fetch(`/api/rest/chat${workspaceQuery()}`, {
+      // `?stream=1` is the trigger the dashboard can use: its /api proxy forwards
+      // the body, cookie and client address but NOT the Accept header
+      // (web/src/app/api/[...path]/route.ts). The API honours either.
+      const r = await fetch(workspaceUrl("/api/rest/chat?stream=1"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+        },
         body: JSON.stringify({ message: text, history }),
+        signal: ctrl.signal,
       });
       // ONE decision for the failure statuses, shared with runLoad: a 401 (or an
       // uncoded 403) is a dead session; a 403 that NAMES the tenancy code
@@ -452,6 +752,10 @@ export default function ChatPage() {
       // /login for a slug in their own localStorage (t_da4b2031). The scope case
       // re-reads the reconciled slug instead of navigating away, and says what to
       // do, so no data is lost and no session is thrown away.
+      //
+      // Every one of these refusals is answered BEFORE the stream opens
+      // (rest_chat_stream.go), so they still arrive as statuses rather than as
+      // frames — which is why this block is unchanged by the streaming switch.
       if (!r.ok) {
         const failure = await classifyResponseFailure(r);
         if (failure === "scope") {
@@ -485,31 +789,92 @@ export default function ChatPage() {
         setErr(t("chat.fail"));
         return;
       }
-      const d = (await r.json()) as ChatReply;
-      if (d.limits) setLimits(d.limits);
-      const refused = (d.steps ?? []).filter((s) => s.status === "refused");
-      const proposals = d.proposals ?? [];
-      const states: Record<string, ProposalState> = {};
-      for (const p of proposals) states[p.token] = "pending";
-      setMsgs((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          // The answer the visitor reads. The model's own words when it wrote any;
-          // otherwise the dictionary sentence the server named (t_7f1694cb), so a
-          // refused proposal cannot end the turn with an empty bubble. Both empty
-          // stays empty — the page must not invent a sentence of its own.
-          content: answerText(d.reply, d.reply_key, t),
-          filed: d.filed,
-          refused: refused.length ? refused : undefined,
-          proposals: proposals.length ? proposals : undefined,
-          states: proposals.length ? states : undefined,
-        },
-      ]);
+
+      const contentType = r.headers.get("content-type") ?? "";
+      if (r.body && contentType.includes("text/event-stream")) {
+        placeholder = true;
+        // The bubble exists BEFORE the first fragment, so the cursor has somewhere
+        // to sit while the model thinks — the visible difference between "nothing
+        // happened" and "it is answering".
+        setMsgs((prev) => [...prev, { role: "assistant", content: "", streaming: true }]);
+        await readStream(r.body);
+      } else {
+        // THE FALLBACK: one JSON body — a buffering proxy, an older server, or a
+        // runner with no streaming capability. Rendered by the same code as a
+        // `done` frame.
+        const d = (await r.json()) as ChatReply;
+        applyReply(d, false);
+      }
     } catch {
-      setErr(t("chat.fail"));
+      if (ctrl.signal.aborted) {
+        // STOP. What was written stays: it is the only thing the user waited for.
+        // An EMPTY bubble is removed instead — there is nothing to keep, and an
+        // empty assistant turn is noise — and in that case the status line carries
+        // the "incomplete" sentence, because there is no bubble left to mark.
+        const kept = partialRef.current.trim() !== "";
+        setMsgs((prev) => {
+          const last = prev[prev.length - 1];
+          if (!placeholder || last?.role !== "assistant") return prev;
+          if (!kept) return prev.slice(0, -1);
+          return [...prev.slice(0, -1), { ...last, streaming: false, stopped: true }];
+        });
+        setActivity(kept ? null : { kind: "stopped" });
+      } else {
+        setErr(t("chat.fail"));
+        setMsgs((prev) => {
+          const last = prev[prev.length - 1];
+          if (!placeholder || last?.role !== "assistant") return prev;
+          return last.content.trim()
+            ? [...prev.slice(0, -1), { ...last, streaming: false }]
+            : prev.slice(0, -1);
+        });
+      }
     } finally {
+      controllerRef.current = null;
       setSending(false);
+      // The cursor goes on EVERY path, including a throw between the placeholder
+      // and the answer.
+      setMsgs((prev) => {
+        const last = prev[prev.length - 1];
+        if (!last?.streaming) return prev;
+        return [...prev.slice(0, -1), { ...last, streaming: false }];
+      });
+      setActivity((a) => (a?.kind === "stopped" ? a : null));
+    }
+  }
+
+  function send(e: React.FormEvent) {
+    e.preventDefault();
+    void sendText(input);
+  }
+
+  // Stop: abort the request. The browser closes the connection, the API's write
+  // fails, and the runner returns that error — which stops the model work instead
+  // of paying for an answer nobody will read (rest_chat_stream.go).
+  //
+  // It does NOT set the status line to "stopped" here: the partial answer carries
+  // its own incomplete marker, and saying the same sentence twice (once under the
+  // composer, once in the bubble) is the duplication this card removed from the
+  // Send button. The status line gets it only when there is no bubble to mark.
+  function stop() {
+    controllerRef.current?.abort();
+  }
+
+  // "Jump to latest" — the control that makes NOT following the conversation
+  // acceptable. Without it, staying scrolled up would be a dead end.
+  function jumpToLatest() {
+    setPinned(true);
+    endRef.current?.scrollIntoView({ block: "end" });
+  }
+
+  async function copyMessage(index: number, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(index);
+      window.setTimeout(() => setCopied((c) => (c === index ? null : c)), 2000);
+    } catch {
+      // A refused clipboard (an insecure origin, or a browser that wants a user
+      // gesture) must not claim success: the text stays selectable by hand.
     }
   }
 
@@ -759,10 +1124,30 @@ export default function ChatPage() {
         </div>
 
         <div className="mt-6 flex min-h-0 flex-1 flex-col rounded-lg border border-[var(--jf-border)] bg-white">
+          {/* THE LOG IS NOT A LIVE REGION. It was `role="log"` +
+              `aria-live="polite"`, which tells a screen reader to announce the
+              WHOLE transcript's new content — so every message re-read the
+              conversation, and once the answer streams it would have read it
+              fragment by fragment. `role="log"` alone implies aria-live="polite"
+              (WAI-ARIA 1.2 §5.2.9), so the role goes too: the scroll region is a
+              plain group, and the LAST assistant message is the only live region
+              (see its own comment below).
+
+              `ref`/`onScroll` are how the page learns whether the reader is at the
+              bottom — the decision that replaced an unconditional scroll. */}
           <div
-            className="min-h-[18rem] flex-1 space-y-3 overflow-y-auto p-4"
-            role="log"
-            aria-live="polite"
+            ref={logRef}
+            onScroll={decidePinned}
+            aria-label={t("chat.title")}
+            role="group"
+            // `max-h-[60vh]` is what makes this a REAL scroll region. Without a
+            // ceiling a `flex-1` box inside an auto-height column grows with its
+            // content instead of scrolling (measured: scrollHeight === clientHeight
+            // on a 2,000-character answer), so the reader's transcript was the
+            // whole page and this element's own onScroll could never fire — which
+            // is why "do not follow a reader who scrolled up" needs the box to be
+            // able to scroll in the first place.
+            className="max-h-[60vh] min-h-[18rem] flex-1 space-y-3 overflow-y-auto p-4"
           >
             {/* The unavailable STATE (a deployment that cannot answer) — and
                 only when the alert is not already carrying the reason for a
@@ -775,24 +1160,116 @@ export default function ChatPage() {
               <p className="text-sm text-[var(--jf-muted)]">{t("chat.unavailable")}</p>
             )}
             {available !== false && msgs.length === 0 && (
-              <p className="text-sm text-[var(--jf-muted)]">{t("chat.empty")}</p>
-            )}
-            {msgs.map((m, i) => (
-              <div key={i} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
-                <div
-                  className={`max-w-[46rem] min-w-0 rounded-lg px-3 py-2 text-sm ${
-                    m.role === "user"
-                      ? "bg-[var(--jf-primary)] text-white"
-                      : "bg-slate-50 text-[var(--jf-text)]"
-                  }`}
-                >
-                  {/* The answer is rendered as ELEMENTS, not raw text: the model
-                      writes Markdown, and showing its markers was the reported
-                      defect. One shared renderer with /feedback. */}
-                  <Markdown text={m.content} variant={m.role === "user" ? "user" : "assistant"} />
+              <div>
+                <p className="text-sm text-[var(--jf-muted)]">{t("chat.empty")}</p>
+                {/* THE EMPTY STATE IS CLICKABLE. It used to be that one sentence
+                    — a description of what to type, with nothing to press. Each
+                    chip SENDS its own (translated) question through the same
+                    send path as the composer, so a first-time user can see the
+                    assistant work without composing anything, and the chip can
+                    never promise a question the server refuses
+                    (lib/chatStarters.ts pins them against the read allowlist). */}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {CHAT_STARTERS.map((key) => {
+                    // Resolved ONCE per chip: the button's label and the text it
+                    // sends must be the same sentence, and one lookup keeps the
+                    // i18n coverage scan's unresolved count at one per chip list.
+                    const label = t(key);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => void sendText(label)}
+                        disabled={disabled}
+                        className="rounded-full border border-[var(--jf-border)] px-3 py-1 text-xs text-[var(--jf-text)] hover:border-[var(--jf-primary)] hover:text-[var(--jf-primary)] disabled:opacity-50"
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            ))}
+            )}
+            {msgs.map((m, i) => {
+              // The LAST assistant message is the live region: it is the only
+              // part of the transcript that changes, so announcing it is the
+              // whole point and announcing anything older is repetition.
+              const isLast = i === msgs.length - 1;
+              const live = isLast && m.role === "assistant";
+              return (
+                <div
+                  key={i}
+                  // aria-busy tells assistive tech the text is still changing and
+                  // to wait for the end of the answer (WAI-ARIA 1.2 §6.6.1), which
+                  // is what stops a streamed answer being read out fragment by
+                  // fragment.
+                  aria-live={live ? "polite" : undefined}
+                  aria-busy={live && m.streaming ? true : undefined}
+                  className={m.role === "user" ? "flex justify-end" : "flex justify-start"}
+                >
+                  <div
+                    className={`max-w-[46rem] min-w-0 rounded-lg px-3 py-2 text-sm ${
+                      m.role === "user"
+                        ? "bg-[var(--jf-primary)] text-white"
+                        : "bg-slate-50 text-[var(--jf-text)]"
+                    }`}
+                  >
+                    {/* The answer is rendered as ELEMENTS, not raw text: the model
+                        writes Markdown, and showing its markers was the reported
+                        defect. One shared renderer with /feedback. */}
+                    <Markdown text={m.content} variant={m.role === "user" ? "user" : "assistant"} />
+                    {/* The cursor: the answer is still arriving. It is a glyph,
+                        not a spinner, because the text after it is the thing the
+                        user is reading. */}
+                    {m.streaming && (
+                      <span aria-hidden="true" className="ml-0.5 inline-block animate-pulse font-semibold">
+                        ▍
+                      </span>
+                    )}
+                    {/* WHAT IT READ, AND A WAY TO KEEP THE ANSWER — under THIS
+                        answer, not collected at the bottom of the log: a trail
+                        rendered after the whole transcript would read as belonging
+                        to the newest message, and to every message at once.
+
+                        The trail is the half the card was missing: a step used to
+                        be rendered ONLY when it was refused, so an ordinary "it
+                        read your forms and answered" left no trace of the read.
+                        These are the steps that RAN (status "called"); refusals
+                        keep their own amber block below, which says why. */}
+                    {m.role === "assistant" && (m.steps?.length || (m.content && !m.streaming)) && (
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-jf-2xs">
+                        {m.steps?.map((s) => (
+                          <span key={s.tool} className="rounded-full bg-slate-100 px-2 py-0.5">
+                            {stepLabel(s.tool, t, true)}
+                          </span>
+                        ))}
+                        {m.content && !m.streaming && (
+                          <button
+                            type="button"
+                            onClick={() => void copyMessage(i, m.content)}
+                            // The accessible name is the ACTION, and it is the
+                            // same word the visible label shows — "Copied" after
+                            // the click, so a sighted and a screen-reader user get
+                            // the same feedback.
+                            aria-label={copied === i ? t("chat.copied") : t("chat.copy")}
+                            className="underline decoration-dotted underline-offset-2 hover:text-[var(--jf-primary)]"
+                          >
+                            {copied === i ? t("chat.copied") : t("chat.copy")}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {/* A STOPPED answer says so. Without the marker a partial
+                        answer is indistinguishable from a finished one that
+                        happens to end mid-sentence, which is how a user loses
+                        track of what the assistant actually said. */}
+                    {m.stopped && (
+                      <p className="mt-1 text-jf-2xs font-medium text-slate-700">{t("chat.stopped")}</p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
 
             {/* A filing is announced in the transcript, with a way to go read it. */}
             {msgs.map((m, i) =>
@@ -1012,10 +1489,35 @@ export default function ChatPage() {
                 : null,
             )}
 
-            {sending && <p className="text-xs text-[var(--jf-muted)]">{t("chat.thinking")}</p>}
+            {/* THE STATUS IS ITS OWN LINE, IN ITS OWN REGION (card t_148d7100).
+                It used to exist only as the Send button's label, which meant the
+                one control on the page was also the state display and the same
+                sentence appeared a second time in the transcript. A `role="status"`
+                region is announced politely when it changes, which is how the step
+                line reaches a screen-reader user as progress rather than as a
+                silent wait. */}
+            {activity && (
+              <p role="status" className="text-xs text-slate-700">
+                {activity.kind === "thinking"
+                  ? t("chat.thinking")
+                  : activity.kind === "stopped"
+                    ? t("chat.stopped")
+                    : stepLabel(activity.tool, t)}
+              </p>
+            )}
             <div ref={endRef} />
           </div>
 
+          {/* JUMP TO LATEST. The transcript no longer follows new content when the
+              reader has scrolled up (lib/chatScroll.ts), so staying put must not
+              be a dead end: this is the way back, and it appears only then. */}
+          {!pinned && (
+            <div className="flex justify-center pt-2">
+              <button type="button" onClick={jumpToLatest} className="jf-btn-ghost">
+                {t("chat.jumpLatest")}
+              </button>
+            </div>
+          )}
           {err && (
             <p role="alert" className="px-4 text-xs text-red-700">
               {err}
@@ -1028,6 +1530,7 @@ export default function ChatPage() {
             </label>
             <textarea
               id="chat-input"
+              ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -1035,18 +1538,34 @@ export default function ChatPage() {
                 // take a newline cannot take a pasted question either.
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
-                  void send(e);
+                  void sendText(input);
                 }
               }}
-              rows={2}
+              // ONE row, then the height follows the content up to
+              // CHAT_COMPOSER_MAX_ROWS lines (the effect above sets it from
+              // scrollHeight). `rows={2}` was a fixed window; `resize-none` stays
+              // because a manual drag would be overwritten by the next keystroke,
+              // and a control that fights the user is worse than one that cannot
+              // be dragged.
+              rows={1}
               disabled={disabled}
               maxLength={limits?.max_message_chars || 2000}
               placeholder={t("chat.placeholder")}
               className="jf-input flex-1 resize-none disabled:opacity-50"
             />
+            {/* THE BUTTON IS ALWAYS "Send". It used to become "Looking that up…"
+                while sending, so the control's NAME changed under the user and the
+                state was shown in the one place a form's submit control should not
+                carry it. The state is the status line above; Stop is its own
+                control. */}
             <button type="submit" disabled={disabled || !input.trim()} className="jf-btn-primary disabled:opacity-50">
-              {sending ? t("chat.thinking") : t("chat.send")}
+              {t("chat.send")}
             </button>
+            {sending && (
+              <button type="button" onClick={stop} className="jf-btn-ghost">
+                {t("chat.stop")}
+              </button>
+            )}
           </form>
         </div>
 

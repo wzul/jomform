@@ -309,6 +309,18 @@ func (h *RESTHandlers) handleChat(w http.ResponseWriter, r *http.Request, actx *
 	// chat still answers, with the card in English, the dashboard's default.
 	ctx = chat.WithDashboardLang(ctx, h.chatDashboardLang(r.Context(), uid))
 
+	// STREAMED ANSWER (card t_148d7100). A client that asks for one gets its
+	// progress and its prose as they happen; a client that does not, or a
+	// deployment whose runner has no streaming capability, falls through to the
+	// one-shot JSON answer below — which is exactly what every existing caller
+	// (and every e2e stub) already receives.
+	if wantsChatStream(r) {
+		if sr, ok := h.Chat.(streamingChatRunner); ok {
+			h.streamChat(w, r, sr, actx, ctx, in.History, msg)
+			return
+		}
+	}
+
 	res, err := h.Chat.Run(ctx, in.History, msg)
 	if err != nil {
 		// A model/transport failure is not the user's fault and not fixable by

@@ -29,8 +29,9 @@
 //   4. No dead guide link. /docs/guides/<slug> EXISTS now (card t_7b9f6d18): the
 //      guides in docs/guides/ are rendered at /docs/guides/<slug>, so the rule is
 //      no longer "do not link" — it is "a link must land". Every /docs/guides href
-//      on this page has to resolve to a page file under src/app/docs/guides/, and a
-//      showcase that has no guide keeps the honest "coming soon" note instead.
+//      on this page has to resolve to a page file under src/app/docs/guides/. Since
+//      card t_d6a44ec9 every showcase has a guide, so every card links one and none
+//      may still render the "coming soon" note.
 //
 // WHAT THIS CANNOT SEE (stated honestly): it reads source and the dictionary.
 // It cannot prove the steps match the shipped UI, cannot judge translation
@@ -88,12 +89,25 @@ const SHOWCASES = [
 ];
 
 /**
- * The showcases that have a WRITTEN guide, with the /docs/guides page that renders it.
- * Card t_7b9f6d18: docs/guides/donations is a real guide now, so that showcase links it;
- * the other six keep land.guidesoon until their guides exist. Adding a guide means adding
- * its row here AND its link on the page — the count below fails otherwise.
+ * The showcases that have a WRITTEN guide, the /docs/guides page that renders it, and the
+ * dictionary key its link is labelled with. Card t_7b9f6d18 rendered the first guide; card
+ * t_d6a44ec9 linked the other six, so every showcase has one now and no card renders
+ * land.guidesoon. Adding a guide means adding its row here AND its link on the page — the
+ * counts below fail otherwise.
  */
-const GUIDED_SHOWCASES = [{ prefix: "land.donation", href: "/docs/guides/donations" }];
+const GUIDED_SHOWCASES = [
+  { prefix: "land.wedding", href: "/docs/guides/wedding-rsvp", labelKey: "land.guidewedding" },
+  { prefix: "land.qr", href: "/docs/guides/qr-table-ordering", labelKey: "land.guideqr" },
+  { prefix: "land.tuition", href: "/docs/guides/tuition-class", labelKey: "land.guidetuition" },
+  { prefix: "land.canva", href: "/docs/guides/design-with-mcp", labelKey: "land.guidecanva" },
+  { prefix: "land.aff", href: "/docs/guides/affiliate-programme", labelKey: "land.guideaff" },
+  {
+    prefix: "land.membership",
+    href: "/docs/guides/club-membership",
+    labelKey: "land.guidemembership",
+  },
+  { prefix: "land.donation", href: "/docs/guides/donations", labelKey: "land.guidedonation" },
+];
 
 
 /** The donation showcase's own keys (requirement 1 of the card). */
@@ -109,7 +123,12 @@ const DONATION_KEYS = [
   ...Array.from({ length: 5 }, (_, i) => `land.donationstep${i + 1}`),
 ];
 
-const ALL_KEYS = [...DONATION_KEYS, "land.setup", "land.guidesoon", "land.guidedonation"];
+const ALL_KEYS = [
+  ...DONATION_KEYS,
+  "land.setup",
+  "land.guidesoon",
+  ...GUIDED_SHOWCASES.map((g) => g.labelKey),
+];
 
 const count = (needle: string) => landing.split(needle).length - 1;
 
@@ -309,10 +328,11 @@ test("every /docs/guides link on the landing page lands on a page that exists", 
   // exists, and every link must resolve to a page file. Only hrefs count — the render sites'
   // own comments name the path to explain the link, and prose must not be able to satisfy it.
   const hrefs = [...landing.matchAll(/href=\{?["'`](\/docs\/guides\/[a-z0-9-]+)/g)].map((m) => m[1]);
-  assert.ok(
-    hrefs.length >= GUIDED_SHOWCASES.length,
+  assert.equal(
+    hrefs.length,
+    GUIDED_SHOWCASES.length,
     `app/landing/page.tsx links ${hrefs.length} /docs/guides page(s) but ${GUIDED_SHOWCASES.length} ` +
-      `showcase(s) have a guide — a written guide that nothing links is the defect this card fixed`,
+      `showcase(s) have a guide — one link per guided showcase is the shape this pins`,
   );
   const missing = hrefs.filter((href) => !existsSync(pathOf(`../app${href}/page.tsx`)));
   assert.deepEqual(
@@ -323,18 +343,30 @@ test("every /docs/guides link on the landing page lands on a page that exists", 
       `Add src/app${"/docs/guides/<slug>"}/page.tsx for the guide, or remove the link.`,
   );
 
-  // The showcase with a guide must render the link INSIDE its own setup card, and must not
-  // still say the guide is coming — that combination (a link in one place, "coming soon" in
-  // the card a reader is looking at) is what the old fallback produced.
+  // The showcase with a guide must render the link INSIDE its own setup card, with its own
+  // label, and must not still say the guide is coming — that combination (a link in one
+  // place, "coming soon" in the card a reader is looking at) is what the old fallback
+  // produced. The card ends at the </section> after its OWN last step: three showcases have
+  // four steps, so anchoring on step5 would slice the wrong range for them.
   for (const g of GUIDED_SHOWCASES) {
+    const showcase = SHOWCASES.find((s) => s.prefix === g.prefix);
+    if (!showcase) assert.fail(`${g.prefix}: no SHOWCASES row, so its step count is unguarded`);
     const from = landing.indexOf(`t("${g.prefix}step1")`);
-    const to = landing.indexOf("</section>", landing.indexOf(`t("${g.prefix}step5")`));
-    assert.ok(from > 0 && to > from, `${g.prefix}: could not find the showcase's step list on the page`);
+    const lastStep = landing.indexOf(`t("${g.prefix}step${showcase.steps}")`);
+    const to = landing.indexOf("</section>", lastStep);
+    assert.ok(
+      from > 0 && lastStep > from && to > lastStep,
+      `${g.prefix}: could not find the showcase's step list on the page`,
+    );
     const card = landing.slice(from, to);
     assert.ok(
       card.includes(`href="${g.href}"`),
       `${g.prefix} has a guide at ${g.href} but its setup card does not link it — the reader is ` +
         `told nothing about the guide that exists`,
+    );
+    assert.ok(
+      card.includes(`t("${g.labelKey}")`),
+      `${g.prefix} links its guide with no ${g.labelKey} label rendered inside the card`,
     );
     assert.ok(
       !card.includes('t("land.guidesoon")'),

@@ -26,9 +26,11 @@
 //      product, RM1.00 floor) and keep the fixed denominations as the
 //      ALTERNATIVE. The negation arm survives only for capability that is
 //      genuinely absent: a donor wall, a progress bar.
-//   4. No dead guide link. /docs/guides/<slug> does not exist in this app
-//      (src/app/docs has no `guides` directory, and there is no catch-all), so
-//      the card's fallback applies: say the guide is coming, do not link a 404.
+//   4. No dead guide link. /docs/guides/<slug> EXISTS now (card t_7b9f6d18): the
+//      guides in docs/guides/ are rendered at /docs/guides/<slug>, so the rule is
+//      no longer "do not link" — it is "a link must land". Every /docs/guides href
+//      on this page has to resolve to a page file under src/app/docs/guides/, and a
+//      showcase that has no guide keeps the honest "coming soon" note instead.
 //
 // WHAT THIS CANNOT SEE (stated honestly): it reads source and the dictionary.
 // It cannot prove the steps match the shipped UI, cannot judge translation
@@ -39,7 +41,7 @@
 //   (node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/lib/*.test.ts)
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
@@ -50,6 +52,7 @@ const dict = DICT as unknown as Record<string, Record<Lang, string>>;
 const entry = (key: string) => dict[key];
 
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const pathOf = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 
 const landing = read("../app/landing/page.tsx");
 // The LIVE constraint, not 000001: 000001 is append-only history, and the type
@@ -84,6 +87,15 @@ const SHOWCASES = [
   { name: "collect donations", prefix: "land.donation", steps: 5 },
 ];
 
+/**
+ * The showcases that have a WRITTEN guide, with the /docs/guides page that renders it.
+ * Card t_7b9f6d18: docs/guides/donations is a real guide now, so that showcase links it;
+ * the other six keep land.guidesoon until their guides exist. Adding a guide means adding
+ * its row here AND its link on the page — the count below fails otherwise.
+ */
+const GUIDED_SHOWCASES = [{ prefix: "land.donation", href: "/docs/guides/donations" }];
+
+
 /** The donation showcase's own keys (requirement 1 of the card). */
 const DONATION_KEYS = [
   "land.donationtitle",
@@ -97,7 +109,7 @@ const DONATION_KEYS = [
   ...Array.from({ length: 5 }, (_, i) => `land.donationstep${i + 1}`),
 ];
 
-const ALL_KEYS = [...DONATION_KEYS, "land.setup", "land.guidesoon"];
+const ALL_KEYS = [...DONATION_KEYS, "land.setup", "land.guidesoon", "land.guidedonation"];
 
 const count = (needle: string) => landing.split(needle).length - 1;
 
@@ -129,9 +141,11 @@ test("every showcase has a 'How to set it up' list, in order", () => {
   );
   assert.equal(
     count('t("land.guidesoon")'),
-    SHOWCASES.length,
-    `the closing note (land.guidesoon) must appear once per setup list — one showcase has no ` +
-      `list, or a list has no closing line`,
+    SHOWCASES.length - GUIDED_SHOWCASES.length,
+    `the closing note (land.guidesoon) must appear once per setup list that has NO guide — ` +
+      `${SHOWCASES.length - GUIDED_SHOWCASES.length} of ${SHOWCASES.length} showcases have no ` +
+      `guide yet, found ${count('t("land.guidesoon")')}. A showcase that has a guide must link ` +
+      `it instead (card t_7b9f6d18).`,
   );
   assert.equal(count("<ol className=\"mt-3 list-decimal"), SHOWCASES.length, "one ordered list per showcase");
 
@@ -288,20 +302,48 @@ test("the donation copy describes the shipped pay-what-you-want product, and the
   );
 });
 
-test("no dead /docs/guides link: the page says the guide is coming instead", () => {
-  // There is no app/docs/guides route (and no catch-all under app/docs), so a
-  // /docs/guides/<slug> href is a 404. The card allows the honest fallback.
-  // Only hrefs count: the render sites' own comments name the path to explain
-  // why it is NOT linked, and prose must not be able to fail this.
-  const guideHrefs = landing.match(/href=\{?["'`][^"'`]*\/docs\/guides/g) ?? [];
-  assert.deepEqual(
-    guideHrefs,
-    [],
-    "app/landing/page.tsx links /docs/guides/… — that route does not exist, so the link is a 404. " +
-      "Keep the land.guidesoon note until a guide page ships.",
+test("every /docs/guides link on the landing page lands on a page that exists", () => {
+  // Card t_7b9f6d18. The guides were always real (docs/guides/<slug>/README.md + screenshots);
+  // this app just had no route for them, so the old rule was "do not link". Now that
+  // /docs/guides/<slug> renders them, the rule inverts: a link is REQUIRED where a guide
+  // exists, and every link must resolve to a page file. Only hrefs count — the render sites'
+  // own comments name the path to explain the link, and prose must not be able to satisfy it.
+  const hrefs = [...landing.matchAll(/href=\{?["'`](\/docs\/guides\/[a-z0-9-]+)/g)].map((m) => m[1]);
+  assert.ok(
+    hrefs.length >= GUIDED_SHOWCASES.length,
+    `app/landing/page.tsx links ${hrefs.length} /docs/guides page(s) but ${GUIDED_SHOWCASES.length} ` +
+      `showcase(s) have a guide — a written guide that nothing links is the defect this card fixed`,
   );
-  // The links that ARE on the page must point at real routes (the dashboard
-  // routes the CTAs use, plus the docs pages the footer already had).
+  const missing = hrefs.filter((href) => !existsSync(pathOf(`../app${href}/page.tsx`)));
+  assert.deepEqual(
+    missing,
+    [],
+    `app/landing/page.tsx links guides that have no page (a 404 for the reader):\n  ` +
+      `${missing.join("\n  ")}\n` +
+      `Add src/app${"/docs/guides/<slug>"}/page.tsx for the guide, or remove the link.`,
+  );
+
+  // The showcase with a guide must render the link INSIDE its own setup card, and must not
+  // still say the guide is coming — that combination (a link in one place, "coming soon" in
+  // the card a reader is looking at) is what the old fallback produced.
+  for (const g of GUIDED_SHOWCASES) {
+    const from = landing.indexOf(`t("${g.prefix}step1")`);
+    const to = landing.indexOf("</section>", landing.indexOf(`t("${g.prefix}step5")`));
+    assert.ok(from > 0 && to > from, `${g.prefix}: could not find the showcase's step list on the page`);
+    const card = landing.slice(from, to);
+    assert.ok(
+      card.includes(`href="${g.href}"`),
+      `${g.prefix} has a guide at ${g.href} but its setup card does not link it — the reader is ` +
+        `told nothing about the guide that exists`,
+    );
+    assert.ok(
+      !card.includes('t("land.guidesoon")'),
+      `${g.prefix} links its guide AND says the guide is coming soon — one of the two is wrong`,
+    );
+  }
+
+  // The links that are NOT guides must still point at real routes (the dashboard routes the
+  // CTAs use, plus the docs pages the footer already had).
   for (const href of ["/builder", "/mcp", "/login", "/docs", "/docs/api"]) {
     assert.ok(landing.includes(`href="${href}"`), `the landing page lost its ${href} link`);
   }

@@ -663,7 +663,21 @@ export default function Landing() {
                   <li>{t("land.donationstep4")}</li>
                   <li>{t("land.donationstep5")}</li>
                 </ol>
-                <p className="mt-3 text-xs text-slate-500">{t("land.guidesoon")}</p>
+                {/* Card t_7b9f6d18: this showcase HAS a guide — docs/guides/donations is
+                    rendered at /docs/guides/donations (README + 8 screenshots), so the card
+                    links straight at it instead of promising one "coming soon". The other six
+                    showcases keep land.guidesoon until their guides exist; the guard in
+                    src/lib/landingUseCases.test.ts checks that every /docs/guides link on this
+                    page resolves to a page file, and that the showcases without a guide still
+                    say so. */}
+                <p className="mt-3 text-xs">
+                  <a
+                    href="/docs/guides/donations"
+                    className="font-medium text-[var(--jf-primary-strong)] underline decoration-dotted underline-offset-2 hover:opacity-90"
+                  >
+                    {t("land.guidedonation")}
+                  </a>
+                </p>
               </div>
             </div>
           </div>

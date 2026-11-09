@@ -69,7 +69,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
   },
   {
     "path": "/docs/guides/affiliate-programme",
-    "label": "Affiliate programme — setup guide",
+    "label": "Affiliate programme: setup guide",
     "layer": "Learn",
     "section": "Screenshot guides",
     "order": 3,
@@ -80,7 +80,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
   },
   {
     "path": "/docs/guides/club-membership",
-    "label": "Club membership — setup guide",
+    "label": "Club membership: setup guide",
     "layer": "Learn",
     "section": "Screenshot guides",
     "order": 4,
@@ -91,7 +91,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
   },
   {
     "path": "/docs/guides/design-with-mcp",
-    "label": "Design with an AI agent (MCP) — setup guide",
+    "label": "Design with an AI agent (MCP): setup guide",
     "layer": "Learn",
     "section": "Screenshot guides",
     "order": 5,
@@ -102,7 +102,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
   },
   {
     "path": "/docs/guides/donations",
-    "label": "Collect donations — setup guide",
+    "label": "Collect donations: setup guide",
     "layer": "Learn",
     "section": "Screenshot guides",
     "order": 6,
@@ -113,7 +113,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
   },
   {
     "path": "/docs/guides/payment-fees",
-    "label": "Payment fees — merchant setup guide",
+    "label": "Payment fees: merchant setup guide",
     "layer": "Learn",
     "section": "Screenshot guides",
     "order": 7,
@@ -124,7 +124,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
   },
   {
     "path": "/docs/guides/qr-table-ordering",
-    "label": "QR table ordering — setup guide",
+    "label": "QR table ordering: setup guide",
     "layer": "Learn",
     "section": "Screenshot guides",
     "order": 8,
@@ -135,7 +135,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
   },
   {
     "path": "/docs/guides/tuition-class",
-    "label": "Tuition / class registration — setup guide",
+    "label": "Tuition and class registration: setup guide",
     "layer": "Learn",
     "section": "Screenshot guides",
     "order": 9,
@@ -146,7 +146,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
   },
   {
     "path": "/docs/guides/wedding-rsvp",
-    "label": "Wedding page + RSVP form — setup guide",
+    "label": "Wedding page and RSVP form: setup guide",
     "layer": "Learn",
     "section": "Screenshot guides",
     "order": 10,

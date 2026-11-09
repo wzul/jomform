@@ -75,7 +75,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "order": 3,
     "kind": "guide",
     "updated": "2026-11-08",
-    "digest": "7aa62a1cf3888260",
+    "digest": "ac62bcd392ac0dae",
     "guides": []
   },
   {
@@ -86,7 +86,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "order": 4,
     "kind": "guide",
     "updated": "2026-11-08",
-    "digest": "9f68da628611a050",
+    "digest": "aa7aa691e5ab6950",
     "guides": []
   },
   {
@@ -97,7 +97,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "order": 5,
     "kind": "guide",
     "updated": "2026-11-08",
-    "digest": "f3c89a628a15f950",
+    "digest": "0e46420fba514d29",
     "guides": []
   },
   {
@@ -108,7 +108,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "order": 6,
     "kind": "guide",
     "updated": "2026-11-08",
-    "digest": "d6c2b66f00ed1f66",
+    "digest": "6c58e21cc8ca1d36",
     "guides": []
   },
   {
@@ -119,7 +119,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "order": 7,
     "kind": "guide",
     "updated": "2026-11-08",
-    "digest": "a7d9af645d4adedf",
+    "digest": "6b4673907a9150cd",
     "guides": []
   },
   {
@@ -130,7 +130,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "order": 8,
     "kind": "guide",
     "updated": "2026-11-08",
-    "digest": "3e8eacd22383c567",
+    "digest": "5e65d1c54b056b15",
     "guides": []
   },
   {
@@ -141,7 +141,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "order": 9,
     "kind": "guide",
     "updated": "2026-11-08",
-    "digest": "8dee7f241ff4df6c",
+    "digest": "df0ae2ec6e81f925",
     "guides": []
   },
   {
@@ -152,7 +152,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "order": 10,
     "kind": "guide",
     "updated": "2026-11-08",
-    "digest": "9974356311fd76bd",
+    "digest": "ba3ebdd5b4278784",
     "guides": []
   },
   {

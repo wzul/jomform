@@ -11,6 +11,7 @@
    "headings": [
     "text-3xl font-bold tracking-tight text-slate-900 docs.title",
     "text-xl font-semibold text-slate-900 docs.gsTitle",
+    "text-sm font-semibold uppercase tracking-wide text-slate-600 docs.popularTitle",
     "mt-12 text-xl font-semibold text-slate-900 docs.featuresTitle",
     "flex items-center gap-2 text-base font-semibold uppercase tracking-wide text-[var(--jf-primary-strong)] true text-lg normal-case",
     "mt-12 text-xl font-semibold text-slate-900 docs.faqTitle",

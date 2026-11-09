@@ -38,7 +38,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "order": 0,
     "kind": "product",
     "updated": "2026-11-09",
-    "digest": "03c0c5b366e8fd4d",
+    "digest": "2327cf482d9932d8",
     "guides": []
   },
   {

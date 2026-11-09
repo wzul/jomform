@@ -2980,6 +2980,10 @@ export const DICT = {
   "docs.title": { en: "JomForm Docs", ms: "Dokumentasi JomForm", zh: "JomForm 文档", ta: "JomForm ஆவணங்கள்", ar: "وثائق JomForm" },
   "docs.intro": { en: "Everything JomForm does, one line per feature, grouped by what you are trying to get done. Where the full walk-through exists, the entry links to it.", ms: "Semua yang JomForm lakukan, satu baris setiap ciri, dikumpulkan mengikut apa yang anda mahu lakukan. Jika panduan penuh wujud, entri itu berpaut kepadanya.", zh: "JomForm 的每一项功能一句话说明，按您想完成的事分组。若存在完整指南，条目会链接过去。", ta: "JomForm செய்யும் அனைத்தும், ஒரு அம்சத்திற்கு ஒரு வரி, நீங்கள் செய்ய விரும்புவதைப் பொறுத்து தொகுக்கப்பட்டது. முழு வழிகாட்டி இருந்தால், அந்த உருப்படி அதற்கு இணைக்கிறது.", ar: "كل ما يفعله JomForm، سطر واحد لكل ميزة، مجمّعة حسب ما تريد إنجازه. وحين يوجد دليل كامل، يرتبط البند به." },
   "docs.gsTitle": { en: "Start here", ms: "Mula di sini", zh: "从这里开始", ta: "இங்கே தொடங்குங்கள்", ar: "ابدأ من هنا" },
+  // Card t_ff973d0b: the label over the reference-shortcut row. It is a group
+  // label, not a heading a reader reads as page structure, so the /docs index
+  // renders it small and uppercase over the chips.
+  "docs.popularTitle": { en: "Popular references", ms: "Rujukan popular", zh: "常用参考", ta: "பிரபலமான குறிப்புகள்", ar: "مراجع شائعة" },
   "docs.featuresTitle": { en: "Features", ms: "Ciri-ciri", zh: "功能", ta: "அம்சங்கள்", ar: "الميزات" },
   "docs.faqTitle": { en: "FAQ", ms: "Soalan lazim", zh: "常见问题", ta: "அடிக்கடி கேட்கப்படும் கேள்விகள்", ar: "الأسئلة الشائعة" },
   "docs.next": { en: "Full guide →", ms: "Panduan penuh →", zh: "完整指南 →", ta: "முழு வழிகாட்டி →", ar: "الدليل الكامل →" },
@@ -2993,13 +2997,14 @@ export const DICT = {
   "docs.catGrowth": { en: "Growth", ms: "Pertumbuhan", zh: "增长", ta: "வளர்ச்சி", ar: "النمو" },
   "docs.catSecurity": { en: "Security", ms: "Keselamatan", zh: "安全", ta: "பாதுகாப்பு", ar: "الأمان" },
   "docs.catDev": { en: "For developers", ms: "Untuk pembangun", zh: "开发者", ta: "டெவலப்பர்களுக்கு", ar: "للمطوّرين" },
-  "docs.linkDesign": { en: "Design → AI agent → MCP guide", ms: "Panduan reka bentuk → ejen AI → MCP", zh: "设计 → AI 智能体 → MCP 指南", ta: "வடிவமைப்பு → AI முகவர் → MCP வழிகாட்டி", ar: "دليل التصميم → وكيل الذكاء الاصطناعي → MCP" },
   "docs.linkPlaceholders": { en: "Placeholders reference", ms: "Rujukan placeholder", zh: "占位符参考", ta: "இடமாற்றி குறிப்பு", ar: "مرجع العناصر النائبة" },
-  "docs.linkEmbed": { en: "Embed on your site", ms: "Benamkan di laman anda", zh: "嵌入到您的网站", ta: "உங்கள் தளத்தில் இணைக்கவும்", ar: "التضمين في موقعك" },
   "docs.linkMCP": { en: "MCP tool reference", ms: "Rujukan alat MCP", zh: "MCP 工具参考", ta: "MCP கருவி குறிப்பு", ar: "مرجع أدوات MCP" },
-  // Card t_7b9f6d18: the screenshot guides (docs/guides/<slug>) now have a route, and the
-  // /docs index's quick-link row is how a reader on /docs reaches them (docsIndex.test.ts
-  // requires every sidebar row to be reachable from the index).
+  // Card t_ff973d0b: the chip that carried this label is gone from the index —
+  // /docs/embed is an ENTRY on the page with the same title and a sidebar row —
+  // so the key went with it. ("Design → AI agent → MCP guide" left for the same
+  // reason: an entry and a sidebar row already carry that destination.)
+  // Card t_7b9f6d18: the screenshot guides (docs/guides/<slug>) now reach the
+  // index through START_LINKS ("Start here"), not through the shortcut row.
   "docs.linkGuides": { en: "Screenshot guides", ms: "Panduan bergambar", zh: "图文指南", ta: "பட வழிகாட்டிகள்", ar: "أدلة مصوّرة" },
   // t_5425c958: the workspace guide is reached from its own two entries on the
   // index (which render `docs.next`), not from the quick-link row — so it needs

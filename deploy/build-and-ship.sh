@@ -352,10 +352,18 @@ info "stamps: version=$VERSION commit=$COMMIT date=$BUILD_DATE"
 #
 # deploy/release_selftest.sh drops the same set itself as well. The two are INDEPENDENT, so
 # neither call shape (this script's environment, or a human's shell) can leak it.
+#
+#   SSH_USER / SSH_PORT / SSH_PATH — the same group: this script scp's to
+#   "$SSH_USER@$SSH_HOST:$SSH_PATH/" on port "$SSH_PORT", so a caller who ships to sshd on 2222
+#   rewrote the sandbox's fixtures. It was invisible because R2 asserted `scp -P 22`, which
+#   `scp -P 2222 …` satisfies. The suite now matches the port as a whole token (R2b) and proves
+#   the sandbox used 22 / root / /tmp (R6); these three are scrubbed here for the same reason as
+#   the eight above.
 if [ -x "$REPO_ROOT/deploy/release_selftest.sh" ] && [ "${SKIP_RELEASE_SELFTEST:-0}" != 1 ]; then
   selftest_log="${TMPDIR:-/tmp}/release-selftest.$$.log"
   if env -u VERSION_OVERRIDE -u SSH_HOST -u REMOTE_BUILD_HOST -u REQUIRE_SHIP \
          -u IMAGE -u CONTEXT -u DOCKERFILE -u SERVICE \
+         -u SSH_USER -u SSH_PORT -u SSH_PATH \
          bash "$REPO_ROOT/deploy/release_selftest.sh" >"$selftest_log" 2>&1; then
     info "release rules selftest: passed ($(grep -c '^  ok' "$selftest_log" 2>/dev/null || echo '?') checks)"
     rm -f "$selftest_log"

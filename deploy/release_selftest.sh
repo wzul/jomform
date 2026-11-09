@@ -21,10 +21,13 @@
 #   Q8. control: a verified ship does reach the mirror
 #   R. build-and-ship performs the server half and PROVES it (or refuses before building);
 #      a build-only run still works and never claims a ship
-#   O3/O4/P/R5/T. the caller's RELEASE ENVIRONMENT (VERSION_OVERRIDE, SSH_HOST,
-#      REMOTE_BUILD_HOST, REQUIRE_SHIP, IMAGE, CONTEXT, DOCKERFILE, SERVICE) is dropped at the
-#      call site, inside this file, and in every sandbox helper — and the whole suite scores
-#      all-pass while it is exported (measured 189/21 without the drop, 210/0 with it)
+#   O3/O4/O5/P/R5/T. the caller's RELEASE ENVIRONMENT (VERSION_OVERRIDE, SSH_HOST,
+#      REMOTE_BUILD_HOST, REQUIRE_SHIP, IMAGE, CONTEXT, DOCKERFILE, SERVICE, SSH_USER, SSH_PORT,
+#      SSH_PATH) is dropped at the call site, inside this file, and in every sandbox helper — and
+#      the whole suite scores all-pass while it is exported (measured 189/21 without the drop,
+#      210/0 with it)
+#   R2b/R6. the scp assertion matches the port as a WHOLE TOKEN, so an inherited SSH_PORT cannot
+#      hide behind `scp -P 2222` containing `scp -P 22`
 #
 # Everything runs in throwaway repos: no network, no real remote, no docker, no ship.
 set -o pipefail
@@ -49,20 +52,36 @@ set -o pipefail
 #   bash deploy/release_selftest.sh` -> 189 passed / 21 failed; the same bytes with the set
 #   unset -> 210 passed / 0 failed, rc 0, twice.
 #
+#   SSH_USER / SSH_PORT / SSH_PATH — the same group and the same leak, and it stayed invisible
+#   because the one assertion that would have noticed could not: R2 was `grep -q 'scp -P 22'`,
+#   and `scp -P 2222 …` CONTAINS it. An inherited SSH_PORT therefore made the sandbox copy to
+#   port 2222 while R2 reported "the tarball is scp'd" (reproduced on this tree: with
+#   SSH_PORT=2222 the log read `scp -P 2222 … root@stub-deploy-host:/tmp/` and the suite still
+#   scored all-pass). SSH_USER rewrites `root@` and SSH_PATH rewrites the destination dir the
+#   same way. R2 now matches the port as a whole token, R2b pins that exactness, and R6 exports
+#   all three and requires the sandbox to have used 22 / root / /tmp.
+#
 # build-and-ship.sh drops the same set at its call site too (`env -u`); the two are INDEPENDENT,
 # so neither call shape can leak it. The sandbox helpers below scrub it a third time, so a case
 # that re-exports one of these measures the sandbox, not the caller. Section P re-executes this
 # file with the whole set and requires it to be gone; section T runs the WHOLE suite under it
 # and requires all-pass — deleting this unset turns both RED.
-RELEASE_ENV_VARS="VERSION_OVERRIDE SSH_HOST REMOTE_BUILD_HOST REQUIRE_SHIP IMAGE CONTEXT DOCKERFILE SERVICE"
+RELEASE_ENV_VARS="VERSION_OVERRIDE SSH_HOST REMOTE_BUILD_HOST REQUIRE_SHIP IMAGE CONTEXT DOCKERFILE SERVICE SSH_USER SSH_PORT SSH_PATH"
 for _leaky in $RELEASE_ENV_VARS; do unset "$_leaky"; done
 unset _leaky
 
 # Hermeticity probe for section P only: report the environment this process was handed, after the
 # drop above, and exit before any fixture is built.
+#
+# The list below is HARDCODED on purpose, and is the ORACLE for RELEASE_ENV_VARS: a probe that
+# iterated that variable would go blind the moment a name was removed from it — removing a name
+# would delete both the scrub and the check that notices, so section P would stay green on a
+# suite that leaks. Keeping the oracle separate is what makes deleting a name turn P (and the
+# nested run in section T) RED.
 if [ "${RELEASE_SELFTEST_PROBE:-0}" = 1 ]; then
   leaked=""
-  for _v in $RELEASE_ENV_VARS; do
+  for _v in VERSION_OVERRIDE SSH_HOST REMOTE_BUILD_HOST REQUIRE_SHIP IMAGE CONTEXT DOCKERFILE \
+            SERVICE SSH_USER SSH_PORT SSH_PATH; do
     eval "_val=\${$_v:-}"
     [ -n "$_val" ] && leaked="$leaked $_v=$_val"
   done
@@ -511,7 +530,8 @@ cat > "$BS/deploy/release_selftest.sh" <<'WITNESS'
 #!/usr/bin/env bash
 # Witness, not a test suite: a value inherited from the caller is exactly what must not arrive.
 rc=0
-for v in VERSION_OVERRIDE SSH_HOST REMOTE_BUILD_HOST REQUIRE_SHIP IMAGE CONTEXT DOCKERFILE SERVICE; do
+for v in VERSION_OVERRIDE SSH_HOST REMOTE_BUILD_HOST REQUIRE_SHIP IMAGE CONTEXT DOCKERFILE SERVICE \
+         SSH_USER SSH_PORT SSH_PATH; do
   eval "val=\${$v:-}"
   if [ -n "$val" ]; then
     echo "witness: $v=$val was inherited by the release selftest" >&2
@@ -529,8 +549,12 @@ chmod +x "$BS/deploy/release_selftest.sh"
 # gate or docker; SKIP_RELEASE_SELFTEST keeps it from recursing into this file.
 # The RELEASE environment is scrubbed here as well as at the top of this file: a case that
 # re-exports one of those settings (O4 does) must still run the sandbox, not the caller.
-ship() { ( cd "$BS" && env -u VERSION_OVERRIDE -u SSH_HOST -u REMOTE_BUILD_HOST -u REQUIRE_SHIP \
-             -u IMAGE -u CONTEXT -u DOCKERFILE -u SERVICE \
+# SHIP_DIR lets O5 point the same helper at a copy whose build-and-ship is a DUMPER, so the
+# helper's own scrub can be observed (the real sandbox script scrubs the same set again and
+# would hide it).
+ship() { ( cd "${SHIP_DIR:-$BS}" && env -u VERSION_OVERRIDE -u SSH_HOST -u REMOTE_BUILD_HOST \
+             -u REQUIRE_SHIP -u IMAGE -u CONTEXT -u DOCKERFILE -u SERVICE \
+             -u SSH_USER -u SSH_PORT -u SSH_PATH \
              "$@" LOCK_FILE="$S/ship.lock" OUT_DIR="$S/out" DOCKERFILE=nope \
              SKIP_RELEASE_SELFTEST=1 bash deploy/build-and-ship.sh 2>&1 ); }
 OUT=$(ship VERSION_OVERRIDE=v1.0.0); RC=$?
@@ -580,9 +604,11 @@ echo "== O3. the CALL SITE hands the selftest a clean environment (the v1.28.0 d
 # IMAGE=jomform-web CONTEXT=. DOCKERFILE=web/Dockerfile (#1653). Those describe the CALLER's
 # release, not the fixtures the real suite builds; inherited they were measured at 189 passed /
 # 21 failed on v1.28.0's bytes and refused every cut. The witness above fails on ANY of the
-# eight settings, and it is reached here because SKIP_RELEASE_SELFTEST is NOT set.
+# eight settings, and it is reached here because SKIP_RELEASE_SELFTEST is NOT set. The SSH
+# group is exported too, so the call-site scrub is proven for it as well.
 OUT=$( ( cd "$BS" && env VERSION_OVERRIDE=v9.9.9 SSH_HOST=stub-deploy-host REQUIRE_SHIP=1 \
-           IMAGE=jomform-web CONTEXT=. DOCKERFILE=web/Dockerfile SERVICE=web SKIP_TESTS=1 \
+           IMAGE=jomform-web CONTEXT=. DOCKERFILE=web/Dockerfile SERVICE=web \
+           SSH_USER=deploy SSH_PORT=2222 SSH_PATH=/srv/jomform SKIP_TESTS=1 \
            LOCK_FILE="$S/ship4.lock" OUT_DIR="$S/out" \
            bash deploy/build-and-ship.sh 2>&1 ) ); RC=$?
 printf '%s\n' "$OUT" | sed 's/^/    /'
@@ -598,7 +624,8 @@ echo "== O4. the section-O helper scrubs the release environment too"
 # ITSELF must still measure the sandbox. Without the helper's scrub, REQUIRE_SHIP=1 turns this
 # build-only call into a ship — build-and-ship resolves a ship target before it does anything.
 OUT=$( ( export SSH_HOST=stub-deploy-host REQUIRE_SHIP=1 IMAGE=jomform-web CONTEXT=. \
-            DOCKERFILE=web/Dockerfile SERVICE=web
+            DOCKERFILE=web/Dockerfile SERVICE=web \
+            SSH_USER=deploy SSH_PORT=2222 SSH_PATH=/srv/jomform
           ship ) ); RC=$?
 printf '%s\n' "$OUT" | sed 's/^/    /'
 ! grep -q 'ship target:' <<<"$OUT" \
@@ -607,11 +634,40 @@ printf '%s\n' "$OUT" | sed 's/^/    /'
 grep -q 'stamps: version=v9.9.9' <<<"$OUT" && ok "O4 …it still reaches the version step" \
   || bad "O4 the sandbox run never reached the version step (rc=$RC)"
 
+echo "== O5. the section-O helper scrubs SSH_USER/SSH_PORT/SSH_PATH as well"
+# The helper's own boundary for the SSH group, which cannot be observed through the witness: the
+# sandbox's build-and-ship scrubs the SAME set at ITS call site, so the two layers hide each
+# other (and the O sandbox dies at DOCKERFILE=nope before it ever scp's). This case replaces
+# build-and-ship with a DUMPER in a copy of the sandbox and asserts what the helper HANDED the
+# child — which is exactly what the helper's `env -u` owns. Removing those three from ship()
+# turns this RED.
+O5D="$S/ship-o5"; cp -a "$BS" "$O5D"
+cat > "$O5D/deploy/build-and-ship.sh" <<'DUMPER'
+#!/usr/bin/env bash
+for v in SSH_USER SSH_PORT SSH_PATH; do
+  eval "val=\${$v:-}"
+  printf 'HANDED %s=%s\n' "$v" "${val:-unset}"
+done
+DUMPER
+chmod +x "$O5D/deploy/build-and-ship.sh"
+OUT=$( ( export SSH_USER=deploy SSH_PORT=2222 SSH_PATH=/srv/jomform
+          SHIP_DIR="$O5D" ship ) ); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+grep -q 'HANDED SSH_PORT=unset' <<<"$OUT" \
+  && ok "O5 the section-O helper hands the sandbox no SSH_PORT" \
+  || bad "O5 SSH_PORT leaked through the section-O helper (rc=$RC)"
+grep -q 'HANDED SSH_USER=unset' <<<"$OUT" && grep -q 'HANDED SSH_PATH=unset' <<<"$OUT" \
+  && ok "O5 …and no SSH_USER / SSH_PATH either" \
+  || bad "O5 SSH_USER/SSH_PATH leaked through the section-O helper"
+
 echo "== P. the suite itself does not inherit the caller's release environment"
 # The same class from the other side: this file re-executes ITSELF with the whole set in the
-# environment. Deleting the unset at the top of this file turns this RED.
+# environment (including the SSH group). The probe's oracle is a HARDCODED list (not
+# RELEASE_ENV_VARS itself), so deleting a name from RELEASE_ENV_VARS above turns this RED instead
+# of silently narrowing the check as well.
 OUT=$(env VERSION_OVERRIDE=v9.9.9 SSH_HOST=stub-deploy-host REQUIRE_SHIP=1 IMAGE=jomform-web \
          CONTEXT=. DOCKERFILE=web/Dockerfile SERVICE=web \
+         SSH_USER=deploy SSH_PORT=2222 SSH_PATH=/srv/jomform \
          RELEASE_SELFTEST_PROBE=1 bash "$HERE/release_selftest.sh" 2>&1); RC=$?
 printf '%s\n' "$OUT" | sed 's/^/    /'
 [ "$RC" -eq 0 ] && [ "$OUT" = "clean" ] \
@@ -984,11 +1040,16 @@ fi
 #   R1  --ship with no reachable server -> exit 7 BEFORE the gate and BEFORE any build.
 #   R2  --ship with a server -> it performs load + tag :latest + recreate ITSELF and exits 0,
 #       saying the running container carries the tag.
+#   R2b the scp assertion matches the port as a WHOLE TOKEN: `grep -q 'scp -P 22'` also accepted
+#       `scp -P 2222`, which is how an inherited SSH_PORT stayed invisible.
 #   R3  the recreate leaves the OLD image running -> exit 7 and it names what prod runs.
 #       This is the assertion biting: without it, R2's "success" is just a command that ran.
 #   R4  control: WITHOUT --ship the same tree still builds and exits 0, and never tags or
 #       recreates anything — a build-only run must stay possible and must never look like a
 #       ship (this is what DEPLOY.md's documented usage relies on).
+#   R5  a release environment exported in THIS shell does not change the sandbox run.
+#   R6  an exported SSH_USER/SSH_PORT/SSH_PATH does not rewrite the sandbox's scp destination:
+#       the copy still goes to root@<stub>:22:/tmp, not deploy@<stub>:2222:/srv/jomform.
 # ============================================================================
 echo "== R. build-and-ship: a ship is performed and PROVEN (or refused)"
 RWS="$S/shipws"
@@ -1090,9 +1151,10 @@ rship() {   # <logfile> <args for build-and-ship> <extra env assignments...>
   : > "$log"
   # shellcheck disable=SC2086  # sargs is a literal we control ("--ship" or "")
   # The RELEASE environment is scrubbed here as well as at the top of this file, so a case that
-  # exports one of those settings itself (R5 does) still measures the sandbox.
+  # exports one of those settings itself (R5, R6) still measures the sandbox.
   ( cd "$RWS" && env -u VERSION_OVERRIDE -u SSH_HOST -u REMOTE_BUILD_HOST -u REQUIRE_SHIP \
       -u IMAGE -u CONTEXT -u DOCKERFILE -u SERVICE \
+      -u SSH_USER -u SSH_PORT -u SSH_PATH \
       PATH="$RBIN:$PATH" \
       DOCKER_STUB_LOG="$log" DOCKER_STUB_STATE="$S/shipws-state" \
       LOCK_FILE="$S/shipws.lock" OUT_DIR="$S/shipws-out" \
@@ -1113,11 +1175,16 @@ grep -q 'nothing can reach a server' <<<"$OUT" && ok "R1 says the server is unre
   || bad "R1 it gated/built first and only then noticed it could not ship"
 
 # R2 — a reachable server: the server half runs here, and the proof passes.
+# The scp assertion is a FUNCTION, not an inline grep, so its exactness can itself be tested
+# (R2b). `grep -q 'scp -P 22'` also matches `scp -P 2222`, which is exactly how an inherited
+# SSH_PORT stayed invisible: the sandbox really copied to 2222 while R2 said "the tarball is
+# scp'd". Matching the port as a whole token is the fix; R2b fails if it is ever loosened.
+scp_used_port_22() { grep -Eq 'scp -P 22( |$)' "$1"; }
 RLOG="$S/r2.docker.log"
 OUT=$(rship "$RLOG" "--ship" SSH_HOST=stub-deploy-host); RC=$?
 printf '%s\n' "$OUT" | sed 's/^/    /'
 [ "$RC" -eq 0 ] && ok "R2 a shipped run exits 0" || bad "R2 expected exit 0, got $RC"
-grep -q 'scp -P 22' "$RLOG" && ok "R2 the tarball is scp'd" || bad "R2 nothing was scp'd"
+scp_used_port_22 "$RLOG" && ok "R2 the tarball is scp'd" || bad "R2 nothing was scp'd"
 grep -q 'docker load -i' "$RLOG" && ok "R2 the image is loaded on the server" || bad "R2 not loaded"
 grep -q 'docker tag jomform-api:v1.0.0 jomform-api:latest' "$RLOG" \
   && ok "R2 :latest is re-pointed at the release tag" || bad "R2 :latest was not tagged"
@@ -1127,6 +1194,18 @@ grep -q 'SHIPPED jomform-api:v1.0.0' <<<"$OUT" && ok "R2 reports the ship only a
   || bad "R2 does not report a verified ship"
 ! grep -q 'run manually' <<<"$OUT" && ok "R2 leaves no hand-run steps behind" \
   || bad "R2 still tells the operator to finish by hand"
+
+# R2b — the ASSERTION itself (the v1.28.x defect's blind spot). A prefix match accepts the very
+# line that proved the leak — `scp -P 2222 …` — so the port is matched as a whole token. Both
+# directions are pinned: the wrong line must be rejected AND a genuine -P 22 line accepted.
+printf 'scp -P 2222 /tmp/t.tar.gz root@stub-deploy-host:/tmp/\n' > "$S/r2b.bad.log"
+printf 'scp -P 22 /tmp/t.tar.gz root@stub-deploy-host:/tmp/\n' > "$S/r2b.good.log"
+! scp_used_port_22 "$S/r2b.bad.log" \
+  && ok "R2b 'scp -P 2222' is NOT accepted as port 22 (no prefix match)" \
+  || bad "R2b the port assertion is a prefix match: -P 2222 counts as -P 22"
+scp_used_port_22 "$S/r2b.good.log" \
+  && ok "R2b …and a real port-22 scp is still accepted" \
+  || bad "R2b the assertion rejects a genuine port-22 scp"
 
 # R3 — the recreate returns 0 and the OLD image is still what runs.
 # This is the assertion, not the command: without it R2's success means "the commands ran".
@@ -1172,6 +1251,29 @@ printf '%s\n' "$OUT" | sed 's/^/    /'
 grep -q 'docker save' "$RLOG" && ok "R5 …the tarball is still produced" || bad "R5 no tarball"
 ! grep -q 'SHIPPED ' <<<"$OUT" && ok "R5 …and a build-only case still never claims a ship" \
   || bad "R5 REQUIRE_SHIP leaked: the build-only case SHIPPED"
+
+# R6 — the caller's SSH_USER/SSH_PORT/SSH_PATH describe the CALLER's server; the fixtures live
+# on root@${SSH_HOST}:22:/tmp. Exported into the sandbox they rewrite the scp destination, and
+# the old prefix-matching R2 could not see it (SSH_PORT=2222 still contains 'scp -P 22'). This
+# is the case that pins the scrub for the whole SSH group on a REAL shipped run.
+RLOG="$S/r6.docker.log"
+rm -rf "$S/shipws-state"; mkdir -p "$S/shipws-state"
+OUT=$( ( export SSH_USER=deploy SSH_PORT=2222 SSH_PATH=/srv/jomform
+          rship "$RLOG" "--ship" SSH_HOST=stub-deploy-host ) ); RC=$?
+printf '%s\n' "$OUT" | sed 's/^/    /'
+[ "$RC" -eq 0 ] && ok "R6 a shipped run exits 0 with the caller's SSH_* exported" \
+  || bad "R6 expected exit 0, got $RC"
+scp_used_port_22 "$RLOG" \
+  && ok "R6 the sandbox scp'd on port 22, not the caller's 2222" \
+  || bad "R6 SSH_PORT leaked: the sandbox scp'd on the caller's port"
+! grep -q 'scp -P 2222' "$RLOG" && ok "R6 …nothing was copied on 2222" \
+  || bad "R6 the caller's SSH_PORT reached scp"
+grep -q 'root@stub-deploy-host:/tmp/' "$RLOG" \
+  && ok "R6 …to the default user and path" \
+  || bad "R6 SSH_USER/SSH_PATH leaked into the scp destination"
+! grep -Eq 'deploy@|/srv/jomform' "$RLOG" \
+  && ok "R6 …and the caller's user/path never appear" \
+  || bad "R6 the caller's SSH_USER/SSH_PATH reached scp"
 
 # Q9 — --no-ship with the mirror is a contradiction, and it is refused rather than "released".
 # The header has always said "nothing public points at a tree that did not ship"; this is the
@@ -1370,6 +1472,7 @@ else
   NLOG="$S/nested.log"
   env VERSION_OVERRIDE=v9.9.9 SSH_HOST=stub-deploy-host REQUIRE_SHIP=1 IMAGE=jomform-web \
       CONTEXT=. DOCKERFILE=web/Dockerfile SERVICE=web REMOTE_BUILD_HOST= \
+      SSH_USER=deploy SSH_PORT=2222 SSH_PATH=/srv/jomform \
       RELEASE_SELFTEST_NESTED=1 bash "$HERE/release_selftest.sh" >"$NLOG" 2>&1
   NRC=$?
   grep -E '^  FAIL' "$NLOG" | head -5 | sed 's/^/    /'

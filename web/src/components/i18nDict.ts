@@ -2142,6 +2142,12 @@ export const DICT = {
   "mcp.subtitle": { en: "JomForm speaks the Model Context Protocol. Connect once, then control your whole store with plain language.", ms: "JomForm cakap Model Context Protocol. Sambung sekali, lepas tu kawal seluruh kedai guna bahasa biasa.", zh: "JomForm 支持 MCP。连接一次，即可用自然语言控制整个商店。", ta: "JomForm MCP ஆதரிக்கிறது. ஒருமுறை இணைத்தால் போதும், உங்கள் கடையை வார்த்தைகளால் கட்டுப்படுத்தலாம்.", ar: "يدعم JomForm بروتوكول MCP. اتصل مرة واحدة ثم تحكم بمتجرك بالكامل بلغة بسيطة." },
   "mcp.urlLabel": { en: "Server URL. Paste this exactly into your MCP client", ms: "URL pelayan — tampal tepat ini ke client MCP kau", zh: "服务器地址 — 请将以下内容原样粘贴到您的 MCP 客户端", ta: "சர்வர் URL — உங்கள் MCP கிளையண்டில் இதைச் சரியாக ஒட்டவும்", ar: "عنوان الخادم — الصقه حرفياً في عميل MCP لديك" },
   "mcp.copy": { en: "Copy", ms: "Salin", zh: "复制", ta: "நகலெடு", ar: "نسخ" },
+  // The accessible NAME of the configuration snippet's scroll box (card
+  // t_804040d3). A horizontal scroller with no tab stop is a keyboard trap
+  // (axe `scrollable-region-focusable`, serious), and the fix axe asks for is a
+  // FOCUSABLE, NAMED region — a bare tab stop on a <pre> is announced as an
+  // unlabelled group, so the name is this key, in the visitor's language.
+  "mcp.configExample": { en: "Example configuration", ms: "Contoh konfigurasi", zh: "配置示例", ta: "உள்ளமைவு எடுத்துக்காட்டு", ar: "مثال على الإعداد" },
   "mcp.copied": { en: "Copied ✓", ms: "Disalin ✓", zh: "已复制 ✓", ta: "நகலெடுக்கப்பட்டது ✓", ar: "تم النسخ ✓" },
   "mcp.whatTitle": { en: "What is a connected agent?", ms: "Apa itu agent bersambung?", zh: "什么是已连接的代理？", ta: "இணைக்கப்பட்ட முகவர் என்றால் என்ன?", ar: "ما هو الوكيل المتصل؟" },
   "mcp.whatBody": { en: "A connected agent is your ChatGPT or Claude AI that has authorised JomForm via OAuth 2.1 (one-click, PKCE). Once connected it can read and manage your products, prices, sales, refunds and analytics.", ms: "Agent bersambung ialah AI ChatGPT/Claude kau yang dah benarkan JomForm melalui OAuth 2.1 (satu klik, PKCE). Lepas sambung, ia boleh baca dan urus produk, harga, jualan, refund dan analitik kau — jadi API borang paling pantas untuk kedai kau.", zh: "已连接的代理是通过 OAuth 2.1（一键、PKCE）授权 JomForm 的 AI。连接后可管理您的商品、价格、销售、退款和分析。", ta: "இணைக்கப்பட்ட முகவர் என்பது OAuth 2.1 (ஒரே கிளிக், PKCE) மூலம் JomForm-க்கு அனுமதி அளித்த AI ஆகும். இணைந்ததும் உங்கள் தயாரிப்புகள், விற்பனை, பணத்திருப்பம் ஆகியவற்றை நிர்வகிக்கலாம்.", ar: "الوكيل المتصل هو ذكاء اصطناعي فوض JomForm عبر OAuth 2.1 (نقرة واحدة، PKCE). بمجرد الاتصال يمكنه إدارة منتجاتك وأسعارك ومبيعاتك." },
@@ -2288,6 +2294,81 @@ export const DICT = {
   "act.title": { en: "Activity", ms: "Aktiviti", zh: "活动", ta: "செயல்பாடு", ar: "النشاط" },
   "act.subtitle": { en: "Every action in this workspace, newest first. Including the ones that deleted something.", ms: "Setiap tindakan yang direkod dalam workspace ini, terbaru dahulu — termasuk yang memadam sesuatu.", zh: "此工作区记录的每一项操作，最新在前 — 包括删除操作。", ta: "இந்த பணியிடத்தில் பதிவுசெய்யப்பட்ட ஒவ்வொரு செயலும், புதியது முதலில் — எதையாவது நீக்கியவை உட்பட.", ar: "كل إجراء مسجَّل في مساحة العمل هذه، الأحدث أولاً — بما في ذلك الإجراءات التي حذفت شيئاً." },
   "act.docs": { en: "How the activity log works", ms: "Cara log aktiviti berfungsi", zh: "活动日志的工作方式", ta: "செயல்பாட்டுப் பதிவு எவ்வாறு செயல்படுகிறது", ar: "كيف يعمل سجل النشاط" },
+  // THE HUMAN LABEL FOR EVERY EVENT THE API RECORDS (card t_804040d3). The
+  // Activity table used to print the machine token (`sale.paid`,
+  // `workspace.renamed`) straight into the merchant's cell. One key per recorded
+  // event name, named `act.event.<event name>`; the population is declared in
+  // src/lib/activityEvents.ts and pinned against the recorder call sites under
+  // api/internal by src/lib/activityPage.test.ts, so a new recorder cannot ship
+  // as a raw token in all five locales.
+  "act.event.admin.super_admin_action": { en: "Super admin action", ms: "Tindakan super admin", zh: "超级管理员操作", ta: "சூப்பர் அட்மின் செயல்", ar: "إجراء من مشرف أعلى" },
+  "act.event.auth.login": { en: "Signed in", ms: "Log masuk", zh: "已登录", ta: "உள்நுழைந்தார்", ar: "تسجيل دخول" },
+  "act.event.auth.logout": { en: "Signed out", ms: "Log keluar", zh: "已退出登录", ta: "வெளியேறினார்", ar: "تسجيل خروج" },
+  "act.event.auth.stepup_required": { en: "Extra verification needed", ms: "Pengesahan tambahan diperlukan", zh: "需要额外验证", ta: "கூடுதல் சரிபார்ப்பு தேவை", ar: "مطلوب تحقق إضافي" },
+  "act.event.chat.message": { en: "Question to the assistant", ms: "Soalan kepada pembantu", zh: "向助手提问", ta: "உதவியாளருக்குக் கேள்வி", ar: "سؤال إلى المساعد" },
+  "act.event.chat.proposal_confirmed": { en: "Assistant change confirmed", ms: "Perubahan pembantu disahkan", zh: "已确认助手变更", ta: "உதவியாளர் மாற்றம் உறுதிசெய்யப்பட்டது", ar: "تم تأكيد تغيير المساعد" },
+  "act.event.feedback.created": { en: "Feedback sent", ms: "Maklum balas dihantar", zh: "已提交反馈", ta: "கருத்து அனுப்பப்பட்டது", ar: "تم إرسال ملاحظات" },
+  "act.event.feedback.replied": { en: "Feedback answered", ms: "Maklum balas dijawab", zh: "已回复反馈", ta: "கருத்துக்குப் பதில் அளிக்கப்பட்டது", ar: "تم الرد على الملاحظات" },
+  "act.event.feedback.admin_replied": { en: "Reply from JomForm support", ms: "Balasan daripada sokongan JomForm", zh: "JomForm 支持团队的回复", ta: "JomForm ஆதரவின் பதில்", ar: "رد من دعم JomForm" },
+  "act.event.feedback.status_changed": { en: "Feedback status changed", ms: "Status maklum balas berubah", zh: "反馈状态已变更", ta: "கருத்து நிலை மாறியது", ar: "تغيّرت حالة الملاحظات" },
+  "act.event.feedback.notify_retried": { en: "Feedback notification re-sent", ms: "Notifikasi maklum balas dihantar semula", zh: "已重新发送反馈通知", ta: "கருத்து அறிவிப்பு மீண்டும் அனுப்பப்பட்டது", ar: "أُعيد إرسال إشعار الملاحظات" },
+  "act.event.form.created": { en: "Form created", ms: "Borang dicipta", zh: "已创建表单", ta: "படிவம் உருவாக்கப்பட்டது", ar: "تم إنشاء نموذج" },
+  "act.event.form.updated": { en: "Form updated", ms: "Borang dikemas kini", zh: "已更新表单", ta: "படிவம் புதுப்பிக்கப்பட்டது", ar: "تم تحديث نموذج" },
+  "act.event.form.deleted": { en: "Form deleted", ms: "Borang dipadam", zh: "已删除表单", ta: "படிவம் நீக்கப்பட்டது", ar: "تم حذف نموذج" },
+  "act.event.form.published": { en: "Form published", ms: "Borang diterbitkan", zh: "已发布表单", ta: "படிவம் வெளியிடப்பட்டது", ar: "تم نشر نموذج" },
+  "act.event.form.purged": { en: "Form permanently deleted", ms: "Borang dipadam selamanya", zh: "表单已永久删除", ta: "படிவம் நிரந்தரமாக நீக்கப்பட்டது", ar: "تم حذف النموذج نهائياً" },
+  "act.event.form.restored": { en: "Form restored", ms: "Borang dipulihkan", zh: "已恢复表单", ta: "படிவம் மீட்டெடுக்கப்பட்டது", ar: "تمت استعادة نموذج" },
+  "act.event.form.slug_renamed": { en: "Form link renamed", ms: "Pautan borang dinamakan semula", zh: "表单链接已改名", ta: "படிவ இணைப்பு மறுபெயரிடப்பட்டது", ar: "أُعيدت تسمية رابط النموذج" },
+  "act.event.form.bulk_publish": { en: "Several forms published", ms: "Beberapa borang diterbitkan", zh: "已批量发布表单", ta: "பல படிவங்கள் வெளியிடப்பட்டன", ar: "تم نشر عدة نماذج" },
+  "act.event.form.bulk_draft": { en: "Several forms moved to draft", ms: "Beberapa borang dipindah ke draf", zh: "多个表单已转为草稿", ta: "பல படிவங்கள் வரைவுக்கு மாற்றப்பட்டன", ar: "نُقلت عدة نماذج إلى المسودة" },
+  "act.event.form.bulk_delete": { en: "Several forms deleted", ms: "Beberapa borang dipadam", zh: "已删除多个表单", ta: "பல படிவங்கள் நீக்கப்பட்டன", ar: "حُذفت عدة نماذج" },
+  "act.event.form.status_draft": { en: "Form is now a draft", ms: "Borang kini draf", zh: "表单现为草稿", ta: "படிவம் இப்போது வரைவில்", ar: "النموذج الآن مسودة" },
+  "act.event.form.status_published": { en: "Form is now published", ms: "Borang kini diterbitkan", zh: "表单现已发布", ta: "படிவம் இப்போது வெளியிடப்பட்டுள்ளது", ar: "النموذج الآن منشور" },
+  "act.event.form.status_unlisted": { en: "Form is now unlisted", ms: "Borang kini tidak tersenarai", zh: "表单现为不公开列出", ta: "படிவம் இப்போது பட்டியலில் இல்லை", ar: "النموذج الآن غير مُدرج" },
+  "act.event.form.status_private": { en: "Form is now private", ms: "Borang kini peribadi", zh: "表单现为私有", ta: "படிவம் இப்போது தனியுரிமை", ar: "النموذج الآن خاص" },
+  "act.event.mcp.tool_call": { en: "AI agent used a tool", ms: "Ejen AI menggunakan alat", zh: "AI 助手调用了工具", ta: "AI முகவர் ஒரு கருவியைப் பயன்படுத்தியது", ar: "استخدم وكيل الذكاء أداة" },
+  "act.event.mcp.agent_disconnected": { en: "AI agent disconnected", ms: "Ejen AI diputuskan", zh: "AI 助手已断开连接", ta: "AI முகவர் துண்டிக்கப்பட்டது", ar: "تم فصل وكيل الذكاء" },
+  "act.event.media.deleted": { en: "Media deleted", ms: "Media dipadam", zh: "已删除媒体", ta: "மீடியா நீக்கப்பட்டது", ar: "تم حذف وسائط" },
+  "act.event.media.purged": { en: "Media permanently deleted", ms: "Media dipadam selamanya", zh: "媒体已永久删除", ta: "மீடியா நிரந்தரமாக நீக்கப்பட்டது", ar: "تم حذف الوسائط نهائياً" },
+  "act.event.media.restored": { en: "Media restored", ms: "Media dipulihkan", zh: "已恢复媒体", ta: "மீடியா மீட்டெடுக்கப்பட்டது", ar: "تمت استعادة الوسائط" },
+  "act.event.product.updated": { en: "Product updated", ms: "Produk dikemas kini", zh: "已更新产品", ta: "தயாரிப்பு புதுப்பிக்கப்பட்டது", ar: "تم تحديث منتج" },
+  "act.event.product.deleted": { en: "Product deleted", ms: "Produk dipadam", zh: "已删除产品", ta: "தயாரிப்பு நீக்கப்பட்டது", ar: "تم حذف منتج" },
+  "act.event.product.purged": { en: "Product permanently deleted", ms: "Produk dipadam selamanya", zh: "产品已永久删除", ta: "தயாரிப்பு நிரந்தரமாக நீக்கப்பட்டது", ar: "تم حذف المنتج نهائياً" },
+  "act.event.product.restored": { en: "Product restored", ms: "Produk dipulihkan", zh: "已恢复产品", ta: "தயாரிப்பு மீட்டெடுக்கப்பட்டது", ar: "تمت استعادة منتج" },
+  "act.event.product.bulk_archive": { en: "Several products archived", ms: "Beberapa produk diarkibkan", zh: "已归档多个产品", ta: "பல தயாரிப்புகள் காப்பகப்படுத்தப்பட்டன", ar: "أُرشفت عدة منتجات" },
+  "act.event.profile.avatar_update": { en: "Profile photo updated", ms: "Gambar profil dikemas kini", zh: "已更新头像", ta: "சுயவிவரப் படம் புதுப்பிக்கப்பட்டது", ar: "تم تحديث صورة الملف" },
+  "act.event.sale.captured": { en: "Payment captured", ms: "Bayaran dikutip", zh: "款项已收取", ta: "பணம் வசூலிக்கப்பட்டது", ar: "تم تحصيل الدفعة" },
+  "act.event.sale.released": { en: "Payment released", ms: "Bayaran dilepaskan", zh: "款项已释放", ta: "பணம் விடுவிக்கப்பட்டது", ar: "تم تحرير الدفعة" },
+  "act.event.sale.refunded": { en: "Sale refunded", ms: "Jualan dikembalikan", zh: "销售已退款", ta: "விற்பனைக்கு பணம் திருப்பப்பட்டது", ar: "تم رد مبلغ البيع" },
+  "act.event.sale.confirmed": { en: "Sale confirmed", ms: "Jualan disahkan", zh: "销售已确认", ta: "விற்பனை உறுதிசெய்யப்பட்டது", ar: "تم تأكيد البيع" },
+  "act.event.sale.bulk_captured": { en: "Several payments captured", ms: "Beberapa bayaran dikutip", zh: "已批量收款", ta: "பல பணம் வசூலிக்கப்பட்டது", ar: "تم تحصيل عدة دفعات" },
+  "act.event.settings.api_key_created": { en: "API key created", ms: "Kunci API dicipta", zh: "已创建 API 密钥", ta: "API விசை உருவாக்கப்பட்டது", ar: "تم إنشاء مفتاح API" },
+  "act.event.settings.api_key_revoked": { en: "API key revoked", ms: "Kunci API dibatalkan", zh: "已撤销 API 密钥", ta: "API விசை ரத்து செய்யப்பட்டது", ar: "تم إلغاء مفتاح API" },
+  "act.event.settings.chip_cleared": { en: "Payment connection removed", ms: "Sambungan bayaran dibuang", zh: "已移除支付连接", ta: "கட்டண இணைப்பு நீக்கப்பட்டது", ar: "تمت إزالة اتصال الدفع" },
+  "act.event.settings.chip_updated": { en: "Payment connection updated", ms: "Sambungan bayaran dikemas kini", zh: "已更新支付连接", ta: "கட்டண இணைப்பு புதுப்பிக்கப்பட்டது", ar: "تم تحديث اتصال الدفع" },
+  "act.event.settings.domain_added": { en: "Domain added", ms: "Domain ditambah", zh: "已添加域名", ta: "டொமைன் சேர்க்கப்பட்டது", ar: "تمت إضافة نطاق" },
+  "act.event.settings.domain_claimed": { en: "Domain claimed", ms: "Domain dituntut", zh: "域名已认领", ta: "டொமைன் கோரப்பட்டது", ar: "تم إثبات ملكية النطاق" },
+  "act.event.settings.domain_cleared": { en: "Domain detached", ms: "Domain dilepaskan", zh: "域名已解绑", ta: "டொமைன் விலக்கப்பட்டது", ar: "تم فصل النطاق" },
+  "act.event.settings.domain_custom_cert": { en: "Custom certificate uploaded", ms: "Sijil tersuai dimuat naik", zh: "已上传自定义证书", ta: "தனிப்பயன் சான்றிதழ் பதிவேற்றப்பட்டது", ar: "تم رفع شهادة مخصصة" },
+  "act.event.settings.domain_removed": { en: "Domain removed", ms: "Domain dibuang", zh: "已移除域名", ta: "டொமைன் நீக்கப்பட்டது", ar: "تمت إزالة النطاق" },
+  "act.event.settings.domain_tls_email": { en: "Certificate email changed", ms: "Emel sijil ditukar", zh: "证书邮箱已更改", ta: "சான்றிதழ் மின்னஞ்சல் மாற்றப்பட்டது", ar: "تم تغيير بريد الشهادة" },
+  "act.event.settings.domain_tls_mode": { en: "Certificate mode changed", ms: "Mod sijil ditukar", zh: "证书模式已更改", ta: "சான்றிதழ் பயன்முறை மாற்றப்பட்டது", ar: "تم تغيير وضع الشهادة" },
+  "act.event.settings.domain_verified": { en: "Domain verified", ms: "Domain disahkan", zh: "域名已验证", ta: "டொமைன் சரிபார்க்கப்பட்டது", ar: "تم التحقق من النطاق" },
+  "act.event.settings.webhook_created": { en: "Webhook added", ms: "Webhook ditambah", zh: "已添加 Webhook", ta: "வெப்ஹூக் சேர்க்கப்பட்டது", ar: "تمت إضافة ويب هوك" },
+  "act.event.settings.webhook_updated": { en: "Webhook updated", ms: "Webhook dikemas kini", zh: "已更新 Webhook", ta: "வெப்ஹூக் புதுப்பிக்கப்பட்டது", ar: "تم تحديث ويب هوك" },
+  "act.event.settings.webhook_deleted": { en: "Webhook removed", ms: "Webhook dibuang", zh: "已移除 Webhook", ta: "வெப்ஹூக் நீக்கப்பட்டது", ar: "تمت إزالة ويب هوك" },
+  "act.event.settings.webhook_retried": { en: "Webhook re-sent", ms: "Webhook dihantar semula", zh: "已重新发送 Webhook", ta: "வெப்ஹூக் மீண்டும் அனுப்பப்பட்டது", ar: "أُعيد إرسال ويب هوك" },
+  "act.event.template.created": { en: "Template saved", ms: "Templat disimpan", zh: "已保存模板", ta: "வார்ப்புரு சேமிக்கப்பட்டது", ar: "تم حفظ قالب" },
+  "act.event.template.updated": { en: "Template updated", ms: "Templat dikemas kini", zh: "已更新模板", ta: "வார்ப்புரு புதுப்பிக்கப்பட்டது", ar: "تم تحديث قالب" },
+  "act.event.template.deleted": { en: "Template deleted", ms: "Templat dipadam", zh: "已删除模板", ta: "வார்ப்புரு நீக்கப்பட்டது", ar: "تم حذف قالب" },
+  "act.event.upload.asset": { en: "File uploaded", ms: "Fail dimuat naik", zh: "已上传文件", ta: "கோப்பு பதிவேற்றப்பட்டது", ar: "تم رفع ملف" },
+  "act.event.upload.avatar": { en: "Profile photo uploaded", ms: "Gambar profil dimuat naik", zh: "已上传头像", ta: "சுயவிவரப் படம் பதிவேற்றப்பட்டது", ar: "تم رفع صورة الملف" },
+  "act.event.upload.image": { en: "Image uploaded", ms: "Imej dimuat naik", zh: "已上传图片", ta: "படம் பதிவேற்றப்பட்டது", ar: "تم رفع صورة" },
+  "act.event.upload.pdf": { en: "PDF uploaded", ms: "PDF dimuat naik", zh: "已上传 PDF", ta: "PDF பதிவேற்றப்பட்டது", ar: "تم رفع ملف PDF" },
+  "act.event.workspace.deleted": { en: "Workspace deleted", ms: "Ruang kerja dipadam", zh: "已删除工作区", ta: "பணியிடம் நீக்கப்பட்டது", ar: "تم حذف مساحة العمل" },
+  "act.event.workspace.purged": { en: "Workspace permanently deleted", ms: "Ruang kerja dipadam selamanya", zh: "工作区已永久删除", ta: "பணியிடம் நிரந்தரமாக நீக்கப்பட்டது", ar: "تم حذف مساحة العمل نهائياً" },
+  "act.event.workspace.renamed": { en: "Workspace renamed", ms: "Ruang kerja dinamakan semula", zh: "工作区已改名", ta: "பணியிடம் மறுபெயரிடப்பட்டது", ar: "أُعيدت تسمية مساحة العمل" },
+  "act.event.workspace.restored": { en: "Workspace restored", ms: "Ruang kerja dipulihkan", zh: "已恢复工作区", ta: "பணியிடம் மீட்டெடுக்கப்பட்டது", ar: "تمت استعادة مساحة العمل" },
   "act.filterEvent": { en: "Event type", ms: "Jenis peristiwa", zh: "事件类型", ta: "நிகழ்வு வகை", ar: "نوع الحدث" },
   "act.allEvents": { en: "All events", ms: "Semua peristiwa", zh: "所有事件", ta: "அனைத்து நிகழ்வுகளும்", ar: "كل الأحداث" },
   "act.filterFrom": { en: "From", ms: "Dari", zh: "起始", ta: "இருந்து", ar: "من" },
@@ -2481,7 +2562,14 @@ export const DICT = {
   "chat.title": { en: "Assistant", ms: "Pembantu", zh: "助手", ta: "உதவியாளர்", ar: "المساعد" },
   "chat.subtitle": { en: "Ask about your own forms, sales and products. It can file feedback, and it can prepare a change for you to confirm. It never changes your account by itself.", ms: "Tanya tentang borang, jualan dan produk anda sendiri. Ia boleh menghantar maklum balas dan menyediakan perubahan untuk anda sahkan — ia tidak pernah mengubah akaun anda sendiri.", zh: "询问您自己的表单、销售和产品。它可以提交反馈，也可以准备变更供您确认——它绝不会自行更改您的账户。", ta: "உங்கள் சொந்த படிவங்கள், விற்பனை மற்றும் தயாரிப்புகள் பற்றி கேளுங்கள். கருத்தை அனுப்பலாம், மேலும் மாற்றத்தை உங்கள் உறுதிப்படுத்தலுக்குத் தயார் செய்யலாம் — உங்கள் கணக்கை அது தானாக மாற்றாது.", ar: "اسأل عن نماذجك ومبيعاتك ومنتجاتك. يمكنه إرسال ملاحظات، ويمكنه تحضير تغيير لتؤكده — لكنه لا يغيّر حسابك من تلقاء نفسه." },
   "chat.readOnlyBadge": { en: "Confirms with you", ms: "Sahkan dengan anda", zh: "由您确认", ta: "நீங்கள் உறுதிப்படுத்துவீர்கள்", ar: "بتأكيدك" },
-  "chat.placeholder": { en: "Ask a question about your data…", ms: "Tanya soalan tentang data anda…", zh: "就您的数据提问…", ta: "உங்கள் தரவு பற்றி கேள்வி கேளுங்கள்…", ar: "اطرح سؤالاً عن بياناتك…" },
+  // SHORT ENOUGH TO FIT THE COMPOSER ON A PHONE (card t_804040d3). Measured at
+  // 390px with the composer's own font (14px Inter, 210px of content box): the
+  // old English string ("Ask a question about your data…") is 217.59px and the
+  // Malay one 222.51px, so both were clipped mid-word in the one-row textarea.
+  // These two measure 144.81px and 175.27px. zh/ta/ar already fit (they are
+  // 98–188px) and are unchanged; e2e/a11y-chat-composer.spec.ts measures every
+  // locale rather than trusting this note.
+  "chat.placeholder": { en: "Ask about your data…", ms: "Tanya tentang data anda…", zh: "就您的数据提问…", ta: "உங்கள் தரவு பற்றி கேளுங்கள்…", ar: "اطرح سؤالاً عن بياناتك…" },
   "chat.send": { en: "Send", ms: "Hantar", zh: "发送", ta: "அனுப்பு", ar: "إرسال" },
   "chat.thinking": { en: "Looking that up…", ms: "Sedang mencari…", zh: "正在查询…", ta: "தேடுகிறது…", ar: "جارٍ البحث…" },
   // ── Streaming, Stop, the live step line and the copy affordance (t_148d7100) ─

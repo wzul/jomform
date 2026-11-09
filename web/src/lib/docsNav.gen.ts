@@ -382,7 +382,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "order": 29,
     "kind": "product",
     "updated": "2026-11-09",
-    "digest": "b0c16e59c4238c36",
+    "digest": "3e9e56bdf8af6221",
     "guides": [
       "/docs/guides/design-with-mcp"
     ]

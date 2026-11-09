@@ -622,11 +622,14 @@ export const DICT = {
   "set.secretMaskedPlaceholder": { en: "•••••• (masked; leave blank to keep)", ms: "•••••• (disamarkan — biarkan kosong untuk kekal)", zh: "••••••（已掩码 — 留空以保留）", ta: "•••••• (மறைக்கப்பட்டது — வைக்க காலியாக விடவும்)", ar: "•••••• (مخفي — اتركه فارغاً للإبقاء عليه)" },
   "set.secretKey": { en: "Secret Key", ms: "Kunci Rahsia", zh: "密钥", ta: "ரகசிய விசை", ar: "المفتاح السري" },
   "set.apiVerified": { en: "✓ API credentials verified", ms: "✓ Kredensial API disahkan", zh: "✓ API 凭证已验证", ta: "✓ API சான்றுகள் சரிபார்க்கப்பட்டன", ar: "✓ تم التحقق من بيانات API" },
-  "set.mode": { en: "Mode (auto-detected)", ms: "Mod (auto-dikesan)", zh: "模式（自动检测）", ta: "முறை (தானாகக் கண்டறியப்பட்டது)", ar: "الوضع (مكتشف تلقائياً)" },
+  "set.mode": { en: "Mode", ms: "Mod", zh: "模式", ta: "முறை", ar: "الوضع" },
   "set.live": { en: "Live", ms: "Live", zh: "生产", ta: "லைவ்", ar: "مباشر" },
   "set.test": { en: "Test", ms: "Ujian", zh: "测试", ta: "சோதனை", ar: "اختبار" },
-  "set.autoDetected": { en: "Auto-detected: {mode}", ms: "Auto-dikesan: {mode}", zh: "自动检测：{mode}", ta: "தானாகக் கண்டறியப்பட்டது: {mode}", ar: "مكتشف تلقائياً: {mode}" },
-  "set.modeHint": { en: "Mode follows the secret key you paste: sk_live_ means Live, sk_test_ means Test.", ms: "Mod mengikut kunci rahsia yang anda tampal — sk_live_ = Live, sk_test_ = Ujian.", zh: "模式取决于您粘贴的密钥 — sk_live_ = 生产，sk_test_ = 测试。", ta: "முறை நீங்கள் ஒட்டும் ரகசிய விசையைப் பின்தொடர்கிறது — sk_live_ = லைவ், sk_test_ = சோதனை.", ar: "يتبع الوضع المفتاح السري الذي تلصقه — sk_live_ = مباشر، sk_test_ = اختبار." },
+  // Card t_8f38dc34: CHIP keys are opaque tokens with no prefix (CHIP issues a
+  // separate key per mode in the portal), so the mode is a control, and the
+  // hint says what a wrong choice does instead of pretending one can be read.
+  "set.modeHint": { en: "Pick the mode you created this key in, in the CHIP portal. A test key never charges a real card. If this label does not match the key, the badge is wrong but payments still follow the key.", ms: "Pilih mod anda cipta kunci ini, di portal CHIP. Kunci ujian tidak sekali-kali mengecaj kad sebenar. Jika label ini tidak sepadan dengan kunci, lencana itu salah tetapi pembayaran tetap mengikut kunci.", zh: "请选择您在 CHIP 门户创建此密钥时所用的模式。测试密钥绝不会向真实银行卡收费。如果此标签与密钥不符，徽章会显示错误，但付款仍以密钥为准。", ta: "இந்த விசையை நீங்கள் உருவாக்கிய முறையை CHIP தளத்தில் தேர்ந்தெடுக்கவும். சோதனை விசை உண்மையான அட்டையிலிருந்து ஒருபோதும் வசூலிக்காது. இந்த லேபிள் விசையுடன் பொருந்தவில்லை என்றால் பேட்ஜ் தவறாகும், ஆனால் பணம் செலுத்துதல் விசையையே பின்பற்றும்.", ar: "اختر الوضع الذي أنشأت به هذا المفتاح في بوابة CHIP. مفتاح الاختبار لا يسحب أبداً من بطاقة حقيقية. إذا لم يطابق هذا التصنيف المفتاح، فستكون الشارة خاطئة لكن المدفوعات تتبع المفتاح." },
+  "set.secretKeyPh": { en: "Paste the Secret Key", ms: "Tampal Kunci Rahsia", zh: "粘贴密钥", ta: "ரகசிய விசையை ஒட்டவும்", ar: "الصق المفتاح السري" },
   "set.emailFallback": { en: "Email fallback", ms: "Emel sandaran", zh: "备用邮箱", ta: "மாற்று மின்னஞ்சல்", ar: "البريد الإلكتروني الاحتياطي" },
   "set.emailFallbackHint": { en: "(optional; used when buyer email is missing; one-time forms only)", ms: "(pilihan — digunakan bila emel pembeli tiada; borang one-time sahaja)", zh: "（可选 — 买家邮箱缺失时使用；仅一次性表单）", ta: "(விருப்பம் — வாங்குபவர் மின்னஞ்சல் இல்லாதபோது பயன்படும்; ஒரு முறை படிவங்களுக்கு மட்டும்)", ar: "(اختياري — يُستخدم عند غياب بريد المشتري؛ النماذج لمرة واحدة فقط)" },
   "set.paymentMethods": { en: "Payment methods", ms: "Kaedah bayaran", zh: "支付方式", ta: "பணம் செலுத்தும் முறைகள்", ar: "طرق الدفع" },

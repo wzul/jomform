@@ -12,9 +12,18 @@
 //
 //   Now: a two-column hero whose right column IS the product (`HeroOrderForm`,
 //   a real order-form card on a dark stage), a three-step lane under it, the
-//   seven use cases as cards in a three-column grid — each keeping every
-//   "How to set it up" step and its guide link — the MCP band as a white card
-//   with a short terminal transcript, then "Free. Not a trial." and the footer.
+//   seven use cases as cards in a three-column grid — each with its title, body,
+//   tick bullets and ONE plain line pointing at its screenshot guide — the MCP band
+//   as a white card with a short terminal transcript, then "Free. Not a trial."
+//   and the footer.
+//
+// NO "HOW TO SET IT UP" LISTS ON THIS PAGE (card t_b4e5881d, reversing t_41666fb1)
+//   Each showcase used to carry a nested setup box: a heading, a four/five-item
+//   ordered list and a guide link. Wan, on a phone screenshot of the RSVP card:
+//   "benda yang terlalu technical tak sesuai ada kat landing page." The steps are
+//   still written down — in docs/guides/<slug>/README.md, rendered at
+//   /docs/guides/<slug> — so the card keeps a single guide line and the landing
+//   says what the product does rather than how to configure it.
 //
 // THE MARKUP THIS FILE MUST KEEP, and which test pins each piece
 //   `src/lib/landingHeroPan.test.ts` reads this file's source and anchors on
@@ -28,11 +37,11 @@
 //   the guard counts raw occurrences in the source, comments included.
 //   `src/lib/landingRaisedText.test.ts` pins the nav's `flex-wrap`, the Log in
 //   anchor's `whitespace-nowrap` and the footer row's `flex-wrap` + `gap-y-1`.
-//   `src/lib/landingUseCases.test.ts` counts the seven `land.setup` headings and
-//   the seven ordered lists (class `mt-3 list-decimal …`) IN THIS FILE, and
-//   requires each showcase's guide link to sit between its last step and the
-//   next section close — which is why the setup lists live here rather than
-//   inside `ShowcaseCard`.
+//   `src/lib/landingUseCases.test.ts` requires, per showcase, its title/body/
+//   bullets/cta rendered once, ONE guide line inside the card's own slice of this
+//   file, and ZERO setup lists — and it checks each linked guide still carries
+//   numbered steps, so removing the steps here cannot mean losing them from the
+//   product.
 //
 // Every colour is a `--jf-*` token and every space a Tailwind step (no hex, no
 // `[Npx]` — design-system rule, card t_f2e231d3 will absorb these primitives).
@@ -199,34 +208,8 @@ export default function Landing() {
             ]}
             cta={{ href: "/builder", label: t("land.weddingcta") }}
             secondary={{ href: "/mcp", label: t("land.weddingmcp") }}
-          >
-            {/* How to set it up — the real product paths, not marketing. Every
-                step names a control the shipped product has, and no step claims
-                a capability the code lacks. Every showcase has a screenshot
-                guide now, so the list ends on a link to it under /docs/guides
-                (src/lib/landingUseCases.test.ts checks each link lands on a
-                page file and that no card still promises one). */}
-            <div className="mt-4 rounded-xl border border-[var(--jf-border)] bg-[var(--jf-bg)] p-4">
-              <p className="text-jf-2xs font-semibold uppercase tracking-widest text-[var(--jf-muted)]">
-                {t("land.setup")}
-              </p>
-              <ol className="mt-3 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-[var(--jf-text-secondary)]">
-                <li>{t("land.weddingstep1")}</li>
-                <li>{t("land.weddingstep2")}</li>
-                <li>{t("land.weddingstep3")}</li>
-                <li>{t("land.weddingstep4")}</li>
-                <li>{t("land.weddingstep5")}</li>
-              </ol>
-              <p className="mt-3 text-xs">
-                <a
-                  href="/docs/guides/wedding-rsvp"
-                  className="font-medium text-[var(--jf-primary-strong)] underline decoration-dotted underline-offset-2 hover:opacity-90"
-                >
-                  {t("land.guidewedding")}
-                </a>
-              </p>
-            </div>
-          </ShowcaseCard>
+            guide={{ href: "/docs/guides/wedding-rsvp", label: t("land.guidewedding") }}
+          />
 
           {/* use case showcase — QR ordering / restaurant (issue #441) */}
           <ShowcaseCard
@@ -235,28 +218,8 @@ export default function Landing() {
             body={t("land.qrbody")}
             bullets={[t("land.qr1"), t("land.qr2"), t("land.qr3"), t("land.qr4")]}
             cta={{ href: "/builder", label: t("land.qrcta") }}
-          >
-            <div className="mt-4 rounded-xl border border-[var(--jf-border)] bg-[var(--jf-bg)] p-4">
-              <p className="text-jf-2xs font-semibold uppercase tracking-widest text-[var(--jf-muted)]">
-                {t("land.setup")}
-              </p>
-              <ol className="mt-3 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-[var(--jf-text-secondary)]">
-                <li>{t("land.qrstep1")}</li>
-                <li>{t("land.qrstep2")}</li>
-                <li>{t("land.qrstep3")}</li>
-                <li>{t("land.qrstep4")}</li>
-                <li>{t("land.qrstep5")}</li>
-              </ol>
-              <p className="mt-3 text-xs">
-                <a
-                  href="/docs/guides/qr-table-ordering"
-                  className="font-medium text-[var(--jf-primary-strong)] underline decoration-dotted underline-offset-2 hover:opacity-90"
-                >
-                  {t("land.guideqr")}
-                </a>
-              </p>
-            </div>
-          </ShowcaseCard>
+            guide={{ href: "/docs/guides/qr-table-ordering", label: t("land.guideqr") }}
+          />
 
           {/* use case showcase — recurring class / tuition fees (card t_345b0c87).
               Every bullet is a behaviour that exists today, and this is the mapping:
@@ -301,28 +264,8 @@ export default function Landing() {
               t("land.tuition4"),
             ]}
             cta={{ href: "/builder", label: t("land.tuitioncta") }}
-          >
-            <div className="mt-4 rounded-xl border border-[var(--jf-border)] bg-[var(--jf-bg)] p-4">
-              <p className="text-jf-2xs font-semibold uppercase tracking-widest text-[var(--jf-muted)]">
-                {t("land.setup")}
-              </p>
-              <ol className="mt-3 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-[var(--jf-text-secondary)]">
-                <li>{t("land.tuitionstep1")}</li>
-                <li>{t("land.tuitionstep2")}</li>
-                <li>{t("land.tuitionstep3")}</li>
-                <li>{t("land.tuitionstep4")}</li>
-                <li>{t("land.tuitionstep5")}</li>
-              </ol>
-              <p className="mt-3 text-xs">
-                <a
-                  href="/docs/guides/tuition-class"
-                  className="font-medium text-[var(--jf-primary-strong)] underline decoration-dotted underline-offset-2 hover:opacity-90"
-                >
-                  {t("land.guidetuition")}
-                </a>
-              </p>
-            </div>
-          </ShowcaseCard>
+            guide={{ href: "/docs/guides/tuition-class", label: t("land.guidetuition") }}
+          />
 
           {/* use case showcase — Canva→Claude→MCP customization (issue #441) */}
           <ShowcaseCard
@@ -331,27 +274,8 @@ export default function Landing() {
             body={t("land.canvabody")}
             bullets={[t("land.canva1"), t("land.canva2"), t("land.canva3"), t("land.canva4")]}
             cta={{ href: "/mcp", label: t("land.canvacta") }}
-          >
-            <div className="mt-4 rounded-xl border border-[var(--jf-border)] bg-[var(--jf-bg)] p-4">
-              <p className="text-jf-2xs font-semibold uppercase tracking-widest text-[var(--jf-muted)]">
-                {t("land.setup")}
-              </p>
-              <ol className="mt-3 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-[var(--jf-text-secondary)]">
-                <li>{t("land.canvastep1")}</li>
-                <li>{t("land.canvastep2")}</li>
-                <li>{t("land.canvastep3")}</li>
-                <li>{t("land.canvastep4")}</li>
-              </ol>
-              <p className="mt-3 text-xs">
-                <a
-                  href="/docs/guides/design-with-mcp"
-                  className="font-medium text-[var(--jf-primary-strong)] underline decoration-dotted underline-offset-2 hover:opacity-90"
-                >
-                  {t("land.guidecanva")}
-                </a>
-              </p>
-            </div>
-          </ShowcaseCard>
+            guide={{ href: "/docs/guides/design-with-mcp", label: t("land.guidecanva") }}
+          />
 
           {/* use case showcase — affiliate marketing (issue #450) */}
           <ShowcaseCard
@@ -361,27 +285,8 @@ export default function Landing() {
             bullets={[t("land.aff1"), t("land.aff2"), t("land.aff3"), t("land.aff4")]}
             cta={{ href: "/settings", label: t("land.affcta") }}
             secondary={{ href: "/mcp", label: t("land.affmcp") }}
-          >
-            <div className="mt-4 rounded-xl border border-[var(--jf-border)] bg-[var(--jf-bg)] p-4">
-              <p className="text-jf-2xs font-semibold uppercase tracking-widest text-[var(--jf-muted)]">
-                {t("land.setup")}
-              </p>
-              <ol className="mt-3 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-[var(--jf-text-secondary)]">
-                <li>{t("land.affstep1")}</li>
-                <li>{t("land.affstep2")}</li>
-                <li>{t("land.affstep3")}</li>
-                <li>{t("land.affstep4")}</li>
-              </ol>
-              <p className="mt-3 text-xs">
-                <a
-                  href="/docs/guides/affiliate-programme"
-                  className="font-medium text-[var(--jf-primary-strong)] underline decoration-dotted underline-offset-2 hover:opacity-90"
-                >
-                  {t("land.guideaff")}
-                </a>
-              </p>
-            </div>
-          </ShowcaseCard>
+            guide={{ href: "/docs/guides/affiliate-programme", label: t("land.guideaff") }}
+          />
 
           {/* use case showcase — club / society membership with recurring fees
               (card t_72d8fbac). Every bullet is a behaviour that exists today: the
@@ -402,27 +307,8 @@ export default function Landing() {
               t("land.membership4"),
             ]}
             cta={{ href: "/builder", label: t("land.membershipcta") }}
-          >
-            <div className="mt-4 rounded-xl border border-[var(--jf-border)] bg-[var(--jf-bg)] p-4">
-              <p className="text-jf-2xs font-semibold uppercase tracking-widest text-[var(--jf-muted)]">
-                {t("land.setup")}
-              </p>
-              <ol className="mt-3 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-[var(--jf-text-secondary)]">
-                <li>{t("land.membershipstep1")}</li>
-                <li>{t("land.membershipstep2")}</li>
-                <li>{t("land.membershipstep3")}</li>
-                <li>{t("land.membershipstep4")}</li>
-              </ol>
-              <p className="mt-3 text-xs">
-                <a
-                  href="/docs/guides/club-membership"
-                  className="font-medium text-[var(--jf-primary-strong)] underline decoration-dotted underline-offset-2 hover:opacity-90"
-                >
-                  {t("land.guidemembership")}
-                </a>
-              </p>
-            </div>
-          </ShowcaseCard>
+            guide={{ href: "/docs/guides/club-membership", label: t("land.guidemembership") }}
+          />
 
           {/* use case showcase — collect donations (card t_41666fb1). The copy
               describes what SHIPS TODAY, led by the pay-what-you-want product
@@ -432,8 +318,9 @@ export default function Landing() {
               and suggested_price_sen before it prices the sale
               (api/internal/httpapi/custom_amount.go). Fixed-denomination products
               — one product per RM10 / RM50 / RM100 — remain a supported
-              ALTERNATIVE, which is what the third step offers.
-              Donationstep2 starts from tpl-donation (migration 000027), the
+              ALTERNATIVE, which is what docs/guides/donations/README.md walks through
+              (card t_b4e5881d took the steps off this page; the guide keeps them).
+              That guide also starts from tpl-donation (migration 000027), the
               payment-mode form with its product block, name, email and message
               fields; a paid donation is a sale row, so /sales lists it with the
               donor's name and email. Deliberately absent, and negated by the guard
@@ -452,28 +339,8 @@ export default function Landing() {
             ]}
             cta={{ href: "/builder", label: t("land.donationcta") }}
             secondary={{ href: "/mcp", label: t("land.donationmcp") }}
-          >
-            <div className="mt-4 rounded-xl border border-[var(--jf-border)] bg-[var(--jf-bg)] p-4">
-              <p className="text-jf-2xs font-semibold uppercase tracking-widest text-[var(--jf-muted)]">
-                {t("land.setup")}
-              </p>
-              <ol className="mt-3 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-[var(--jf-text-secondary)]">
-                <li>{t("land.donationstep1")}</li>
-                <li>{t("land.donationstep2")}</li>
-                <li>{t("land.donationstep3")}</li>
-                <li>{t("land.donationstep4")}</li>
-                <li>{t("land.donationstep5")}</li>
-              </ol>
-              <p className="mt-3 text-xs">
-                <a
-                  href="/docs/guides/donations"
-                  className="font-medium text-[var(--jf-primary-strong)] underline decoration-dotted underline-offset-2 hover:opacity-90"
-                >
-                  {t("land.guidedonation")}
-                </a>
-              </p>
-            </div>
-          </ShowcaseCard>
+            guide={{ href: "/docs/guides/donations", label: t("land.guidedonation") }}
+          />
         </div>
       </section>
 

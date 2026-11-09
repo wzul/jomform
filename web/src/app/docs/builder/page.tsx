@@ -145,7 +145,7 @@ export default function BuilderDocsPage() {
         Nama anda never trigger the notice, and it is only ever your click that converts a block.
       </p>
       <p className="mt-2 text-sm leading-relaxed text-slate-600">
-        Changed your mind? The same panel then offers Undo — make it a field again, which restores
+        Changed your mind? The same panel then offers Undo. Make it a field again, which restores
         the exact block you had: the same id, the same text and the same settings. The undo is
         offered for the block you just converted, in the session you converted it; once the change
         is saved and the page reloaded, the introduction is simply the block you chose and can be

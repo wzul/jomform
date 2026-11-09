@@ -50,7 +50,8 @@
 // large text and on white cards, where it measures 4.70:1 and up.
 import { useEffect } from "react";
 
-import { useI18n } from "../../components/i18n";
+import { LANG_LABEL, LANG_SHORT, useI18n } from "../../components/i18n";
+import { endonymLangProps } from "../../lib/endonymLang";
 import OperatorNotice from "../../components/OperatorNotice";
 import AgentBand from "../../components/landing/AgentBand";
 import HeroOrderForm from "../../components/landing/HeroOrderForm";
@@ -89,10 +90,26 @@ export default function Landing() {
        20em at a 16px root, outside the band. */
     <main className="min-h-screen bg-[var(--jf-bg)] max-[17em]:[overflow-wrap:anywhere]">
       {/* nav
-          `flex-wrap` + `gap-y-2` (card t_68456ead): three items whose widths
-          are their own text; at a raised root font they no longer fit on one
-          row and, without wrapping, Log in was pushed 26.7px past a 320px
-          viewport. */}
+          `flex-wrap` + `gap-y-2` (card t_68456ead): the brand and the link
+          cluster are each as wide as their own text; at a raised root font they
+          no longer fit on one row and, without wrapping, the last item was
+          pushed 26.7px past a 320px viewport.
+
+          HEADER HIERARCHY — DO NOT INVERT (card t_53bcd451, measured from the
+          shipped 390px and 1440px screenshots):
+            A public landing page is read by a FIRST-TIME visitor, so the
+            strongest control in this header must be the one that starts them
+            building: "Build a form" is the filled primary and points at
+            /builder (for a visitor with no session cookie the SSR gate turns
+            that into /login?next=…builder, so the intent survives sign-in).
+            "Log in" is the returning user's shortcut — it stays a plain text
+            link and must never carry the fill. The old header had it the other
+            way round: a filled purple Log in beside a plain Build a form, so a
+            new visitor's eye landed on an account form.
+            `src/lib/landingHeaderHierarchy.test.ts` fails the unit suite if the
+            fill moves back onto /login, if /builder loses it, if the Docs link
+            leaves the header, if the language buttons drop under 44px, or if
+            the trust bullets go back to 12px muted text. */}
       <nav className="flex flex-wrap items-center justify-between gap-y-2 border-b border-[var(--jf-border)] bg-[var(--jf-surface)] px-5 py-3">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--jf-primary)] text-sm font-bold text-white">
@@ -102,24 +119,33 @@ export default function Landing() {
             Jom<span className="text-[var(--jf-primary)]">Form</span>
           </span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+          {/* /docs is a full product surface, so it is reachable from the
+              header and not only from the footer. */}
+          <a
+            href="/docs"
+            className="whitespace-nowrap text-sm text-[var(--jf-text-secondary)] hover:text-[var(--jf-text)]"
+          >
+            Docs
+          </a>
+          {/* `whitespace-nowrap` (card t_68456ead): at a raised root font the
+              label used to break to two lines inside its link; the row wraps
+              instead of the words. Text link, NOT the filled button — see the
+              hierarchy note above. */}
+          <a
+            href="/login"
+            className="whitespace-nowrap text-sm text-[var(--jf-muted)] hover:text-[var(--jf-text)]"
+          >
+            {t("land.login")}
+          </a>
           <a
             href="/builder"
-            className="hidden text-sm text-[var(--jf-muted)] hover:text-[var(--jf-text)] sm:block"
+            className="whitespace-nowrap rounded-lg bg-[var(--jf-primary)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
           >
             {t("land.buildForm")}
           </a>
           <LangButtons />
         </div>
-        {/* `whitespace-nowrap` (card t_68456ead): at a raised root font the
-            label used to break to two lines inside the button; the row wraps
-            instead of the words. */}
-        <a
-          href="/login"
-          className="whitespace-nowrap rounded-lg bg-[var(--jf-primary)] px-4 py-2 text-sm font-medium text-white hover:opacity-90"
-        >
-          {t("land.login")}
-        </a>
       </nav>
 
       {/* hero — the product IS the first screen (variant A) */}
@@ -158,7 +184,14 @@ export default function Landing() {
                 {t("land.cta2")}
               </a>
             </div>
-            <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[var(--jf-muted)]">
+            {/* Trust bullets (card t_53bcd451). They were `text-xs` in
+                --jf-muted: the reassurance was there but visually discarded.
+                Now `text-sm` in --jf-text-secondary, which measures 9.69:1 on
+                this hero surface (--jf-bg #f7f8f8) — comfortably past the 4.5:1
+                AA floor for normal text, where --jf-muted measured 4.54:1 at
+                12px. Colour is a token, so the a11y gate's axe scan measures
+                the same pair on every run. */}
+            <ul className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[var(--jf-text-secondary)]">
               {[t("land.trust1"), t("land.trust2"), t("land.trust3")].map((label) => (
                 <li key={label} className="flex items-center gap-1.5">
                   <span aria-hidden="true" className="text-[var(--jf-primary-strong)]">
@@ -412,21 +445,53 @@ export default function Landing() {
   );
 }
 
+/**
+ * The landing's language control.
+ *
+ * Card t_53bcd451: it measured roughly 20px tall — under the 24px AA pointer
+ * minimum and far under the 44px touch target — and each button's only name was
+ * the two-letter label ("EN" / "BM"), which names neither the language nor the
+ * target of the press.
+ *
+ * The HIT AREA is 44px (`min-h-11 min-w-11`) and the VISUAL pill inside it keeps
+ * the original size: the padding around the label is what grows, so the header
+ * keeps its density while every pointer, thumb included, gets a real target.
+ * `aria-pressed` carries the segmented control's state, and the accessible name
+ * puts the language's own name in (`LANG_LABEL`) while keeping the visible short
+ * label first, so it contains the text it shows (WCAG 2.5.3) as well as naming
+ * the language it switches to.
+ */
 function LangButtons() {
   const { lang, setLang } = useI18n();
   return (
-    <div className="flex overflow-hidden rounded-md border border-[var(--jf-border)] text-xs">
+    <div className="flex shrink-0 items-center overflow-hidden rounded-md border border-[var(--jf-border)]">
       {(["en", "ms"] as const).map((l) => (
         <button
           key={l}
+          type="button"
+          /* The endonym appears TWICE in this element — in the accessible name
+             below and in the visible label — and `endonymLang.test.ts` inspects
+             the element that holds each occurrence, requiring the declaration
+             BEFORE it. It is empty today (EN/BM are Latin abbreviations, the
+             same script as the page) and it is what keeps a non-Latin locale
+             from shipping undeclared (WCAG 3.1.2). */
+          {...endonymLangProps(l)}
           onClick={() => setLang(l)}
-          className={`px-2 py-1 font-medium transition-colors ${
-            lang === l
-              ? "bg-[var(--jf-primary)] text-white"
-              : "bg-[var(--jf-surface)] text-[var(--jf-muted)]"
-          }`}
+          aria-pressed={lang === l}
+          aria-label={`${LANG_SHORT[l]} — ${LANG_LABEL[l]}`}
+          title={LANG_LABEL[l]}
+          className="flex min-h-11 min-w-11 items-center justify-center px-1 text-xs"
         >
-          {l === "en" ? "EN" : "BM"}
+          <span
+            {...endonymLangProps(l)}
+            className={`rounded px-2 py-0.5 font-medium transition-colors ${
+              lang === l
+                ? "bg-[var(--jf-primary)] text-white"
+                : "text-[var(--jf-muted)]"
+            }`}
+          >
+            {LANG_SHORT[l]}
+          </span>
         </button>
       ))}
     </div>

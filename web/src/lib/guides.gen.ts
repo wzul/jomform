@@ -75,7 +75,7 @@ export const GUIDES: Guide[] = [
       {
         "file": "05-member-view.png",
         "width": 1536,
-        "height": 900
+        "height": 969
       }
     ]
   },
@@ -151,7 +151,7 @@ export const GUIDES: Guide[] = [
       {
         "file": "08-buyer.png",
         "width": 1900,
-        "height": 1129
+        "height": 1539
       }
     ]
   },
@@ -270,7 +270,7 @@ export const GUIDES: Guide[] = [
       {
         "file": "06-parent-view.png",
         "width": 1536,
-        "height": 900
+        "height": 1203
       }
     ]
   },

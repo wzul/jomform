@@ -370,7 +370,11 @@ export const DICT = {
   "prod.subscription": { en: "Subscription", ms: "Langganan", zh: "订阅", ta: "சந்தா", ar: "اشتراك" },
   "prod.monthly": { en: "Monthly", ms: "Bulanan", zh: "每月", ta: "மாதந்தோறும்", ar: "شهرياً" },
   "prod.yearly": { en: "Yearly", ms: "Tahunan", zh: "每年", ta: "ஆண்டுதோறும்", ar: "سنوياً" },
-  "prod.empty": { en: "No products yet. Add your first above.", ms: "Belum ada produk — tambah yang pertama di atas.", zh: "还没有商品。", ta: "இன்னும் தயாரிப்புகள் இல்லை.", ar: "لا توجد منتجات بعد." },
+  "prod.empty": { en: "No products yet. Use “New product” above to add your first.", ms: "Belum ada produk — guna “Produk baharu” di atas untuk tambah yang pertama.", zh: "还没有商品。用上方的“新建商品”添加第一个。", ta: "இன்னும் தயாரிப்புகள் இல்லை. மேலே உள்ள “புதிய தயாரிப்பு” மூலம் முதல் ஒன்றைச் சேர்க்கவும்.", ar: "لا توجد منتجات بعد. استخدم “منتج جديد” في الأعلى لإضافة أول منتج." },
+  // Card t_bb0d0bee: the quick-create panel's route to the full editor. The
+  // panel is the ONE creation entry point; /products/new is its secondary path
+  // (variations, images, payment link) and must stay reachable (card t_7eb3b623).
+  "prod.fullEditor": { en: "More options: variations, images", ms: "Pilihan lanjutan: variasi, imej", zh: "更多选项：变体、图片", ta: "மேலும் விருப்பங்கள்: மாறுபாடுகள், படங்கள்", ar: "خيارات إضافية: الأشكال والصور" },
   "prod.stock": { en: "Stock (blank = ∞)", ms: "Stok (kosong = ∞)", zh: "库存（留空 = ∞）", ta: "சரக்கு (காலியாக = ∞)", ar: "المخزون (فارغ = ∞)" },
   "prod.inStock": { en: "{n} in stock", ms: "{n} dalam stok", zh: "库存 {n}", ta: "சரக்கில் {n}", ar: "{n} في المخزون" },
   "prod.soldOut": { en: "SOLD OUT", ms: "HABIS", zh: "售罄", ta: "விற்றுத் தீர்ந்தது", ar: "نفدت الكمية" },
@@ -552,6 +556,9 @@ export const DICT = {
   "tpl.title": { en: "Explore form templates", ms: "Terokai template borang", zh: "浏览表单模板", ta: "படிவ வார்ப்புருக்களை ஆராயுங்கள்", ar: "استكشف قوالب النماذج" },
   "tpl.subtitle": { en: "Start from a template or a blank form.", ms: "Mula dari template atau borang kosong.", zh: "从模板或空白表单开始。", ta: "வார்ப்புரு அல்லது வெற்று படிவத்திலிருந்து தொடங்குங்கள்.", ar: "ابدأ من قالب أو نموذج فارغ." },
   "tpl.blank": { en: "Blank form", ms: "Borang kosong", zh: "空白表单", ta: "வெற்று படிவம்", ar: "نموذج فارغ" },
+  // Card t_bb0d0bee: the blank card's own call to action — it had none while
+  // every template card had "Use template".
+  "tpl.blankCta": { en: "Start blank", ms: "Mula kosong", zh: "从空白开始", ta: "வெற்றிலிருந்து தொடங்கு", ar: "ابدأ فارغاً" },
   "tpl.blankHint": { en: "Start from scratch", ms: "Mula dari kosong", zh: "从零开始", ta: "புதிதாகத் தொடங்கு", ar: "ابدأ من الصفر" },
   "tpl.use": { en: "Use template", ms: "Guna template", zh: "使用模板", ta: "வார்ப்புருவைப் பயன்படுத்து", ar: "استخدم القالب" },
   "tpl.using": { en: "Creating…", ms: "Mencipta…", zh: "创建中…", ta: "உருவாக்குகிறது…", ar: "جارٍ الإنشاء…" },

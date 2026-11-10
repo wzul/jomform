@@ -116,7 +116,7 @@ export const GUIDES: Guide[] = [
       {
         "file": "01-settings-chip.png",
         "width": 1900,
-        "height": 960
+        "height": 995
       },
       {
         "file": "02-products-add.png",

@@ -34,6 +34,29 @@ export type Lang = (typeof LANGS)[number];
  */
 export const LANDING_PAY_METHODS = ["FPX", "DuitNow QR", "VISA", "GrabPay", "Boost"] as const;
 
+/**
+ * The payment-method radio rows the demo's checkout shows ABOVE its Pay button
+ * (card t_453489b9, the approved mockup).
+ *
+ * The strip of chips that used to sit UNDER the button is gone: the mockup Wan
+ * approved asks the buyer how they want to pay before they press Pay, exactly
+ * like the real checkout does now, and the Pay button then says which method it
+ * will use ("Pay RM186.00 / via FPX"). Keeping both would be the same duplicate
+ * statement this list's predecessor was created to delete.
+ *
+ * The ORDER is the one the product's picker uses (payments.PayMethods in
+ * api/internal/payments/paymethod.go): FPX, DuitNow QR, card, e-wallet. Only the
+ * dictionary KEYS live here — a method name written in a component's own source
+ * is what src/lib/landingPayMethods.test.ts fails on, and a brand name is not
+ * translated while the row's description is.
+ */
+export const LANDING_PAY_OPTIONS = [
+  { id: "fpx", labelKey: "land.payfpx", descKey: "land.payfpxdesc" },
+  { id: "duitnow_qr", labelKey: "land.paydnqr", descKey: "land.paydnqrdesc" },
+  { id: "card", labelKey: "land.paycard", descKey: "land.paycarddesc" },
+  { id: "ewallet", labelKey: "land.paywallet", descKey: "land.paywalletdesc" },
+] as const;
+
 // The custom-domain CNAME target USED to be a constant here (issue #323). It is
 // a deployment fact now — `custom.jomform.com` is the hosted product's target,
 // and a self-hosted install points the domain at its own host (card
@@ -2008,6 +2031,23 @@ export const DICT = {
   "land.fmshipping": { en: "Shipping: J&T, Klang Valley", ms: "Penghantaran — J&T, Lembah Klang", zh: "运费 — J&T，巴生谷", ta: "கட்டணம் — J&T, கிள்ளான் பள்ளத்தாக்கு", ar: "الشحن — J&T، وادي كلانج" },
   "land.fmtotal": { en: "Total", ms: "Jumlah", zh: "合计", ta: "மொத்தம்", ar: "الإجمالي" },
   "land.fmpay": { en: "Pay {amount}", ms: "Bayar {amount}", zh: "支付 {amount}", ta: "{amount} செலுத்து", ar: "ادفع {amount}" },
+  /* card t_453489b9 — the demo's payment-method picker, mirroring the product's
+     own picker (api/internal/httpapi/paymethod.go renders the same rows). The
+     labels are the four GROUPS: FPX and DuitNow QR are scheme names and read the
+     same in every locale; card and e-wallet are ordinary nouns. `land.payvia` is
+     the Pay button's second line. */
+  "land.paytitle": { en: "Payment method", ms: "Kaedah bayaran", zh: "付款方式", ta: "கட்டண முறை", ar: "طريقة الدفع" },
+  "land.paypick": { en: "Choose one", ms: "Pilih satu", zh: "选择一项", ta: "ஒன்றைத் தேர்ந்தெடு", ar: "اختر واحدة" },
+  "land.payfpx": { en: "FPX", ms: "FPX", zh: "FPX", ta: "FPX", ar: "FPX" },
+  "land.payfpxdesc": { en: "Online banking: Maybank2u, CIMB Clicks, RHB Now", ms: "Perbankan online: Maybank2u, CIMB Clicks, RHB Now", zh: "网上银行：Maybank2u、CIMB Clicks、RHB Now", ta: "ஆன்லைன் வங்கி: Maybank2u, CIMB Clicks, RHB Now", ar: "الخدمات المصرفية عبر الإنترنت: Maybank2u وCIMB Clicks وRHB Now" },
+  "land.paydnqr": { en: "DuitNow QR", ms: "DuitNow QR", zh: "DuitNow QR", ta: "DuitNow QR", ar: "DuitNow QR" },
+  "land.paydnqrdesc": { en: "Scan with any bank app", ms: "Imbas dengan mana-mana aplikasi bank", zh: "用任何银行应用扫描", ta: "எந்த வங்கி செயலியிலும் ஸ்கேன் செய்யுங்கள்", ar: "امسح بأي تطبيق مصرفي" },
+  "land.paycard": { en: "Debit / credit card", ms: "Kad debit / kredit", zh: "借记卡 / 信用卡", ta: "பற்று / கடன் அட்டை", ar: "بطاقة خصم / ائتمان" },
+  "land.paycarddesc": { en: "Visa · Mastercard", ms: "Visa · Mastercard", zh: "Visa · Mastercard", ta: "Visa · Mastercard", ar: "Visa · Mastercard" },
+  "land.paywallet": { en: "e-Wallet", ms: "E-dompet", zh: "电子钱包", ta: "மின் பணப்பை", ar: "محفظة إلكترونية" },
+  "land.paywalletdesc": { en: "GrabPay · ShopeePay · Touch 'n Go", ms: "GrabPay · ShopeePay · Touch 'n Go", zh: "GrabPay · ShopeePay · Touch 'n Go", ta: "GrabPay · ShopeePay · Touch 'n Go", ar: "GrabPay · ShopeePay · Touch 'n Go" },
+  "land.payvia": { en: "via {method}", ms: "melalui {method}", zh: "通过 {method}", ta: "{method} வழியாக", ar: "عبر {method}" },
+  "land.paynote": { en: "Paid through CHIP. JomForm never stores card numbers", ms: "Dibayar melalui CHIP. JomForm tidak menyimpan nombor kad", zh: "通过 CHIP 付款。JomForm 不会保存卡号", ta: "CHIP மூலம் பணம். JomForm அட்டை எண்ணைச் சேமிக்காது", ar: "الدفع عبر CHIP. لا يحفظ JomForm أرقام البطاقات" },
   "land.path1t": { en: "Build the form", ms: "Bina borang", zh: "创建表单", ta: "படிவத்தை உருவாக்கு", ar: "أنشئ النموذج" },
   "land.path1b": { en: "Drag in products, add a name and WhatsApp field, publish with one click.", ms: "Tarik produk, tambah medan nama dan WhatsApp, terbitkan dengan satu klik.", zh: "拖入商品，加上姓名和 WhatsApp 字段，一键发布。", ta: "தயாரிப்புகளை இழுத்துச் சேர், பெயர் மற்றும் WhatsApp புலத்தைச் சேர், ஒரே கிளிக்கில் வெளியிடு.", ar: "أضف المنتجات وحقلي الاسم وواتساب، ثم انشر بنقرة واحدة." },
   "land.path2t": { en: "Buyer pays", ms: "Pembeli bayar", zh: "买家付款", ta: "வாங்குபவர் செலுத்துகிறார்", ar: "يدفع المشتري" },

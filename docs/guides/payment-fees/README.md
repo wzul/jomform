@@ -50,7 +50,8 @@ row (`Card 2.00%`) is the rate your buyers will now be charged. No reload is nee
 ![Buyer page with the method radio and the fee line boxed](06-buyer-sees-fee.png)
 
 On the payment form the buyer picks a method, and the summary shows the fee line and the final total
-before they proceed. With RM100.00 at 2%:
+before they proceed. The same pick is what CHIP is given, so CHIP's own method screen is skipped and
+the buyer lands on the method they chose. With RM100.00 at 2%:
 
 | Line | Amount |
 |---|---|

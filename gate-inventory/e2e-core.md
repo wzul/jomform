@@ -12,9 +12,13 @@ file per gate" there).
 
 every feature end-to-end spec under `web/e2e/` that is neither an `a11y*` spec (the
 `a11y` gate) nor a `builder-*` spec (the `e2e-builder` gate) — playwright project
-`feature-core`, **309 tests in 59 files**: sales, chat, forms, form settings,
+`feature-core`, **314 tests in 60 files**: sales, chat, forms, form settings,
 settings/workspaces, products, media, templates, deliveries, activity, login,
-session, profile, docs and the cross-page presentation specs.
+session, profile, docs and the cross-page presentation specs. The figure grew by
+card `t_f11d676f` / PR #1682, whose `web/e2e/settings-chip-mobile-actions.spec.ts`
+is the 60th FILE and holds 5 arms on the phone `/settings` screen — its sticky Save
+bar, its tab strip's "it continues" cue and edge arrows, and the twelve payment
+methods as labelled checkboxes. What each arm holds is under History.
 
 It runs CONCURRENTLY with `e2e-builder` and `a11y`, each on its own claimed port with
 its own `next start` (card `t_ec2aac42`; see `gate-inventory/e2e-builder.md` for the
@@ -51,6 +55,29 @@ reds the scoped run; the same regression in an area it does not claim is caught 
 the full run and by nothing else).
 
 ## History
+
+**314 tests in 60 files** on the tree that carries card `t_f11d676f` / PR #1682
+(`origin/main` `3d1e30ff` with that PR merged and the retired `gate-inventory/e2e.md`
+dropped: tree `d76fa3cd7`), read with `cd web && ./node_modules/.bin/playwright test
+--project=feature-core --list`. The SAME command reads **309 in 59** on that tree
+with `web/e2e/settings-chip-mobile-actions.spec.ts` moved aside — BOTH measured, so
+the delta is exactly the 60th FILE and its 5 arms on the phone `/settings` screen.
+Arm 1 is the sticky Save bar: pinned to the bottom of the first viewport on a 390px
+phone, carrying the connection state in the card badge's own words, disabled until
+the form is dirty, submitting the SAME form through `form="chip-creds-form"` (one
+PUT, no second write path) and re-disabled once the server holds what the form
+holds. Arms 2 and 4 are the tab strip's cue and its edge arrows: a thin scrollbar
+plus an edge fade plus a NAMED arrow button on whichever edge still hides tabs (the
+arm scrolls to the end of the row and requires the cue to MOVE to the other edge),
+mirrored under RTL so Arabic hides its tabs at the LEFT edge — and deliberately NO
+`scroll-snap`: measured, snapping puts a keyboard-focused strip tab 36px outside the
+strip's clip box and reds `settings-tabs.spec.ts` RULE 8, so the arm asserts
+`scroll-snap-type` stays off. Arm 3 is the twelve payment methods as labelled native
+checkboxes with a painted ✓, an accessibility-reported checked state (not an
+`aria-checked` custom widget) and Select all / Clear all, with the toggle's own label
+flipping to Clear all once every method is ticked and back again when cleared. Arm 5
+is the CONTROL that keeps the bar scoped to the phone: at desktop the sticky bar is
+gone and the in-flow Save is the one action.
 
 **309 tests in 59 files** on the split's tree (2026-11-10), read with
 `cd web && ./node_modules/.bin/playwright test --project=feature-core --list`.

@@ -686,6 +686,19 @@ export const DICT = {
   "set.emailFallbackHint": { en: "(optional; used when buyer email is missing; one-time forms only)", ms: "(pilihan — digunakan bila emel pembeli tiada; borang one-time sahaja)", zh: "（可选 — 买家邮箱缺失时使用；仅一次性表单）", ta: "(விருப்பம் — வாங்குபவர் மின்னஞ்சல் இல்லாதபோது பயன்படும்; ஒரு முறை படிவங்களுக்கு மட்டும்)", ar: "(اختياري — يُستخدم عند غياب بريد المشتري؛ النماذج لمرة واحدة فقط)" },
   "set.paymentMethods": { en: "Payment methods", ms: "Kaedah bayaran", zh: "支付方式", ta: "பணம் செலுத்தும் முறைகள்", ar: "طرق الدفع" },
   "set.allMethods": { en: "(blank = all available)", ms: "(kosong = semua tersedia)", zh: "（留空 = 全部可用）", ta: "(காலியாக = அனைத்தும் கிடைக்கும்)", ar: "(فارغ = جميع الطرق متاحة)" },
+  // Card t_f11d676f: the payment-method control is a CHECKBOX GROUP now (it
+  // used to be twelve rounded pills with no tick, which read as the filter chips
+  // on /sales). Twelve checkboxes on a phone need a one-tap way through them, so
+  // the group carries one toggle that always names the opposite of the current
+  // state: "Select all" until every method is picked, then "Clear all".
+  "set.pmSelectAll": { en: "Select all", ms: "Pilih semua", zh: "全选", ta: "அனைத்தையும் தேர்ந்தெடு", ar: "تحديد الكل" },
+  "set.pmClearAll": { en: "Clear all", ms: "Kosongkan semua", zh: "清除全部", ta: "அனைத்தையும் அழி", ar: "مسح الكل" },
+  // Card t_f11d676f: the settings tab strip is one scrolling row on a phone, so
+  // it needs a control (not only a fade) that says "there are more tabs this
+  // way". Each arrow names the direction it moves, so the pair is not two
+  // identically-named buttons to a screen reader.
+  "set.tabsScrollBack": { en: "Scroll tabs back", ms: "Tatal tab ke belakang", zh: "向后滚动标签", ta: "தாவல்களை பின்னால் உருட்டு", ar: "تمرير التبويبات للخلف" },
+  "set.tabsScrollForward": { en: "Scroll tabs forward", ms: "Tatal tab ke hadapan", zh: "向前滚动标签", ta: "தாவல்களை முன்னால் உருட்டு", ar: "تمرير التبويبات للأمام" },
   "set.save": { en: "Save", ms: "Simpan", zh: "保存", ta: "சேமி", ar: "حفظ" },
   "set.clear": { en: "Clear", ms: "Kosongkan", zh: "清除", ta: "அழி", ar: "مسح" },
   "set.savedCreds": { en: "Saved. Credentials verified with CHIP ✓", ms: "Disimpan — kredensial disahkan dengan CHIP. ✓", zh: "已保存 — 凭证已通过 CHIP 验证 ✓", ta: "சேமிக்கப்பட்டது — CHIP உடன் சான்றுகள் சரிபார்க்கப்பட்டன ✓", ar: "تم الحفظ — تم التحقق من البيانات مع CHIP ✓" },

@@ -49,7 +49,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "order": 1,
     "kind": "product",
     "updated": "2026-11-09",
-    "digest": "37d8af7f0dac2302",
+    "digest": "6b4bd528e5cd8754",
     "guides": [
       "/docs/guides/qr-table-ordering",
       "/docs/guides/tuition-class",

@@ -301,6 +301,9 @@ export const DICT = {
   // otherwise get no signal at all that the page is still loading.
   "common.loading": { en: "Loading…", ms: "Memuatkan…", zh: "正在加载…", ta: "ஏற்றுகிறது…", ar: "جارٍ التحميل…" },
   "common.retry": { en: "Retry", ms: "Cuba semula", zh: "重试", ta: "மீண்டும் முயற்சி", ar: "إعادة المحاولة" },
+  // Card t_c83ecf3e: the label on the phone layout's per-row disclosure — it
+  // holds the table columns that the desktop layout shows as their own columns.
+  "common.details": { en: "Details", ms: "Butiran", zh: "详情", ta: "விவரங்கள்", ar: "التفاصيل" },
   // Card t_48319be9: the session bootstrap read did not produce an answer (a
   // fault — a 5xx or a dropped connection), which is NOT the same as being signed
   // out, so the app says what happened and offers a retry instead of silently

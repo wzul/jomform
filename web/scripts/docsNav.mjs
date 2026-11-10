@@ -207,7 +207,18 @@ function markdownText(md) {
 
 /** Plain text of one docs page, read through the TypeScript parser so a comment can never
  *  become prose (the same reason docsProseConvention.test.ts parses rather than greps). */
-const PROSE_PROPS = new Set(["body", "purpose", "summary", "description", "q", "a", "title", "label", "text"]);
+// `steps` is an array of strings, not one: card t_0356ed4c split the reference pages
+// into TASK pages, and a task page's prose is mostly its numbered steps. Without them
+// in the set, "Settings → Connectors" or "Sign in now" was unsearchable — the connect
+// page indexed 184 characters, i.e. its lead and note only.
+//
+// ONLY `steps` is read as an array. A SECTIONS `body: [...]` is an array too, and
+// indexing every element of it would re-index the whole docs tree through a side door
+// (measured: the payload went 51 KB → 98 KB and most pages jumped to the 2400-char cap,
+// because body prose had never been indexed at all). That is a search-quality decision
+// of its own, not part of this split.
+const PROSE_PROPS = new Set(["body", "purpose", "summary", "description", "q", "a", "title", "label", "text", "steps", "caption"]);
+const ARRAY_PROSE_PROPS = new Set(["steps"]);
 
 function flattenJsx(node) {
   let out = "";
@@ -246,6 +257,13 @@ function readPage(file, route) {
       } else if (ts.isTemplateExpression(init)) {
         const staticText = [init.head.text, ...init.templateSpans.map((s) => s.literal.text)].join(" ");
         if (staticText.trim().length > 1) texts.push(staticText);
+      } else if (ts.isArrayLiteralExpression(init) && ARRAY_PROSE_PROPS.has(node.name.text)) {
+        // `steps: [...]` — every element that is a plain string is reader-visible prose.
+        for (const element of init.elements) {
+          if (ts.isStringLiteral(element) || ts.isNoSubstitutionTemplateLiteral(element)) {
+            if (element.text.trim().length > 1) texts.push(element.text);
+          }
+        }
       }
     }
     if (ts.isJsxText(node)) {

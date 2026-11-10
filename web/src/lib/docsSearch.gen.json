@@ -236,7 +236,7 @@
    "section": "Sales & payments",
    "order": 15,
    "headings": [],
-   "text": "Shipping by zone — JomForm Docs Charge a delivery fee per delivery zone: workspace-managed zones (state, district or postcode range) with rate rows, weight bands and a free-shipping threshold, resolved from the buyer's address at checkout into sales.shipping_sen. Setting it up Zones and rate sources An address outside every zone Weight bands and the free-shipping threshold What lands on the sale Managing it with an agent (MCP) Shipping rate MCP tools Courier quotes (Lalamove, EasyParcel) Connecting a courier with an agent (MCP) Courier MCP tools"
+   "text": "Shipping by zone — JomForm Docs Charge a delivery fee per delivery zone: workspace-managed zones (state, district or postcode range) with rate rows, weight bands and a free-shipping threshold, resolved from the buyer's address at checkout into sales.shipping_sen. Setting it up **Create a zone set** in Form Settings → Shipping. Name it, tick Default if it should be offered first, and several forms can share it. **Add zones**. Each zone has a name and at least one rule: a state list, a postcode range or a district list. Any one match is enough. **Price each zone** with at least one rate row: ringgit, stored as integer sen, an optional name and an optional weight band in grams. **Point the form's shipping block** at the set and map which blocks carry the state, district and postcode, adding a select if needed. With no mapping the client envelope applies. **Decide the no-match outcome**: Reject refuses the order and creates no sale; Default charges the fallback zone's rate. There is no third behaviour. **Optional: set a free-over amount** on a rate row. Once the items subtotal reaches it the fee is zero, and the sale records the threshold crossed. Zones and rate sources An address outside every zone Weight bands and the free-shipping threshold What lands on the sale Managing it with an agent (MCP) Shipping rate MCP tools Courier quotes (Lalamove, EasyParcel) Connecting a courier with an agent (MCP) Courier MCP tools"
   },
   {
    "path": "/docs/payment-fees",
@@ -246,7 +246,7 @@
    "section": "Sales & payments",
    "order": 16,
    "headings": [],
-   "text": "Processing fees paid by the buyer — JomForm Docs Set your own acquirer rate per CHIP payment method (fixed sen and/or basis points). The fee is grossed up so you receive the full asking amount, and the buyer sees the method, the fee and the final total before paying. Setting it up Why the total is not price plus percentage Gross-up worked example at RM1,000 and 1% What lands on the sale e-Invoice Managing it with an agent (MCP) Payment fee MCP tools"
+   "text": "Processing fees paid by the buyer — JomForm Docs Set your own acquirer rate per CHIP payment method (fixed sen and/or basis points). The fee is grossed up so you receive the full asking amount, and the buyer sees the method, the fee and the final total before paying. Setting it up **Decide whether you may pass the fee on**. Card-network, acquirer and consumer-law rules apply, and the price shown must be the price paid. JomForm does not block it. **Type your own rate per method** in Settings → Payment fees. FPX, Card, e-Wallet and DuitNow QR each take a fixed sen amount and/or basis points. **Tick the acknowledgement.** It is recorded with your account, the time and who accepted. Until then no fee reaches a buyer, even with rates saved. **Pick which forms carry it.** A workspace-wide rate applies to every published payment form; a single form can opt out with its fee override. **Watch what the buyer sees**: the subtotal, a fee row naming the method and its rate, and the final total, all before Proceed to Payment. Why the total is not price plus percentage Gross-up worked example at RM1,000 and 1% What lands on the sale e-Invoice Managing it with an agent (MCP) Payment fee MCP tools"
   },
   {
    "path": "/docs/customize",
@@ -256,7 +256,7 @@
    "section": "Forms & fields",
    "order": 17,
    "headings": [],
-   "text": "Design → AI agent → MCP customization — JomForm Docs Design your form or landing page in a tool like Canva, then use an AI agent (e.g. Claude) connected to the JomForm MCP to apply that design and customize it with CSS and JS. The flow Media and custom code The restaurant menu (QR ordering) Menu checkout and the order form The menu basket (multi-item ordering) Basket checkout, stock and the sale Product images on forms Your brand colour on the public form Building an order form Publishing a form Every path that publishes The link preview card The printable QR stand Form URLs and slugs (rename a form) Renaming keeps the old URL working Custom domains Affiliate marketing (referral links and commission) Create an affiliate link Set the commission Read an affiliate's sales Affiliate REST endpoints Templates (save a form and reuse it) A template card, and editing by MCP or REST Publishing a template into the gallery Language: dashboard vs your forms Choosing your customers' language Which language your emails use Empty receipt and notification fields Your workspace address, and names that are reserved Image URLs must be https:// MCP tools used Example prompt for your agent"
+   "text": "Design → AI agent → MCP customization — JomForm Docs Design your form or landing page in a tool like Canva, then use an AI agent (e.g. Claude) connected to the JomForm MCP to apply that design and customize it with CSS and JS. The flow Design the form or landing page: logo, hero image, brand colours and a font. Connect an MCP client such as Claude or Cursor to https://mcp.jomform.com/mcp. It registers itself via OAuth 2.1, with no API keys. Upload the assets with `upload_media`. Apply the theme and the landing page with `set_form_theme` and `set_workspace_landing_page`. Set `product_image_size` and `product_image_layout` for the product photo. Add `custom_css` and `custom_js` for anything the theme controls do not cover. Media and custom code The restaurant menu (QR ordering) Menu checkout and the order form The menu basket (multi-item ordering) Basket checkout, stock and the sale Product images on forms Your brand colour on the public form Building an order form Publishing a form Every path that publishes The link preview card The printable QR stand Form URLs and slugs (rename a form) Renaming keeps the old URL working Custom domains Affiliate marketing (referral links and commission) Create an affiliate link Set the commission Read an affiliate's sales Affiliate REST endpoints Templates (save a form and reuse it) A template card, and editing by MCP or REST Publishing a template into the gallery Language: dashboard vs your forms Choosing your customers' language Which language your emails use Empty receipt and notification fields Your workspace address, and names that are reserved Image URLs must be https:// MCP tools used Example prompt for your agent Paste this into your agent."
   },
   {
    "path": "/docs/custom-forms",
@@ -266,7 +266,7 @@
    "section": "Forms & fields",
    "order": 18,
    "headings": [],
-   "text": "JomForm Docs — custom HTML forms The fully-custom HTML response form: what the sanitizer keeps, how the field-registration contract works, the field types and what the server enforces on submit. What a custom HTML form is A custom form is a response form What happens to the HTML Your own custom_js still runs Register the fields The custom_fields contract Submit, storage and what the buyer sees The buyer's identity Field types Clearing a custom form Where to read next"
+   "text": "JomForm Docs — custom HTML forms The fully-custom HTML response form: what the sanitizer keeps, how the field-registration contract works, the field types and what the server enforces on submit. What a custom HTML form is A custom form is a response form What happens to the HTML Your own custom_js still runs Register the fields One object per answer, in the custom_fields array. The custom_fields contract Submit, storage and what the buyer sees The buyer's identity Field types Clearing a custom form Where to read next"
   },
   {
    "path": "/docs/variations",
@@ -346,7 +346,7 @@
    "section": "In-app & support",
    "order": 26,
    "headings": [],
-   "text": "In-app assistant — JomForm Docs What JomForm's built-in chat assistant can and cannot do: it answers questions about how JomForm works and about your own forms, sales and products, it can file a feedback report, and it can prepare a small reversible change for you to confirm — it can never apply a change by itself. What the assistant is What it knows about JomForm What it cannot do How that limit is enforced Confirming a proposed change When a confirmation is refused The workspace the change lands in What it may propose Filing feedback from the conversation Formatting in the answer While it is answering The composer and the transcript Limits and cost Your data in the conversation Your conversations are kept When it does not know"
+   "text": "In-app assistant — JomForm Docs What JomForm's built-in chat assistant can and cannot do: it answers questions about how JomForm works and about your own forms, sales and products, it can file a feedback report, and it can prepare a small reversible change for you to confirm — it can never apply a change by itself. What the assistant is What it knows about JomForm What it cannot do How that limit is enforced Only a fixed set of tools exists, so a form answer carrying an instruction has nothing to run it. Every tool the assistant uses while answering runs with **read-only** permission. A write tool would be refused even if it were offered. The only code that runs a write is the confirmation step. It needs a single-use token the server issued to your browser, which the model never sees. The same permission and workspace checks that apply to an MCP connection are re-applied to the confirmed call. Confirming a proposed change When a confirmation is refused The workspace the change lands in What it may propose Filing feedback from the conversation Formatting in the answer While it is answering The composer and the transcript Limits and cost Your data in the conversation Your conversations are kept When it does not know"
   },
   {
    "path": "/docs/feedback",
@@ -361,25 +361,105 @@
   {
    "path": "/docs/api",
    "title": "REST API reference",
-   "description": "The JomForm REST API: create a key, make your first call, and the full endpoint reference. Server-to-server only — the API sends no CORS headers and does not answer browser preflight requests.",
+   "description": "The JomForm REST API: create a key, make your first call, then the endpoint reference, webhooks and the error catalogue. Server-to-server only — the API sends no CORS headers.",
    "layer": "Reference",
    "section": "Reference",
    "order": 28,
    "headings": [],
-   "text": "REST API reference — JomForm Docs The JomForm REST API: create a key, make your first call, and the full endpoint reference. Server-to-server only — the API sends no CORS headers and does not answer browser preflight requests. Endpoints: Start in 5 minutes Authentication Scopes Errors Rate limits No CORS, server-to-server only Endpoint reference Versioning & changelog Building and testing against the API"
+   "text": "REST API reference — JomForm Docs The JomForm REST API: create a key, make your first call, then the endpoint reference, webhooks and the error catalogue. Server-to-server only — the API sends no CORS headers. Start here"
+  },
+  {
+   "path": "/docs/api/authentication",
+   "title": "API authentication & scopes",
+   "description": "Create a JomForm API key, make your first call, and understand key scopes, workspace roles, the missing CORS headers and how to test without a sandbox.",
+   "layer": "Reference",
+   "section": "Reference",
+   "order": 29,
+   "headings": [],
+   "text": "API authentication & scopes — JomForm Docs Create a JomForm API key, make your first call, and understand key scopes, workspace roles, the missing CORS headers and how to test without a sandbox. Start in 5 minutes The raw key is shown **once**, so copy it when it appears. You can also mint one with `POST /v1/rest/keys`. Export it in your shell. The API never takes a key in the query string. Make your first call. Every [worked example](/docs/api/endpoints#examples) is executed against a live server. A placeholder. This page never prints a real key. Authentication Scopes No CORS, server-to-server only Building and testing against the API Create a throwaway workspace. The workspace switcher does it in a click, or `POST /v1/workspaces`. Point its CHIP credentials at CHIP's own sandbox if you exercise payments. Create a key scoped to that workspace. Delete the workspace when you are done."
+  },
+  {
+   "path": "/docs/api/endpoints",
+   "title": "API endpoints by resource",
+   "description": "Every JomForm REST operation, grouped by resource, generated from the OpenAPI 3.1 contract — plus six worked examples the api suite executes.",
+   "layer": "Reference",
+   "section": "Reference",
+   "order": 30,
+   "headings": [],
+   "text": "API endpoints by resource — JomForm Docs Every JomForm REST operation, grouped by resource, generated from the OpenAPI 3.1 contract — plus six worked examples the api suite executes. Endpoints: . Expect HTTP , with in the body. Endpoint reference Worked examples"
+  },
+  {
+   "path": "/docs/api/webhooks",
+   "title": "API webhooks",
+   "description": "JomForm webhooks: the events, the HMAC and Ed25519 signatures to verify, the delivery log and the retry routes — with the webhook endpoints from the contract.",
+   "layer": "Reference",
+   "section": "Reference",
+   "order": 31,
+   "headings": [],
+   "text": "API webhooks — JomForm Docs JomForm webhooks: the events, the HMAC and Ed25519 signatures to verify, the delivery log and the retry routes — with the webhook endpoints from the contract. Endpoints: Webhooks"
+  },
+  {
+   "path": "/docs/api/errors",
+   "title": "API errors & limits",
+   "description": "JomForm API status codes, the exact routes that are rate limited, the 429 contract, and what /v1 stability means for an integration.",
+   "layer": "Reference",
+   "section": "Reference",
+   "order": 32,
+   "headings": [],
+   "text": "API errors & limits — JomForm Docs JomForm API status codes, the exact routes that are rate limited, the 429 contract, and what /v1 stability means for an integration. Errors Rate limits Versioning & changelog"
   },
   {
    "path": "/docs/mcp",
    "title": "MCP tool reference",
-   "description": "Every MCP tool JomForm exposes to AI agents: name, purpose, inputs and outputs. Kept in sync with the tool registry in the api/internal/mcpsrv package.",
+   "description": "Connect JomForm to Claude, Cursor or another AI agent over the Model Context Protocol, then find the tool, the OAuth scope or the fix you need.",
    "layer": "Reference",
    "section": "Reference",
-   "order": 29,
+   "order": 33,
+   "headings": [],
+   "text": "MCP tool reference — JomForm Docs Connect JomForm to Claude, Cursor or another AI agent over the Model Context Protocol, then find the tool, the OAuth scope or the fix you need. Start here What an agent can do"
+  },
+  {
+   "path": "/docs/mcp/connect",
+   "title": "Connect an MCP client",
+   "description": "Connect Claude, Cursor or another MCP client to JomForm: the remote server URL, the OAuth sign-in, and the JSON entry Cursor uses.",
+   "layer": "Reference",
+   "section": "Reference",
+   "order": 34,
+   "headings": [],
+   "text": "Connect an MCP client — JomForm Docs Connect Claude, Cursor or another MCP client to JomForm: the remote server URL, the OAuth sign-in, and the JSON entry Cursor uses. Connect an agent Open **Settings → Connectors** and choose **Add custom connector**. Paste `https://mcp.jomform.com/mcp` as the remote MCP server URL. Claude reads the **OAuth metadata** itself, so the detected client settings are fine. Choose **Sign in now** and approve the JomForm consent screen. The tools then appear in a conversation. Open **Settings → Tools & MCP → New MCP Server**. Add `https://mcp.jomform.com/mcp` as a remote URL, or edit `~/.cursor/mcp.json`. Sign in when Cursor opens the browser; the client stores the token for later calls. Cursor's mcp.json entry. The OAuth sign-in opens on the first call."
+  },
+  {
+   "path": "/docs/mcp/tools",
+   "title": "MCP tool list",
+   "description": "Every MCP tool JomForm registers, grouped by what it does, with the schema an agent reads. Kept in sync with the api/internal/mcpsrv package by a build guard.",
+   "layer": "Reference",
+   "section": "Reference",
+   "order": 35,
    "headings": [
-    "flex items-center gap-2 text-lg font-semibold text-[var(--jf-text)] true text-base 🧰 Tool reference",
-    "text-base font-semibold tracking-tight text-[var(--jf-text)]"
+    "flex items-center gap-2 text-lg font-semibold text-[var(--jf-text)] true text-base 📇 All tools",
+    "scroll-mt-24 text-base font-semibold tracking-tight text-[var(--jf-text)]"
    ],
-   "text": "MCP tool reference — JomForm Docs Every MCP tool JomForm exposes to AI agents: name, purpose, inputs and outputs. Kept in sync with the tool registry in the api/internal/mcpsrv package. Connect an agent OAuth discovery Structured output OAuth connector scopes API-key scopes 🧰 Tool reference tools across categories. Every row below is a tool the registry registers."
+   "text": "MCP tool list — JomForm Docs Every MCP tool JomForm registers, grouped by what it does, with the schema an agent reads. Kept in sync with the api/internal/mcpsrv package by a build guard. Tool list Structured output All tools 📇 tools across categories. Every row below is a tool the registry registers. Category Tools scroll-mt-24 text-base font-semibold tracking-tight text-[var(--jf-text)] — MCP tools Tool What it does"
+  },
+  {
+   "path": "/docs/mcp/oauth",
+   "title": "MCP OAuth & tokens",
+   "description": "How an MCP client discovers JomForm's authorization server, the read and readwrite scopes, and how API-key scopes differ from a connector grant.",
+   "layer": "Reference",
+   "section": "Reference",
+   "order": 36,
+   "headings": [],
+   "text": "MCP OAuth & tokens — JomForm Docs How an MCP client discovers JomForm's authorization server, the read and readwrite scopes, and how API-key scopes differ from a connector grant. OAuth discovery An unauthenticated call to `https://mcp.jomform.com/mcp` is refused with `401` and `WWW-Authenticate: Bearer resource_metadata=\"…\"`. That header names the **protected-resource metadata** URL. The client fetches `/.well-known/oauth-protected-resource`, defined by RFC 9728. The document names the resource, the authorization server, the scopes and the token header. It then fetches `/.well-known/oauth-authorization-server`, RFC 8414, for the authorize, token, revoke and registration endpoints. It registers itself dynamically and opens the authorize URL in the browser, where you sign in and grant access. It exchanges the code for an access token, sending the `resource` parameter on both requests. JomForm rejects a `resource` that is not this MCP endpoint, and issues no token. Every later call to `/mcp` carries the token as a Bearer credential. OAuth connector scopes API-key scopes"
+  },
+  {
+   "path": "/docs/mcp/troubleshooting",
+   "title": "MCP troubleshooting",
+   "description": "Why an MCP call to JomForm fails: a 401 with no discovery, an invalid scope, a read grant that cannot write, a client that rejects tools/list, or a tool that needs a user token.",
+   "layer": "Reference",
+   "section": "Reference",
+   "order": 37,
+   "headings": [],
+   "text": "MCP troubleshooting — JomForm Docs Why an MCP call to JomForm fails: a 401 with no discovery, an invalid scope, a read grant that cannot write, a client that rejects tools/list, or a tool that needs a user token. When a call fails MCP failures and their cause"
   }
  ]
 }

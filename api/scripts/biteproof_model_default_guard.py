@@ -2,8 +2,8 @@
 """Bite proof for api/internal/llm/model_default_guard_test.go (card t_8853fc29).
 
 WHAT IT PROVES. The guard's docs-parity half compares each pinned MCP tool
-description (generate_form, generate_legal_page) against its entry on
-web/src/app/docs/mcp/page.tsx. It used to READ THAT PAIR OUT OF ONE FILE
+description (generate_form, generate_legal_page) against its entry on the
+/docs/mcp surface. It used to READ THAT PAIR OUT OF ONE FILE
 (`api/internal/mcpsrv/tools.go`), while the registry the rest of the repo agrees
 on is the PACKAGE — #732 moved a tool literal (`disable_2fa`) into
 parity_issue396.go, and both web guards were widened to `api/internal/mcpsrv/*.go`
@@ -18,6 +18,13 @@ can prove either "the old scope MISSED this" (BASE green, BRANCH red) or "the ol
 scope blamed the wrong file" (BASE red for a reason that is not true, BRANCH
 green or red naming the real one). Needles are asserted against the failure
 output, so a red in an unrelated assertion cannot be counted as a bite.
+
+WHICH FILE HOLDS THE ROWS (card t_ee4114af). The rows used to be inline on
+web/src/app/docs/mcp/page.tsx. Card t_0356ed4c split that page into a hub plus
+four task pages and moved the rows into web/src/lib/mcpToolGroups.ts, which the
+pages render; the guard now reads the whole surface. This harness follows the
+same move — its row-list handle is the module — because a duplicate planted on the
+hub would be a duplicate the guard never sees.
 
 The base is therefore not a fixed commit: it must be a revision whose reader
 still ANSWERS DIFFERENTLY from this tree's, and the harness now checks that
@@ -81,12 +88,12 @@ GUARD_REL = "api/internal/llm/model_default_guard_test.go"
 TOOLS_REL = "api/internal/mcpsrv/tools.go"
 SIBLING_REL = "api/internal/mcpsrv/parity_issue396.go"
 SUBDIR_REL = "api/internal/mcpsrv/sub/biteproof_tool.go"
-PAGE_REL = "web/src/app/docs/mcp/page.tsx"
+ROWS_REL = "web/src/lib/mcpToolGroups.ts"
 
 GUARD = os.path.join(REPO, GUARD_REL)
 TOOLS = os.path.join(REPO, TOOLS_REL)
 SIBLING = os.path.join(REPO, SIBLING_REL)
-PAGE = os.path.join(REPO, PAGE_REL)
+ROWS = os.path.join(REPO, ROWS_REL)
 
 BASE_REF = os.environ.get("BITEPROOF_BASE", "origin/main")
 # BITEPROOF_ONLY filters the case list by substring (diagnostics while the harness
@@ -118,6 +125,25 @@ def run(cmd):
     return p.returncode, (p.stdout + p.stderr)
 
 
+# The BASE reader's own text and the docs page it reads, both taken from BASE_REF
+# by main(). A leg is only an answer about a READER if that reader is run against
+# the tree it was written for, so run_base_leg installs both and always puts both
+# back — even when the leg raises.
+BASE_GUARD = None
+BASE_PAGE_TEXT = None
+
+
+def run_base_leg(cmd):
+    """Run `cmd` with the BASE reader and the BASE tree shape installed."""
+    write(GUARD, BASE_GUARD)
+    write(BASE_DOCS_PAGE, BASE_PAGE_TEXT)
+    try:
+        return run(cmd)
+    finally:
+        write(BASE_DOCS_PAGE, ORIG_BASE_PAGE)
+        write(GUARD, ORIG_GUARD)
+
+
 def git(*args):
     p = subprocess.run(["git"] + list(args), cwd=REPO, capture_output=True, text=True)
     return p.returncode, p.stdout.strip(), p.stderr.strip()
@@ -137,10 +163,30 @@ def git_text(*args):
 
 
 ORIG_TOOLS = read(TOOLS)
-ORIG_PAGE = read(PAGE)
+ORIG_ROWS = read(ROWS)
 ORIG_SIBLING = read(SIBLING)
 ORIG_GUARD = read(GUARD)
-BEFORE = {TOOLS: sha(TOOLS), SIBLING: sha(SIBLING), GUARD: sha(GUARD)}
+
+# THE DOCS PAGE THE BASE READER READS (card t_ee4114af).
+#
+# A pre-split reader cannot read a post-split tree. origin/main's guard looks for
+# TOOL_GROUPS on web/src/app/docs/mcp/page.tsx; on a branch that has split
+# /docs/mcp into a hub plus four task pages, that file is the hub and holds no
+# rows, so the BASE leg went red on the UNMUTATED tree for a reason that says
+# nothing about the reader (measured: CONTROL NOT GREEN, exit 1). The BASE leg
+# therefore runs against the docs page AS OF BASE_REF — the tree its reader was
+# written for — and this tree's page is put back immediately after that leg.
+#
+# It is a NO-OP once the split has merged: after that, BASE_REF's page IS the
+# working tree's page, so the same bytes are written back. The BASE leg is meant
+# to answer "what did the OLD reader say", not "what does an old reader make of a
+# tree it was never written for".
+BASE_DOCS_PAGE_REL = "web/src/app/docs/mcp/page.tsx"
+BASE_DOCS_PAGE = os.path.join(REPO, BASE_DOCS_PAGE_REL)
+ORIG_BASE_PAGE = read(BASE_DOCS_PAGE)
+
+BEFORE = {TOOLS: sha(TOOLS), SIBLING: sha(SIBLING), GUARD: sha(GUARD),
+          BASE_DOCS_PAGE: sha(BASE_DOCS_PAGE)}
 # The tree is EXPECTED to be dirty (this harness runs on the branch that changes
 # the guard), so the run is judged on what it ADDED to git status, not on the
 # tree being clean.
@@ -170,15 +216,15 @@ def lift(tool):
 
 
 def lift_page(tool):
-    """The page's own `{ name, desc }` row for one tool, read with the guard's
-    page pattern rather than hand-typed — the page's indentation is spaces, and a
+    """The row list's own `{ name, desc }` row for one tool, read with the guard's
+    page pattern rather than hand-typed — the rows are space-indented, and a
     hand-typed row silently matched zero times (which is what this harness said
     the first time it ran)."""
     pat = re.compile(r'[ \t]*\{\s*name:\s*"%s",\s*desc:\s*"(?:[^"\\]|\\.)*"\s*\},'
                      % re.escape(tool))
-    hits = pat.findall(ORIG_PAGE)
+    hits = pat.findall(ORIG_ROWS)
     if len(hits) != 1:
-        bail("the page holds the %s row %d times, expected 1" % (tool, len(hits)))
+        bail("the row list holds the %s row %d times, expected 1" % (tool, len(hits)))
     return hits[0]
 
 
@@ -252,7 +298,7 @@ def cases():
             (False, differs, "(bite proof)"),   # names the real disagreement
         ))
 
-    # THE PAGE'S OWN DUPLICATE RULE (card t_ce63518c). The page reader keys by tool
+    # THE ROW LIST'S OWN DUPLICATE RULE (card t_ce63518c). The docs reader keys by tool
     # name, so before the fix two `{ name, desc }` rows for one tool collapsed to
     # whichever the regex matched LAST — silently, while the registry reader
     # refused the same shape. Inserting the stale row FIRST is the ordering that
@@ -261,8 +307,8 @@ def cases():
     # must refuse it. The needles are the tool name and both row positions.
     page_pair = lift_page(PINNED[0])
     out.append((
-        "a DUPLICATE tool row on the docs page, stale copy FIRST",
-        {PAGE_REL: ORIG_PAGE.replace(
+        "a DUPLICATE tool row in the row list, stale copy FIRST",
+        {ROWS_REL: ORIG_ROWS.replace(
             page_pair,
             '{ name: "%s", desc: "STALE DUPLICATE ROW (bite proof)." },\n%s'
             % (PINNED[0], page_pair), 1)},
@@ -293,6 +339,7 @@ def restore_all():
     write(TOOLS, ORIG_TOOLS)
     write(SIBLING, ORIG_SIBLING)
     write(GUARD, ORIG_GUARD)
+    write(BASE_DOCS_PAGE, ORIG_BASE_PAGE)
     for path in ADDED_PATHS:
         if os.path.exists(path):
             os.remove(path)
@@ -379,12 +426,12 @@ def judge(out, rc, expect):
 def clear_case(edits, added):
     write(TOOLS, ORIG_TOOLS)
     write(SIBLING, ORIG_SIBLING)
-    # The page is edited by the duplicate-row case; without this the stale row
+    # The row list is edited by the duplicate-row case; without this the stale row
     # would leak into every later leg (card t_ce63518c).
-    if os.path.exists(PAGE):
-        write(PAGE, ORIG_PAGE)
+    if os.path.exists(ROWS):
+        write(ROWS, ORIG_ROWS)
     for rel in set(edits) | set(added):
-        if rel in (TOOLS_REL, SIBLING_REL, PAGE_REL):
+        if rel in (TOOLS_REL, SIBLING_REL, ROWS_REL):
             continue
         path = os.path.join(REPO, rel)
         if os.path.exists(path):
@@ -525,6 +572,15 @@ def main():
               "cannot show what the one-file scope missed" % (BASE_REF, GUARD_REL, err), flush=True)
         return 2
     base_guard = base_guard_raw.strip()
+    global BASE_GUARD, BASE_PAGE_TEXT
+    BASE_GUARD = base_guard
+    rc, base_page_raw, err = git_text("show", "%s:%s" % (BASE_REF, BASE_DOCS_PAGE_REL))
+    if rc != 0:
+        print("BASE DOCS PAGE MISSING: %s:%s could not be read (%s) - the base reader reads THAT "
+              "page, so without it its leg cannot answer anything and no verdict is printed"
+              % (BASE_REF, BASE_DOCS_PAGE_REL, err), flush=True)
+        return 2
+    BASE_PAGE_TEXT = base_page_raw
     if base_guard_raw == ORIG_GUARD:
         print("REFUSING: the guard at %s (%s) is BYTE-IDENTICAL to this tree's (%s). Every case "
               "compares the base reader against the working-tree reader, so here that would be one "
@@ -538,13 +594,16 @@ def main():
              len(ORIG_GUARD.encode()), len(ORIG_GUARD)), flush=True)
     print("cases: %d%s" % (len(CASES), "" if not ADDED_PATHS else
                            " (+%d file(s) created and removed)" % len(ADDED_PATHS)), flush=True)
+    print("base tree shape for the BASE leg: %s at %s is %d bytes; this tree's is %d%s"
+          % (BASE_DOCS_PAGE_REL, BASE_REF, len(BASE_PAGE_TEXT.encode()), len(ORIG_BASE_PAGE.encode()),
+             "" if BASE_PAGE_TEXT == ORIG_BASE_PAGE else
+             " - DIFFERENT, so the BASE leg runs against the page its reader was written for"),
+          flush=True)
 
     run(["go", "build", "./..."])
     brc, _ = run(["go", "build", "./..."])
     trc, tout = run(["go", "test", TEST_PKG, "-count=1"])
-    write(GUARD, base_guard)
-    btrc, bout = run(["go", "test", TEST_PKG, "-count=1"])
-    write(GUARD, ORIG_GUARD)
+    btrc, bout = run_base_leg(["go", "test", TEST_PKG, "-count=1"])
     print("=== CONTROL (unmutated): build rc=%d, tree reader rc=%d, base reader rc=%d ==="
           % (brc, trc, btrc), flush=True)
     if brc != 0 or trc != 0 or btrc != 0:
@@ -572,10 +631,8 @@ def main():
         trc, tout = run(["go", "test", TEST_PKG, "-count=1"])
         ok_branch, note_branch = judge(tout, trc, branch_expect)
 
-        write(GUARD, base_guard)
-        brc2, bout2 = run(["go", "test", TEST_PKG, "-count=1"])
+        brc2, bout2 = run_base_leg(["go", "test", TEST_PKG, "-count=1"])
         ok_base, note_base = judge(bout2, brc2, base_expect)
-        write(GUARD, ORIG_GUARD)
 
         base_claim = leg_claim(bout2, brc2)
         branch_claim = leg_claim(tout, trc)
@@ -599,7 +656,7 @@ def main():
         clear_case(edits, added)
 
     print(flush=True)
-    for path in (TOOLS, SIBLING, GUARD):
+    for path in (TOOLS, SIBLING, GUARD, BASE_DOCS_PAGE):
         after = sha(path)
         print("restored %-32s sha256 %s %s" % (
             os.path.relpath(path, REPO), after[:16],

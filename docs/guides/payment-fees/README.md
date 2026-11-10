@@ -47,7 +47,7 @@ row (`Card 2.00%`) is the rate your buyers will now be charged. No reload is nee
 
 ## 6. What your buyer sees
 
-![Buyer page with the payment-method picker and the fee line boxed](06-buyer-sees-fee.png)
+![Buyer page with the payment-method picker boxed](06-buyer-sees-fee.png)
 
 The buyer picks **how** they want to pay on your own page, above the Pay button — FPX, DuitNow QR,
 card or e-Wallet. The picker lists only the methods your workspace enables, preselects the first one,

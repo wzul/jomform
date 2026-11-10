@@ -88,7 +88,8 @@
 #                         makes this a gate rather than a report. ~46s on this
 #                         host. Before it existed nothing checked the web tree
 #                         for anything but types and the unit tests.)
-#   secrets    gitleaks   full-history secret scan (not just the tip)
+#   secrets    gitleaks   secret scan over the whole git history (incremental
+#                         since a watermark, full sweep weekly)
 #   monitor    watchdog   deploy/monitoring/jomform-watch_test.sh — proves the
 #                         uptime watchdog ALERTS on a failure and stays quiet on
 #                         a success (offline: stub server + fake notifier)
@@ -737,7 +738,7 @@ pw_sources() {
     refguard)              printf '%s\n' 'scripts/refguard.sh' 'scripts/refguard_test.sh' ;;
     selfhost)              printf '%s\n' 'deploy/selfhost/*' 'deploy/docker-compose.yml' 'deploy/.env.example' 'docs/SELF-HOST.md' 'README.md' ;;
     selftest)              printf '%s\n' 'scripts/preflight.sh' 'scripts/preflight_test.sh' ;;
-    gitleaks)              printf '%s\n' '.gitleaks.toml' ;;
+    gitleaks)              printf '%s\n' '.gitleaks.toml' 'scripts/gitleaks_scan.sh' ;;
   esac
 }
 
@@ -3466,39 +3467,36 @@ run npmaudit "cd web && npm run audit:gate (npm audit --audit-level=high + time-
   bash -c "cd '$REPO_ROOT/web' && npm run audit:gate"
 
 # ---------------------------------------------------------------------------
-# secrets/gitleaks — FULL history, not just the tip. In CI that was
+# secrets/gitleaks — the whole git HISTORY, not just the tip. In CI that was
 # `fetch-depth: 0`; locally the equivalent is that the clone is not shallow and
-# the scan really walks every commit. A shallow checkout silently scans almost
-# nothing, so refuse to run there instead of reporting "no leaks found".
-#   gitleaks runs via `go run` (what CI did) so there is no new binary
-#   dependency to install on the host.
+# the scan really walks commits. A shallow checkout silently scans almost
+# nothing, so the driver refuses to run there instead of reporting "no leaks
+# found".
+#
+# THE SCAN IS INCREMENTAL (scripts/gitleaks_scan.sh, card t_cf0f6063):
+# `detect --source .` walks EVERY REF — measured 4,091 commits / 101.16 MB /
+# 115.7s cold (50.2s with the module cache warm) on every run, and it grows with
+# history forever. Capping it at the last N commits was rejected: a secret
+# committed long ago and deleted later is still in the packfile, so a fixed
+# window stops covering exactly the commits this gate exists for. Instead the
+# driver keeps a WATERMARK of the newest scanned commit next to the gate results
+# and scans `<watermark>..HEAD` (measured 1-2s), advancing the watermark on
+# success ONLY — so a red run keeps rescanning the same range. A FULL sweep (the
+# only shape that also covers non-HEAD refs) runs weekly and whenever the
+# watermark cannot be trusted: absent, written by another checkout, missing from
+# this clone (fresh/partial clone), not an ancestor of HEAD (force-push/rebase),
+# or older than the cadence. WHICH MODE RAN IS PRINTED — the same discipline as
+# this runner's full/scoped/reused labels, because an incremental pass must never
+# be readable as a full scan.
+#
+# gitleaks runs via `go run` (what CI did) so there is no new binary dependency
+# to install on the host; the driver resolves the toolchain from api/.
 # ---------------------------------------------------------------------------
 gitleaks_run() {
-  if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
-    echo "this is a SHALLOW clone — the full-history secret scan is impossible; it would scan a handful of commits and report 'no leaks found'. In CI this was fetch-depth: 0. Unshallow first:" >&2
-    echo "  git fetch --unshallow" >&2
-    return 1
-  fi
-  local commits
-  commits=$(git rev-list --count HEAD)
-  echo "scanning $commits commits (full history)"
-  cd "$REPO_ROOT" || return 1
-  # TOOLCHAIN: `go env GOVERSION` at the REPO ROOT reports the DEFAULT toolchain
-  # (go1.22.2 on the agent host) because the root has no go.mod — the repo's
-  # 1.27.0 declaration lives in api/go.mod. gitleaks v8 requires go >= 1.24.11,
-  # so resolving the toolchain from the root makes the `go run` below fail to
-  # BUILD the scanner, and the gate then fails for a reason that has nothing to
-  # do with secrets. Resolve it from api/, where the module's go directive is.
-  # If the scanner fails to build we still exit non-zero (the `go run` status
-  # propagates through `run`), so this can never fail open — but a gate that
-  # fails for the wrong reason trains people to ignore it.
-  local toolchain
-  toolchain="$(cd "$REPO_ROOT/api" && go env GOVERSION)"
-  GOTOOLCHAIN="$toolchain" go run github.com/zricethezav/gitleaks/v8@latest \
-    detect --source . --no-banner --redact --config .gitleaks.toml
+  bash "$REPO_ROOT/scripts/gitleaks_scan.sh" "$REPO_ROOT"
 }
 
-run gitleaks "gitleaks detect (full git history, no leaks)" gitleaks_run
+run gitleaks "gitleaks detect (incremental since the watermark, full sweep weekly; shallow clone refused)" gitleaks_run
 
 # monitor — the uptime watchdog's self-test. This gate is unusual: the watchdog
 # is production-only (it runs on the prod host, not in the repo), so the only

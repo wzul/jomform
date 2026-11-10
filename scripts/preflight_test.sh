@@ -2123,7 +2123,7 @@ pw_src_of() {  # mirrors pw_sources in the runner under test
     refguard) printf '%s\n' 'scripts/refguard.sh' 'scripts/refguard_test.sh' ;;
     selfhost) printf '%s\n' 'deploy/selfhost/*' 'deploy/docker-compose.yml' 'deploy/.env.example' 'docs/SELF-HOST.md' 'README.md' ;;
     selftest) printf '%s\n' 'scripts/preflight.sh' 'scripts/preflight_test.sh' ;;
-    gitleaks) printf '%s\n' '.gitleaks.toml' ;;
+    gitleaks) printf '%s\n' '.gitleaks.toml' 'scripts/gitleaks_scan.sh' ;;
   esac
 }
 # GATES THAT LEGITIMATELY HAVE NO SOURCE ARM, declared rather than left silent (card

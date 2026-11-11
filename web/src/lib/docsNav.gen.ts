@@ -196,7 +196,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "order": 14,
     "kind": "product",
     "updated": "2026-11-09",
-    "digest": "5b981f115469b397",
+    "digest": "903902c1041ce3c3",
     "guides": [
       "/docs/guides/qr-table-ordering",
       "/docs/guides/donations",
@@ -236,8 +236,8 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "section": "Sales & payments",
     "order": 17,
     "kind": "product",
-    "updated": "2026-11-09",
-    "digest": "79c75ea15fef92cf",
+    "updated": "2026-11-10",
+    "digest": "a57029553825c960",
     "guides": [
       "/docs/guides/payment-fees"
     ]

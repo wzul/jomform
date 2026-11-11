@@ -246,6 +246,15 @@ export const DICT = {
   "dash.sold": { en: "sold", ms: "terjual", zh: "已售", ta: "விற்றது", ar: "مبيع" },
   "dash.paid": { en: "paid", ms: "dibayar", zh: "已付款", ta: "செலுத்தியது", ar: "مدفوع" },
   "dash.gross": { en: "gross", ms: "kasar", zh: "总额", ta: "மொத்தம்", ar: "إجمالي" },
+  // Card t_8064a965: the dashboard's revenue figures headline what the merchant
+  // KEEPS, so the collected amount and the buyer-borne fee behind it are named
+  // beside the figure. `dash.fee` uses the receipt's own word for the charge
+  // (payments.FeeLine / httpapi formLang FeeLine) so one charge is never called
+  // two things; the five strings are pinned against that map in
+  // src/lib/dashboardFee.test.ts.
+  "dash.collected": { en: "Buyers paid", ms: "Pembeli bayar", zh: "买家支付", ta: "வாங்குபவர் செலுத்தியது", ar: "دفع المشترون" },
+  "dash.fee": { en: "Processing fee", ms: "Caj pemprosesan", zh: "手续费", ta: "செயலாக்கக் கட்டணம்", ar: "رسوم المعالجة" },
+  "dash.revenueDocs": { en: "What this revenue figure counts", ms: "Apakah yang dikira oleh hasil ini", zh: "此收入数字包含什么", ta: "இந்த வருவாய் எதைக் கணக்கிடுகிறது", ar: "ما الذي تحسبه إيراداتك" },
   "dash.noProdSales": { en: "No product sales yet.", ms: "Belum ada jualan produk.", zh: "暂无商品销售。", ta: "இன்னும் பொருள் விற்பனை இல்லை.", ar: "لا مبيعات منتجات بعد." },
   "dash.pageOf": { en: "page {page} of {total}", ms: "halaman {page} daripada {total}", zh: "第 {page} 页，共 {total} 页", ta: "பக்கம் {page} / {total}", ar: "صفحة {page} من {total}" },
   // issue #106: per-sale receipt email status (Sent/Delivered/Opened/Clicked)

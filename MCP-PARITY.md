@@ -119,6 +119,11 @@ Parity checklist (dashboard → MCP):
   matching refunded / paid pairs), because the rollup spans every workspace and
   one form's history can hold more than one currency. Same contract as the
   dashboard bundle and the CSV export (#185).
+  revenue_sen is what BUYERS PAID and includes the buyer-borne processing fee;
+  fees_sen is that fee and net_revenue_sen is revenue_sen − fees_sen — what the
+  merchant keeps (card t_8064a965). get_sales_summary carries the same two
+  fields. The sale-level and CSV money columns follow the rule too (total /
+  fee / net). Product revenue is item prices and never included the fee.
 - CHIP per-form override → `set_form_chip_override`, `clear_form_chip_override`
 - e-Invoice settings → `set_einvoice_settings`, `get_einvoice_settings`
 - Webhooks → `create_webhook`, `list_webhooks`, `update_webhook`,

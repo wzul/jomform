@@ -2417,12 +2417,171 @@ else
   ok "15p BITES the RUNNER: the shipped pw_code_lines keeps \`test: $pwb_live_row\` narrowable on a backtick-MESSAGE fixture, while the value-replaced copy widens it to \`test: *\` — the always-run verdict moves, so the arm's removal is RED"
 fi
 
+# 15q. --test-readers: WHICH PACKAGES read a DATA-ONLY diff (card t_bf9ce4e2).
+#
+#      A diff with no api/ path can still be an input of the `test` gate: api
+#      *_test.go files walk web/src and docs, and api/internal/llm's model-id guard
+#      walks the WHOLE tree. The merge train hands preflight the packages that own
+#      those readers instead of paying `go test ./...` (measured 551-710 s for a
+#      20-screenshot guide). The list must be DERIVED from the same read table the
+#      selection uses — a hand-written list would rot the day a guard is added.
+#
+#      ASSERTED ON A PURPOSE-BUILT REPO, not the live tree: the fixture needs a
+#      KNOWN reader set, and the live tree's changes with every PR. The repo is its
+#      own git root under $SB_STATE, carries a copy of the runner, and has:
+#        api/internal/reader     a *_test.go that resolves ../../../web/src and walks it
+#        api/internal/treewide   a *_test.go that resolves the REPO ROOT and walks it
+#        api/internal/metrics    NO test file at all — it cannot read anything
+#        web/src/page.tsx        the changed DATA file
+#      A package with no test file cannot be a reader, and both real readers must
+#      be there — that is the derivation, not a list of names.
+#      THE BITE: with the repo-root arm of the derivation value-replaced, the
+#      tree-wide reader DISAPPEARS from the answer while the other reader survives.
+#      That is the unsafe direction this check exists to catch — remove a reader and
+#      its guard stops running with nothing to show for it.
+RWQ="$SB_STATE/readers-repo"
+rm -rf "$RWQ"
+mkdir -p "$RWQ/scripts" "$RWQ/api/internal/reader" "$RWQ/api/internal/treewide" \
+         "$RWQ/api/internal/metrics" "$RWQ/web/src"
+cp "$PREFLIGHT" "$RWQ/scripts/preflight.sh"; chmod +x "$RWQ/scripts/preflight.sh"
+printf 'module example.test/api\n\ngo 1.21\n' > "$RWQ/api/go.mod"
+printf '<p>fixture</p>\n' > "$RWQ/web/src/page.tsx"
+printf 'package metrics\n\n// no test file: this package cannot be a reader of anything\n' \
+  > "$RWQ/api/internal/metrics/metrics.go"
+cat > "$RWQ/api/internal/reader/reader_test.go" <<'RWREADER'
+package reader
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+)
+
+// The shape every api test in this repo uses to reach the web tree.
+func TestReadsWebSrc(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	dir := filepath.Join(filepath.Dir(file), "..", "..", "..", "web", "src")
+	if _, err := os.ReadDir(dir); err != nil {
+		t.Fatal(err)
+	}
+}
+RWREADER
+cat > "$RWQ/api/internal/treewide/walk_test.go" <<'RWTREE'
+package treewide
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+)
+
+// Resolves the REPO ROOT — the shape the model-id guard in api/internal/llm uses —
+// so every path in the tree is an input of this package's test.
+func repoRoot() string {
+	_, file, _, _ := runtime.Caller(0)
+	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", ".."))
+}
+
+func TestWalksTheWholeTree(t *testing.T) {
+	if _, err := os.Stat(repoRoot()); err != nil {
+		t.Fatal(err)
+	}
+}
+RWTREE
+git_init=("git" "-C" "$RWQ" "-c" "user.email=t@t" "-c" "user.name=t")
+"${git_init[@]}" init -q .
+"${git_init[@]}" add -A
+"${git_init[@]}" commit -q -m init
+RWQ_BASE="$("${git_init[@]}" rev-parse HEAD)"
+# CHANGE THE DATA, not the fixture: an uncommitted edit is exactly what a batch's
+# diff looks like to `--test-readers`.
+printf '<p>changed</p>\n' > "$RWQ/web/src/page.tsx"
+rwq_out="$( (cd "$RWQ" && ./scripts/preflight.sh --test-readers "$RWQ_BASE") 2>"$SB_STATE/rwq.err" )"
+rwq_rc=$?
+rwq_reason="$(sed -n '1p' "$SB_STATE/rwq.err")"
+if [ "$rwq_rc" != 0 ]; then
+  bad "15q --test-readers exited $rwq_rc on a fixture whose readers are known: [$rwq_reason] — a docs-only diff would fall back to 'go test ./...' with no path to the narrowing"
+elif ! grep -qx './internal/reader' <<<"$rwq_out"; then
+  bad "15q the reader that walks web/src is NOT in the derived set — a real reader dropped is a red gate reported green. Got: [$(printf '%s' "$rwq_out" | tr '\n' ' ')]"
+elif ! grep -qx './internal/treewide' <<<"$rwq_out"; then
+  bad "15q the package that resolves the REPO ROOT is NOT in the derived set — it reads every file in the tree, so a docs change can break it. Got: [$(printf '%s' "$rwq_out" | tr '\n' ' ')]"
+elif grep -qx './internal/metrics' <<<"$rwq_out"; then
+  bad "15q a package with NO test file was reported as a reader of the changed data — the derivation is matching something other than the reads: [$(printf '%s' "$rwq_out" | tr '\n' ' ')]"
+elif ! grep -q '^select: 2 of 3 package(s)' <<<"$rwq_reason"; then
+  bad "15q the scope summary does not state the true counts (want 'select: 2 of 3 package(s)'), so the verdict's 'the other N were never run' would be a guess: [$rwq_reason]"
+else
+  ok "15q --test-readers derives the reader PACKAGES of a data-only diff from the reads ($(printf '%s' "$rwq_out" | tr '\n' ' ' | sed 's/ $//')) and names the true 2-of-3 scope; a package with no test file is not one"
+fi
+# The BITE: remove the repo-root arm and the tree-walking reader must vanish.
+# `awk index()` for the same reason 15p uses it: a sed over the clause would need
+# two rounds of escaping and would silently no-op.
+RWQ_NEUTRAL="$SB_STATE/readers-preflight-neutral.sh"
+awk -v from='[ -z "$pw_root" ] && PW_TREERW[$file]=1' '
+  { line=$0; out=""
+    while ((p=index(line, from)) > 0) {
+      out=out substr(line,1,p-1) ": # 15q mutation: repo-root arm removed"; line=substr(line,p+length(from)) }
+    print out line }' "$PREFLIGHT" > "$RWQ_NEUTRAL"
+chmod +x "$RWQ_NEUTRAL"
+rwq_shipped_has_rootarm=0
+grep -qF '[ -z "$pw_root" ] && PW_TREERW[$file]=1' "$PREFLIGHT" && rwq_shipped_has_rootarm=1
+if [ "$rwq_shipped_has_rootarm" != 1 ]; then
+  bad "15q cannot mutate the repo-root arm: the shipped runner no longer carries it, so this check has nothing to bite and the tree-walking reader could be dropped silently"
+else
+  cp "$RWQ_NEUTRAL" "$RWQ/scripts/preflight.sh"; chmod +x "$RWQ/scripts/preflight.sh"
+  rwq_neutral_out="$( (cd "$RWQ" && ./scripts/preflight.sh --test-readers "$RWQ_BASE") 2>/dev/null )"
+  cp "$PREFLIGHT" "$RWQ/scripts/preflight.sh"; chmod +x "$RWQ/scripts/preflight.sh"
+  if grep -qx './internal/treewide' <<<"$rwq_neutral_out"; then
+    bad "15q does NOT bite: with the repo-root arm removed the tree-walking reader is STILL listed, so the arm is not what supplies it and its removal would go unnoticed"
+  elif ! grep -qx './internal/reader' <<<"$rwq_neutral_out"; then
+    bad "15q the mutation removed MORE than the root arm: the web/src reader is gone too, so the two halves of the derivation are not independent and this comparison proves nothing"
+  else
+    ok "15q BITES: with the repo-root arm value-replaced the tree-walking reader disappears from the list and the web/src reader stays — dropping a reader from the derivation is RED, not a silent loss of coverage"
+  fi
+fi
+# An api/ path is NOT this question: a package that never reads the data can still
+# fail to COMPILE against it, and only the import graph knows which. Refuse.
+"${git_init[@]}" checkout -q -- .
+printf 'package metrics\n\n// changed\n' > "$RWQ/api/internal/metrics/metrics.go"
+rwq_api_rc=0
+rwq_api_out="$( (cd "$RWQ" && ./scripts/preflight.sh --test-readers "$RWQ_BASE") 2>&1 )" || rwq_api_rc=$?
+if [ "$rwq_api_rc" = 1 ] && grep -q 'touches api/' <<<"$rwq_api_out"; then
+  ok "15q an api/ path is REFUSED (changed+importers is a different question): the caller keeps 'go test ./...'"
+else
+  bad "15q an api/ change must be refused by --test-readers (rc=1, naming api/), got rc=$rwq_api_rc: [$(sed -n '1p' <<<"$rwq_api_out")]"
+fi
+# A FULL selection must NOT ride a package list: the run says FULL everywhere else, so
+# narrowing `test` inside it would make one gate narrower than the record claims.
+"${git_init[@]}" checkout -q -- .
+printf 'unclaimed\n' > "$RWQ/zz_unclaimed.bin"
+rwq_full_rc=0
+rwq_full_out="$( (cd "$RWQ" && ./scripts/preflight.sh --test-readers "$RWQ_BASE") 2>&1 )" || rwq_full_rc=$?
+if [ "$rwq_full_rc" = 1 ] && grep -q 'FULL inventory' <<<"$rwq_full_out"; then
+  ok "15q a diff whose selection is the FULL inventory (fail-closed) is REFUSED a package list — one gate cannot be narrower than the run"
+else
+  bad "15q a FULL (fail-closed) selection must not be handed a package list (rc=$rwq_full_rc): [$(sed -n '1p' <<<"$rwq_full_out")]"
+fi
+
+# THE LIST RIDES A NARROWED RUN ONLY. This is the same guard the merge train's
+# selftest asserts from the caller's side; it must also hold in the runner itself,
+# because an exported variable in a lane's shell is exactly how a RELEASE would get
+# a narrowed suite while its record says './...'.
+rwq_default_rc=0
+rwq_default_out="$( (cd "$RWQ" && PREFLIGHT_RESULT_DIR="$SB_STATE/rwq-records" \
+  PREFLIGHT_TEST_PACKAGES=./internal/reader ./scripts/preflight.sh) 2>&1 )" || rwq_default_rc=$?
+if [ "$rwq_default_rc" = 1 ] && grep -q 'no narrowing flag' <<<"$rwq_default_out" \
+   && ! grep -q '^gate \[' <<<"$rwq_default_out"; then
+  ok "15q a package list on a DEFAULT run is refused before any gate runs (a narrowed suite cannot be reported as a full inventory)"
+else
+  bad "15q a package list on a no-flag run must be refused before any gate (rc=$rwq_default_rc): [$(sed -n '1,2p' <<<"$rwq_default_out")]"
+fi
+
 # 15g. The default must stay a FULL run. With no selection flag the script must
 #      print no narrowing notice and report no skipped gate, and its banner must
 #      list the whole inventory. Asserted on the LIVE script, far enough into the
 #      run to print its banner and SKIPPED list, and stopped before any gate body
 #      by an unset prerequisite.
-#
 #      THIS CHECK MUST BE ABLE TO GO RED. The first version of it ended every
 #      branch in `ok`, INCLUDING the failure branch, so it printed green while
 #      asserting nothing — a guard with no bite, which is the exact rot this file

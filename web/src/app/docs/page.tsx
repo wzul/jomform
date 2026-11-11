@@ -265,6 +265,10 @@ const GROUPS: Group[] = [
         body: "Let the buyer pay the CHIP processing fee: one rate per payment method, grossed up so you receive the full price.",
       },
     ],
+    // Card t_1e4c1bba: the setup page the retired /panduan/surau link lands on. A `more` link,
+    // not an entry: it is one task page whose whole text is on the page, so there is no cut
+    // entry to guard (DESTINATION_FACTS covers entries whose text moved into a guide).
+    more: [{ href: "/docs/fees", label: "Connect CHIP & set your fee" }],
   },
   {
     id: "storefront",

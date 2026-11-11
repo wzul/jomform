@@ -252,6 +252,122 @@ test("the worked example is the engine's numbers, not the naive price + percenta
   );
 });
 
+// ── the figures a phone reader gets (card t_e1ea03a2) ────────────────────────────────────────
+//
+// The capture is a 1900 px full-page screenshot. Rendered at the width of the article column on
+// a 390 px phone (358 px) it is a 0.19x thumbnail whose 16 px labels land at ~3 px — measured on
+// the live page, and Wan's complaint about it ("gambar screenshot tu terlalu kecik … yg baca ni
+// mungkin org berusia"). So every step renders a CROP of its capture (docs/guides/<slug>/
+// crops.json → the generator) and links to the full PNG, which is what a phone opens so the
+// reader can pinch-zoom.
+//
+// The floor is the card's: at a 390 px viewport each figure renders at >= 0.45x its natural
+// width. Because the figure is full-bleed there, the rendered width IS 390, so the floor is a
+// property of the manifest alone: a detail crop may be at most 390 / 0.45 = 866 px wide. This
+// test is what fails if someone re-captures the screenshots and the figures go back to being
+// 1900 px wide.
+const PHONE_VIEWPORT = 390;
+const SCALE_FLOOR = 0.45;
+const MAX_DETAIL_WIDTH = Math.floor(PHONE_VIEWPORT / SCALE_FLOOR); // 866
+
+/** Intrinsic size from a PNG's IHDR chunk; the same read the generator does. */
+function pngSize(file: string): { width: number; height: number } {
+  const buf = readFileSync(file);
+  assert.equal(buf.toString("ascii", 1, 4), "PNG", `${file} is not a PNG`);
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+const attr = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
+
+test("every figure is a readable crop that links to its full-size capture", () => {
+  // One <figure> per step, in order, each holding one <a> around one <img>.
+  const html = renderPage();
+  const figures = [...html.matchAll(/<figure\b[^>]*>([\s\S]*?)<\/figure>/g)].map((m) => m[0]);
+  assert.equal(figures.length, guide.shots.length, `the page renders ${figures.length} figures, not ${guide.shots.length}`);
+
+  const problems: string[] = [];
+  const measured: string[] = [];
+  for (const [i, figure] of figures.entries()) {
+    const shot = guide.shots[i];
+    const img = /<img\b[^>]*>/.exec(figure)?.[0] ?? "";
+    const link = /<a\b[^>]*>/.exec(figure)?.[0] ?? "";
+    const caption = /<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/.exec(figure)?.[1] ?? "";
+    const label = `step ${i + 1} (${shot.file})`;
+
+    if (!img) {
+      problems.push(`${label}: the figure has no <img>`);
+      continue;
+    }
+    if (!link) {
+      problems.push(`${label}: the figure is not a link — there is no way to enlarge it`);
+    } else {
+      // The full-size capture, opened in a new tab. Never the crop itself: the crop is what the
+      // reader already has.
+      const href = attr(link, "href");
+      const wantHref = `${guide.assets}/${shot.file}`;
+      if (href !== wantHref) problems.push(`${label}: the link goes to ${href}, not the full capture ${wantHref}`);
+      if (attr(link, "target") !== "_blank") problems.push(`${label}: the link does not open a new tab`);
+      if (!/noreferrer/.test(attr(link, "rel") ?? "")) problems.push(`${label}: the link has no rel="noreferrer"`);
+      // "Langkah 5: <the step's heading> — ketik untuk lihat penuh".
+      const name = attr(link, "aria-label") ?? "";
+      if (!new RegExp(`^Langkah ${i + 1}: .+ — ketik untuk lihat penuh$`).test(name)) {
+        problems.push(`${label}: its accessible name is ${JSON.stringify(name)}, which does not name the step and say it can be enlarged`);
+      }
+    }
+    // The caption says it can be enlarged, in Malay.
+    if (!/Ketik untuk lihat penuh/.test(caption)) {
+      problems.push(`${label}: the caption does not say "Ketik untuk lihat penuh"`);
+    }
+    // The INLINE image is the crop, not the capture, and it clears the scale floor.
+    const detail = shot.detail;
+    if (!detail) {
+      problems.push(`${label}: the manifest carries no detail crop — this figure still renders its ${shot.width}px capture (${(PHONE_VIEWPORT / shot.width).toFixed(2)}x on a phone)`);
+      continue;
+    }
+    const wantSrc = `${guide.assets}/${detail.path}`;
+    if (attr(img, "src") !== wantSrc) problems.push(`${label}: the <img> renders ${attr(img, "src")}, not the crop ${wantSrc}`);
+    if (attr(img, "width") !== String(detail.width) || attr(img, "height") !== String(detail.height)) {
+      problems.push(`${label}: the <img> is rendered without the crop's intrinsic size (${detail.width}x${detail.height})`);
+    }
+    if (detail.width > MAX_DETAIL_WIDTH) {
+      problems.push(
+        `${label}: its figure is ${detail.width} px wide, so a 390 px phone draws it at ` +
+          `${(PHONE_VIEWPORT / detail.width).toFixed(2)}x — under the ${SCALE_FLOOR}x floor ` +
+          `(max ${MAX_DETAIL_WIDTH} px). Re-crop it in docs/guides/${guide.slug}/crops.json ` +
+          `and run \`npm run guides:sync\` to rebuild it.`,
+      );
+    }
+    if (detail.width >= shot.width) {
+      problems.push(`${label}: its "crop" is as wide as the capture (${detail.width} of ${shot.width}) — it is not a crop`);
+    }
+    measured.push(`${shot.file} ${detail.width}x${detail.height} = ${(PHONE_VIEWPORT / detail.width).toFixed(3)}x`);
+
+    // …and the bytes exist at both URLs: the crop at the size the manifest claims, the full
+    // capture still 1900 px (the zoom target a phone opens).
+    const detailFile = join(PUBLIC_DIR, guide.assets.replace(/^\//, ""), detail.path);
+    if (!existsSync(detailFile)) {
+      problems.push(`${label}: ${wantSrc} is not on disk — run \`npm run guides:sync\` to write it`);
+    } else {
+      const size = pngSize(detailFile);
+      if (size.width !== detail.width || size.height !== detail.height) {
+        problems.push(`${label}: ${wantSrc} is ${size.width}x${size.height}, the manifest says ${detail.width}x${detail.height}`);
+      }
+    }
+    const fullFile = join(PUBLIC_DIR, guide.assets.replace(/^\//, ""), shot.file);
+    if (!existsSync(fullFile)) {
+      problems.push(`${label}: the full capture ${shot.file} is not on disk — the link would 404`);
+    } else {
+      const size = pngSize(fullFile);
+      if (size.width !== shot.width || size.height !== shot.height) {
+        problems.push(`${label}: the full capture is ${size.width}x${size.height}, the manifest says ${shot.width}x${shot.height}`);
+      }
+    }
+  }
+  // Printed so the measured pairs are in the run log.
+  console.log(`\n${ROUTE} figures at ${PHONE_VIEWPORT}px:\n  ${measured.join("\n  ")}\n`);
+  assert.deepEqual(problems, [], `these figures would not be readable on a phone:\n  ${problems.join("\n  ")}`);
+});
+
 test("the nine steps carry their nine boxed screenshots", () => {
   assert.equal(guide.shots.length, 9, `the guide has ${guide.shots.length} screenshots, not 9`);
   const html = renderPage();
@@ -261,17 +377,9 @@ test("the nine steps carry their nine boxed screenshots", () => {
   for (let n = 1; n <= 9; n += 1) {
     assert.match(text, new RegExp(`\\b${n}\\. `), `step ${n} has no numbered heading`);
   }
-  // Every screenshot reaches the browser: one <img> per manifest entry, from the private asset
-  // directory, with the manifest's intrinsic size so the page cannot shift as it loads.
-  for (const shot of guide.shots) {
-    const src = `${guide.assets}/${shot.file}`;
-    assert.ok(html.includes(`src="${src}"`), `${shot.file} is never rendered (expected src="${src}")`);
-    assert.ok(
-      html.includes(`width="${shot.width}"`) && html.includes(`height="${shot.height}"`),
-      `${shot.file} is rendered without its intrinsic size`,
-    );
-    assert.ok(existsSync(join(PUBLIC_DIR, guide.assets.replace(/^\//, ""), shot.file)), `${src} is not on disk`);
-  }
+  // Every screenshot reaches the browser: one <img> per manifest entry. WHICH url each one
+  // renders (the detail crop) and how big it is — the phone-legibility floor — is the previous
+  // test's subject; this one is that no step lost its picture.
   assert.equal(
     (html.match(/<img /g) ?? []).length,
     guide.shots.length,

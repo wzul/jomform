@@ -44,11 +44,24 @@ export const PANDUAN_SURAU_METADATA: Metadata = {
 export function PanduanSurauArticle() {
   // The only URLs this page can render: the files the generator measured and copied for THIS
   // guide. An image reference the manifest does not know falls back to its alt text.
+  //
+  // A shot renders its DETAIL crop — the capture is a 1900 px full-page screenshot, which at the
+  // 358 px article column of a 390 px phone is a 0.19x thumbnail whose labels land at ~3 px
+  // (card t_e1ea03a2: "gambar screenshot tu terlalu kecik … yg baca ni mungkin org berusia").
+  // The full capture stays reachable as the figure's link (`href`), which is what a phone opens
+  // so the reader can pinch-zoom; `src/lib/panduanSurau.test.ts` holds the scale floor.
   const shots = new Map(guide.shots.map((s) => [s.file, s]));
   const resolveImage = (file: string) => {
     const shot = shots.get(file);
     if (!shot) return null;
-    return { src: `${guide.assets}/${shot.file}`, width: shot.width, height: shot.height };
+    const full = `${guide.assets}/${shot.file}`;
+    if (!shot.detail) return { src: full, width: shot.width, height: shot.height };
+    return {
+      src: `${guide.assets}/${shot.detail.path}`,
+      width: shot.detail.width,
+      height: shot.detail.height,
+      href: full,
+    };
   };
 
   return createElement(

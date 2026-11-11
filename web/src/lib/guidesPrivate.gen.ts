@@ -11,7 +11,21 @@
 export type PrivateGuideShot = {
   /** Bare filename, exactly as the README writes it: ![](01-step.png). */
   file: string;
-  /** Intrinsic PNG size, so the <img> is emitted with width/height and cannot shift layout. */
+  /** Intrinsic PNG size of the FULL capture — the zoom target, and the intrinsic size of the
+   *  <a href> it is opened at. The figure itself renders `detail` when there is one. */
+  width: number;
+  height: number;
+  /**
+   * The INLINE figure: a crop of `file` (docs/guides/<slug>/crops.json), sized to stay legible at
+   * the width of a phone — see src/lib/panduanSurau.test.ts for the scale floor it must meet.
+   * `path` is relative to the guide's `assets` directory. null: the capture renders whole.
+   */
+  detail: PrivateGuideDetail | null;
+};
+
+export type PrivateGuideDetail = {
+  /** Path under the guide's `assets` directory: "detail/<file>". */
+  path: string;
   width: number;
   height: number;
 };
@@ -39,47 +53,92 @@ export const PRIVATE_GUIDES: PrivateGuide[] = [
       {
         "file": "01-mula-percuma.png",
         "width": 1900,
-        "height": 1000
+        "height": 1000,
+        "detail": {
+          "path": "detail/01-mula-percuma.png",
+          "width": 820,
+          "height": 310
+        }
       },
       {
         "file": "02-workspace-surau.png",
         "width": 1900,
-        "height": 1000
+        "height": 1000,
+        "detail": {
+          "path": "detail/02-workspace-surau.png",
+          "width": 866,
+          "height": 380
+        }
       },
       {
         "file": "03-jemput-ahli.png",
         "width": 1900,
-        "height": 1000
+        "height": 1000,
+        "detail": {
+          "path": "detail/03-jemput-ahli.png",
+          "width": 690,
+          "height": 145
+        }
       },
       {
         "file": "04-chip-kunci.png",
         "width": 1900,
-        "height": 1000
+        "height": 1000,
+        "detail": {
+          "path": "detail/04-chip-kunci.png",
+          "width": 620,
+          "height": 262
+        }
       },
       {
         "file": "05-caj-bayaran.png",
         "width": 1900,
-        "height": 1000
+        "height": 1000,
+        "detail": {
+          "path": "detail/05-caj-bayaran.png",
+          "width": 866,
+          "height": 136
+        }
       },
       {
         "file": "06-contoh-pembeli.png",
         "width": 1900,
-        "height": 1200
+        "height": 1200,
+        "detail": {
+          "path": "detail/06-contoh-pembeli.png",
+          "width": 600,
+          "height": 260
+        }
       },
       {
         "file": "07-borang-derma.png",
         "width": 1900,
-        "height": 1200
+        "height": 1200,
+        "detail": {
+          "path": "detail/07-borang-derma.png",
+          "width": 710,
+          "height": 185
+        }
       },
       {
         "file": "08-jualan.png",
         "width": 1900,
-        "height": 1200
+        "height": 1200,
+        "detail": {
+          "path": "detail/08-jualan.png",
+          "width": 866,
+          "height": 300
+        }
       },
       {
         "file": "09-qr-kongsi.png",
         "width": 1900,
-        "height": 1200
+        "height": 1200,
+        "detail": {
+          "path": "detail/09-qr-kongsi.png",
+          "width": 866,
+          "height": 320
+        }
       }
     ],
     "assets": "/panduan/surau"

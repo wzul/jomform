@@ -137,6 +137,14 @@ docs-passkeys-anchor.spec.ts	web/src/app/docs/**
 # too, so a change there stays unclaimed and keeps selecting the whole family.
 docs-guide-fold.spec.ts	web/src/app/docs/guides/**	web/src/components/GuideArticle.tsx	web/src/lib/guides.gen.ts	docs/guides/**
 
+# The surau guide's phone-legibility spec (card t_e1ea03a2). It reads /panduan/surau, whose
+# figures come from the guide manifest (guidesPrivate.gen.ts) and whose inline crops are produced
+# by web/scripts/guides.mjs from docs/guides/surau-donation/crops.json, so a change to any of those
+# can move the numbers it asserts. web/src/components/Markdown.ts is NOT claimed here — the chat
+# and feedback surfaces render through it too, so a change there stays unclaimed and keeps
+# selecting the whole family (the same rule as docs-guide-fold above).
+panduan-surau-shot-scale.spec.ts	web/src/app/panduan/**	web/src/lib/panduanSurauPage.ts	web/src/lib/guidesPrivate.gen.ts	web/scripts/guides.mjs	docs/guides/surau-donation/**
+
 # ---- NOT MAPPED HERE, ON PURPOSE: menu-checkout-option-group.spec.ts ----------
 # Its runner is the `menufixture` gate (scripts/menu-fixture-e2e.sh, which starts the
 # Go fixture and drives web/playwright.menufixture.config.ts). It is not in the e2e

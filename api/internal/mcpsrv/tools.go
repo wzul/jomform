@@ -332,6 +332,23 @@ func (s *Server) registerTools() {
 		Description: "PERMANENTLY delete an API key (id from list_api_keys; there is no disable/re-enable — create a new key). WARNING: if the id is the key authenticating this session, it will cut off its own access immediately — set confirm=true to confirm; otherwise the call is rejected.",
 	}, s.revokeAPIKey)
 
+	// ── Connected apps (OAuth credentials an agent holds) ─────────────────────
+	// Dashboard parity for Profile → MCP → Connected apps (card t_9a6cc85f). The
+	// scope ladder is the same one the dashboard enforces: these tools can lower
+	// a grant and can never raise it.
+	addTool(s, &mcp.Tool{
+		Name:        "list_connected_apps",
+		Description: "List the live OAuth connections (AI agents) the signed-in person has authorised, one row per credential: id, client name, scopes, created and last used. Needs an OAuth connection, not an API key.",
+	}, s.listConnectedApps)
+	addTool(s, &mcp.Tool{
+		Name:        "revoke_connected_app",
+		Description: "Revoke ONE connected app: its access token and its refresh token die together. Takes the id from list_connected_apps. Revoking the connection this call is using ends the session.",
+	}, s.revokeConnectedApp)
+	addTool(s, &mcp.Tool{
+		Name:        "set_connected_app_scope",
+		Description: "Lower a connected app to read-only by rotating its credential (the old token pair stops working). Widening to readwrite is REFUSED here — it needs a human consent on the Connected apps page or a new device authorisation.",
+	}, s.setConnectedAppScope)
+
 	// ── Workspaces (multi-tenant storefronts) ───────────────────────────────────
 	addTool(s, &mcp.Tool{
 		Name:        "list_workspaces",

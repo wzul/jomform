@@ -129,6 +129,15 @@ Parity checklist (dashboard → MCP):
 - Webhooks → `create_webhook`, `list_webhooks`, `update_webhook`,
   `delete_webhook`, `webhook_deliveries`
 - API keys → `list_api_keys`, `create_api_key`, `revoke_api_key`
+- Connected apps (the OAuth credentials an AI agent holds, one row per live
+  token pair) → `list_connected_apps`, `revoke_connected_app`,
+  `set_connected_app_scope`.
+  The dashboard surface is Profile → MCP → **Connected apps**, which also hosts
+  the consent card a device authorisation's email links to. The scope ladder is
+  the same on both doors: `set_connected_app_scope` can only LOWER a grant (it
+  rotates the pair, and the old credential stops working), because widening to
+  readwrite needs a human decision — one confirm on the dashboard, or a new
+  device authorisation whose consent screen is the email. Docs: `/docs/mcp`.
 - Event tracking / audit log → `list_events` (account-scoped, read-only)
   The dashboard surface is the **Activity page** (`/activity`, card t_eb09b25a):
   the workspace-scoped audit trail, per workspace via the `?workspace=<slug>`

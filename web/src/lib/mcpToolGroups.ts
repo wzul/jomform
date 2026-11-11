@@ -183,6 +183,15 @@ export const TOOL_GROUPS: McpToolGroup[] = [
     ],
   },
   {
+    group: "Connected apps",
+    note: "The OAuth credentials an AI agent holds, one row per live token pair — the MCP mirror of Profile → MCP → Connected apps. These tools need an OAuth connection (a person), not an API key.",
+    tools: [
+      { name: "list_connected_apps", desc: "List the live OAuth connections (AI agents) the signed-in person has authorised, one row per credential: id, client name, scopes, created and last used. Needs an OAuth connection, not an API key." },
+      { name: "revoke_connected_app", desc: "Revoke ONE connected app: its access token and its refresh token die together. Takes the id from list_connected_apps. Revoking the connection this call is using ends the session." },
+      { name: "set_connected_app_scope", desc: "Lower a connected app to read-only by rotating its credential (the old token pair stops working). Widening to readwrite is REFUSED here — it needs a human consent on the Connected apps page or a new device authorisation." },
+    ],
+  },
+  {
     // t_cde2e73a: the affiliate tools (#444) had no row of their own on this
     // page, so the reference could not be "kept in sync with the tool
     // registry" while claiming to be.

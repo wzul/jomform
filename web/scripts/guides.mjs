@@ -45,6 +45,24 @@ const REPO_ROOT = resolve(WEB_DIR, "..");
 const SRC_DIR = join(REPO_ROOT, "docs", "guides");
 const OUT_MODULE = join(WEB_DIR, "src", "lib", "guides.gen.ts");
 const OUT_PUBLIC = join(WEB_DIR, "public", "guides");
+const OUT_PRIVATE_MODULE = join(WEB_DIR, "src", "lib", "guidesPrivate.gen.ts");
+
+// ── PRIVATE GUIDES ───────────────────────────────────────────────────────────
+//
+// A private guide is authored EXACTLY like a public one — `docs/guides/<slug>/README.md` plus
+// one screenshot per step, same red-box convention, same alt text — and it goes through the
+// same validation below. The only difference is where the output lands:
+//
+//   public guide   → src/lib/guides.gen.ts            + public/guides/<slug>/         (+ /docs/guides)
+//   private guide  → src/lib/guidesPrivate.gen.ts     + public/<assets>/             (no index entry)
+//
+// The map is `slug → the asset directory the private page renders its screenshots from`. A slug
+// listed here is REMOVED from GUIDES, so it cannot reach /docs/guides, the docs nav/search
+// registry (web/scripts/docsNav.mjs walks the page tree, not this list), the apex sitemap or
+// llms.txt — the four surfaces that would make it findable. The page that does render it lives
+// outside app/docs (app/panduan/surau) and is noindex by its own metadata; see
+// src/lib/panduanSurau.test.ts for the guards that hold all of that in place.
+const PRIVATE_GUIDES = new Map([["surau-donation", "/panduan/surau"]]);
 
 const CHECK = process.argv.includes("--check");
 
@@ -192,7 +210,24 @@ const slugs = readdirSync(SRC_DIR, { withFileTypes: true })
   .filter((e) => e.isDirectory())
   .map((e) => e.name)
   .sort();
-const guides = slugs.map(readGuide).filter((g) => g !== null);
+// A slug in PRIVATE_GUIDES is read by the SAME reader and validated by the SAME rules, then
+// routed to the private outputs — it never enters `guides`, so it cannot be listed publicly.
+const publicSlugs = slugs.filter((s) => !PRIVATE_GUIDES.has(s));
+const privateSlugs = slugs.filter((s) => PRIVATE_GUIDES.has(s));
+const guides = publicSlugs.map(readGuide).filter((g) => g !== null);
+const privateGuides = privateSlugs
+  .map(readGuide)
+  .filter((g) => g !== null)
+  .map((g) => ({ ...g, assets: PRIVATE_GUIDES.get(g.slug) }));
+
+// A private guide that has a page but no source is an orphan page whose prose nobody can edit;
+// a source directory for a private page the app does not render is a guide nobody can reach.
+for (const g of privateGuides) {
+  const page = join(WEB_DIR, "src", "app", g.assets.replace(/^\//, ""), "page.tsx");
+  if (!existsSync(page)) {
+    fail(`docs/guides/${g.slug} is listed as a private guide but ${page} does not exist — the guide would never render`);
+  }
+}
 
 if (problems.length > 0) {
   console.error(`guides: ${problems.length} problem(s), nothing written:\n  ${problems.join("\n  ")}`);
@@ -245,18 +280,81 @@ export function guideBySlug(slug: string): Guide {
 }
 `;
 
-// ── the public screenshots ───────────────────────────────────────────────────
+// ── the private module ───────────────────────────────────────────────────────
+const privateGenerated = `// GENERATED FILE — do not edit. Run \`npm run guides:sync\` (web/scripts/guides.mjs).
+//
+// The PRIVATE guides: authored in docs/guides/<slug>/ exactly like the public ones, but with a
+// page outside app/docs that is noindex and linked from nowhere in the repo. They are kept in a
+// separate module so /docs/guides (which maps GUIDES) cannot list one by accident, and the docs
+// registry, sitemap, search index and llms.txt never see them.
+//
+// Source of truth: docs/guides/<slug>/README.md + its screenshots. The screenshots are copied to
+// web/public/<assets>/ (the \`assets\` field below is that directory), NOT to public/guides/.
+
+export type PrivateGuideShot = {
+  /** Bare filename, exactly as the README writes it: ![](01-step.png). */
+  file: string;
+  /** Intrinsic PNG size, so the <img> is emitted with width/height and cannot shift layout. */
+  width: number;
+  height: number;
+};
+
+export type PrivateGuide = {
+  slug: string;
+  /** The README's \`# …\` line. The page renders it as its <h1>; it is removed from body. */
+  title: string;
+  /** The README's first paragraph, rendered as the page's lede (and removed from body). */
+  summary: string;
+  /** The README with the title line and the lede removed, rendered through <Markdown mode="docs">. */
+  body: string;
+  shots: PrivateGuideShot[];
+  /** Public directory the screenshots were copied to, e.g. "/panduan/surau". */
+  assets: string;
+};
+
+export const PRIVATE_GUIDES: PrivateGuide[] = ${JSON.stringify(privateGuides, null, 2)};
+
+/** The private guide a page renders. Throws at build time rather than shipping a blank page. */
+export function privateGuideBySlug(slug: string): PrivateGuide {
+  const guide = PRIVATE_GUIDES.find((g) => g.slug === slug);
+  if (!guide) {
+    throw new Error(
+      \`no private guide "\${slug}" in src/lib/guidesPrivate.gen.ts — run \\\`npm run guides:sync\\\`. \` +
+        \`Known slugs: \${PRIVATE_GUIDES.map((g) => g.slug).join(", ")}\`,
+    );
+  }
+  return guide;
+}
+`;
+
+// ── the screenshots ──────────────────────────────────────────────────────────
 const writes = []; // { path, data }
 for (const g of guides) {
   for (const shot of g.shots) {
     writes.push({ path: join(OUT_PUBLIC, g.slug, shot.file), data: readFileSync(join(SRC_DIR, g.slug, shot.file)) });
   }
 }
+for (const g of privateGuides) {
+  const outDir = join(WEB_DIR, "public", g.assets.replace(/^\//, ""));
+  for (const shot of g.shots) {
+    writes.push({ path: join(outDir, shot.file), data: readFileSync(join(SRC_DIR, g.slug, shot.file)) });
+  }
+}
 writes.push({ path: OUT_MODULE, data: Buffer.from(generated, "utf8") });
+writes.push({ path: OUT_PRIVATE_MODULE, data: Buffer.from(privateGenerated, "utf8") });
 
 // Files that are no longer generated — a renamed or removed step would otherwise linger in
-// public/ and be shipped forever. Only files under the guide folders this script owns.
+// public/ and be shipped forever. Only the directories this script owns are swept: one per public
+// guide, plus one per private guide's asset directory. Nothing else under public/ is touched.
 const stale = [];
+const ownedDirs = [
+  ...guides.map((g) => ({ dir: join(OUT_PUBLIC, g.slug), slug: g.slug, shots: g.shots })),
+  ...privateGuides.map((g) => ({
+    dir: join(WEB_DIR, "public", g.assets.replace(/^\//, "")),
+    slug: g.slug,
+    shots: g.shots,
+  })),
+];
 if (existsSync(OUT_PUBLIC)) {
   for (const slug of readdirSync(OUT_PUBLIC, { withFileTypes: true })) {
     if (!slug.isDirectory()) {
@@ -268,6 +366,13 @@ if (existsSync(OUT_PUBLIC)) {
       if (!wanted.has(f)) stale.push(join(OUT_PUBLIC, slug.name, f));
     }
     if (!guides.some((g) => g.slug === slug.name)) stale.push(join(OUT_PUBLIC, slug.name));
+  }
+}
+for (const owned of ownedDirs) {
+  if (!existsSync(owned.dir)) continue;
+  const wanted = new Set(owned.shots.map((s) => s.file));
+  for (const f of readdirSync(owned.dir)) {
+    if (!wanted.has(f)) stale.push(join(owned.dir, f));
   }
 }
 
@@ -282,7 +387,10 @@ if (CHECK) {
     console.error(`guides: out of date — run \`npm run guides:sync\`:\n  ${drift.join("\n  ")}`);
     process.exit(1);
   }
-  console.log(`guides: ${guides.length} guide(s) in sync (${guides.map((g) => g.slug).join(", ")})`);
+  console.log(
+    `guides: ${guides.length} guide(s) in sync (${guides.map((g) => g.slug).join(", ")})` +
+      (privateGuides.length > 0 ? ` + ${privateGuides.length} private (${privateGuides.map((g) => g.slug).join(", ")})` : ""),
+  );
   process.exit(0);
 }
 
@@ -303,6 +411,11 @@ for (const s of stale) {
   }
 }
 console.log(
-  `guides: wrote ${guides.length} guide(s) and ${writes.length - 1} screenshot(s) ` +
-    `→ src/lib/guides.gen.ts + public/guides/`,
+  `guides: wrote ${guides.length} guide(s) and ${writes.length - 2} screenshot(s) ` +
+    `→ src/lib/guides.gen.ts + public/guides/` +
+    (privateGuides.length > 0
+      ? `; ${privateGuides.length} private guide(s) → src/lib/guidesPrivate.gen.ts + ${privateGuides
+          .map((g) => `public${g.assets}/`)
+          .join(", ")}`
+      : ""),
 );

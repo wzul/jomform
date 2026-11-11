@@ -2559,15 +2559,37 @@ gate_failure_kind() {
 
 # ---- harness cache: gates whose inputs are a fixed FILE SET, not the diff --------
 #
-# `selftest` re-runs the harness's own suite and `monitor` re-runs the watchdog's.
-# Neither reads the product tree: their inputs are the scripts under test. Paying
-# them again on every card re-learns an answer that cannot have changed — measured
-# as 18% + 2% of a real 4,819s run, every card, all day.
+# `monitor` re-runs the watchdog's suite, whose inputs are the files under
+# deploy/monitoring. Paying it on every card re-learns an answer that cannot have
+# changed — measured as 2% of a real 4,819s run, every card, all day.
 #
-# The key is a sha256 over the INPUT GLOBS and the bash version, and nothing else,
-# so a changed harness INVALIDATES the entry by construction. There is no race in
-# which a stale pass can be served for changed bytes; the TTL below only stops a
-# cache directory that has stopped being maintained from serving forever.
+# `selftest` also re-runs the gate-runner's own suite, but that suite DOES read the
+# product tree, and the runner itself already says so: `--gate-deps` reports
+# `selftest: *` — "reads the whole checkout, cannot narrow". Its checks derive a
+# gate's claimed paths by grepping quoted repo-root-relative literals out of
+# api/ web/ scripts/ deploy/ (pw_derive_all: check 15d and the gate-INPUT pins in
+# 15e), read web/e2e specs and web/playwright.config.ts (check 39), sweep every
+# tracked file for the test-env advice (12c), and walk the files of every pw_sources
+# glob (15o). A key over the scripts alone therefore vouched for a tree no run had
+# observed: measured 2026-11-11, a tree whose scripts were byte-identical but whose
+# web/ carried a bare "docs/" literal — which REDS check 15d — was told `selftest`
+# PASS in 2s from a record observed on a different tree. The comment that used to
+# stand here claimed "Neither reads the product tree"; that was true of `monitor`
+# and false of `selftest`, and the false half is what served the stale pass.
+#
+# So a gate that reads the whole checkout declares the `:tree:` input. It puts a
+# sha256 of the tracked tree into the key — `git ls-files -s`: mode, blob, stage and
+# path, no absolute path, so another worktree holding the same bytes still hits.
+# The cache is not even CONSULTED when the tree is not clean (a tracked file that
+# differs from the index, or an untracked non-ignored file) or when REPO_ROOT is not
+# a git checkout, because a key that describes bytes the gate did not read is the
+# defect this input exists to close. `git ls-files -s` over this repo measured ~20ms
+# for 2,205 files, against the 505-529s the gate itself costs.
+#
+# The other gates' key is a sha256 over the INPUT GLOBS and the bash version, and
+# nothing else, so a changed harness INVALIDATES the entry by construction. The TTL
+# below only stops a cache directory that has stopped being maintained from serving
+# forever.
 #
 # A hit is recorded the way this harness already records every remembered
 # observation: `reused: true`, carrying the timestamp of the run that OBSERVED it
@@ -2576,19 +2598,46 @@ gate_failure_kind() {
 # Kill switch: PREFLIGHT_HARNESS_CACHE=0 runs the gate exactly as before.
 HARNESS_CACHE_TTL="${PREFLIGHT_HARNESS_CACHE_TTL:-604800}"   # 7 days
 
-hcached() {   # hcached <gate> <glob>... -- <cmd...>
+hcached() {   # hcached <gate> [:tree:] <glob>... -- <cmd...>
   local gate="$1"; shift
-  local globs=() _g _p _f=0 key="" hit_key hit_at hit_secs dir file tmp t0 t1 rc
-  while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do globs+=("$1"); shift; done
+  local globs=() _g _p _f=0 key="" hit_key hit_at hit_secs hit_basis basis=globs inputs_label
+  local tree_basis=0 tree_key="" dir file tmp t0 t1 rc
+  while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
+    if [ "$1" = ":tree:" ]; then tree_basis=1; basis=tree; else globs+=("$1"); fi
+    shift
+  done
   if [ "${1:-}" = "--" ]; then shift; fi
 
   # No inputs declared, or the cache is switched off: run it, untouched.
-  if [ "${#globs[@]}" -eq 0 ] || [ "${PREFLIGHT_HARNESS_CACHE:-1}" = "0" ]; then
+  if { [ "${#globs[@]}" -eq 0 ] && [ "$tree_basis" = 0 ]; } || [ "${PREFLIGHT_HARNESS_CACHE:-1}" = "0" ]; then
     "$@"; return $?
   fi
 
   dir="${PREFLIGHT_RESULT_DIR:-/var/lib/jomform/gate}/harness"
   file="$dir/$gate.json"
+
+  # The whole-checkout input. Any of these and the cache CANNOT vouch for this tree,
+  # so it is not consulted at all: a hit needs a key that describes the bytes below.
+  #   * REPO_ROOT is not a git checkout (a tarball install, the check-49 fixture);
+  #   * a tracked file differs from the index (`git grep` reads the WORKING TREE);
+  #   * an untracked, non-ignored file exists (check 39 globs web/e2e on disk).
+  # IGNORED files are outside this surface on purpose: `web/node_modules` and `.next`
+  # are ignored, and hashing them would make every worktree a miss.
+  # `git diff --quiet` is the PORCELAIN diff, not `diff-files`: it compares CONTENT,
+  # so a fresh `cp -a` of the same bytes (a different inode) still hits — measured,
+  # `diff-files` reported that copy as two modified files. A staged-but-uncommitted
+  # change is fine: the index IS the content `git grep` reads, and `ls-files -s`
+  # carries it.
+  if [ "$tree_basis" = 1 ]; then
+    if git -C "$REPO_ROOT" rev-parse --git-dir >/dev/null 2>&1 \
+       && git -C "$REPO_ROOT" diff --quiet 2>/dev/null \
+       && [ -z "$(git -C "$REPO_ROOT" ls-files --others --exclude-standard 2>/dev/null)" ]; then
+      tree_key=$(git -C "$REPO_ROOT" ls-files -s 2>/dev/null | sha256sum | cut -c1-32)
+    fi
+    if [ -z "$tree_key" ]; then
+      "$@"; return $?
+    fi
+  fi
 
   key=$(
     {
@@ -2609,6 +2658,9 @@ hcached() {   # hcached <gate> <glob>... -- <cmd...>
       # A glob that matched nothing must never look like a match that found nothing
       # to hash: the count is part of the key.
       printf 'inputs=%s\n' "$_f"
+      # `tree=` is part of the key material BY NAME, so a glob-keyed entry can never
+      # collide with a tree-keyed one.
+      if [ "$tree_basis" = 1 ]; then printf 'tree=%s\n' "$tree_key"; fi
       bash --version | head -1
     } 2>/dev/null | sha256sum | cut -c1-32
   )
@@ -2617,13 +2669,20 @@ hcached() {   # hcached <gate> <glob>... -- <cmd...>
     hit_key=$(sed -nE 's/^key=(.*)$/\1/p' "$file" | head -1)
     hit_at=$(sed -nE 's/^at=(.*)$/\1/p' "$file" | head -1)
     hit_secs=$(sed -nE 's/^seconds=(.*)$/\1/p' "$file" | head -1)
+    hit_basis=$(sed -nE 's/^basis=(.*)$/\1/p' "$file" | head -1)
     if [ "$hit_key" = "$key" ] && [ -n "$hit_at" ]; then
       # The TTL is read here, not from a file-level variable: this function must be
       # self-contained, because the self-test extracts it and calls it on its own.
       if [ $(( $(date +%s) - hit_at )) -lt "${HARNESS_CACHE_TTL:-${PREFLIGHT_HARNESS_CACHE_TTL:-604800}}" ]; then
-        echo "harness cache HIT: [$gate] the scripts under test are byte-identical (key $key)."
+        if [ "$hit_basis" = tree ]; then
+          echo "harness cache HIT: [$gate] the whole tracked tree is byte-identical (key $key)."
+          inputs_label=":tree: (every tracked file)"
+        else
+          echo "harness cache HIT: [$gate] the scripts under test are byte-identical (key $key)."
+          inputs_label="${globs[*]}"
+        fi
         echo "  observed pass ${hit_secs:-0}s on $(date -u -d "@$hit_at" '+%Y-%m-%dT%H:%M:%SZ'); nothing re-run for this tree."
-        echo "  standing on: $file (key $key, inputs: ${globs[*]})"
+        echo "  standing on: $file (key $key, inputs: $inputs_label)"
         # run() invokes the gate on the left of `| tee`, i.e. in a subshell, so a
         # variable set here cannot reach the recorder. The observation time is left in
         # a file keyed by the run pid (`$$` is the shell that started the pipeline),
@@ -2646,6 +2705,7 @@ hcached() {   # hcached <gate> <glob>... -- <cmd...>
         echo "key=$key"
         echo "at=$t1"
         echo "seconds=$((t1-t0))"
+        echo "basis=$basis"
         echo "globs=${globs[*]}"
         echo "bash=$(bash --version | head -1)"
       } > "$tmp" 2>/dev/null
@@ -4279,8 +4339,7 @@ selftest_run() {
   bash "$REPO_ROOT/scripts/preflight_test.sh"
 }
 run selftest "gate-runner self-test (empty run refused, missing prereq fails, no gate inventory drift)" \
-  hcached selftest "scripts/*.sh" "scripts/*.md" "GATE-INVENTORY.md" "gate-inventory/*" "deploy/monitoring/*" "docs/PREFLIGHT-REUSE.md" "AGENTS.md" \
-  -- selftest_run
+  hcached selftest :tree: -- selftest_run
 
 # The run reached the END of its inventory: this is the one write that says so.
 # Every earlier flush said `complete: false`, which is why a mid-run or killed

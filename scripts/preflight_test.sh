@@ -5323,13 +5323,20 @@ fi
 rm -rf "$r48_dir"
 
   # ---------------------------------------------------------------- 49
-  # The harness cache. `selftest` re-runs the gate-runner's own suite and `monitor`
-  # re-runs the watchdog's; neither reads the product tree, so paying them on every
-  # card re-learns an answer that cannot have changed (measured 18% + 2% of a real
-  # 4,819s run, every card). This check pins what makes the cache safe: a hit only
-  # while the scripts under test are byte-identical, a hit that SAYS it is a hit and
-  # leaves the observing run's time where the recorder can read it, a changed byte
-  # forcing a re-run, and a kill switch that restores the old behaviour.
+  # The harness cache. `monitor` re-runs the watchdog's suite, whose inputs are the
+  # files under deploy/monitoring; paying it on every card re-learns an answer that
+  # cannot have changed (measured 2% of a real 4,819s run, every card).
+  # `selftest` ALSO re-runs the gate-runner's own suite — and that suite READS THE
+  # PRODUCT TREE: check 15d/15e derive gates' claimed paths by grepping quoted
+  # repo-root-relative literals out of api/ web/ scripts/ deploy/, check 39 reads
+  # web/e2e specs and web/playwright.config.ts, check 12c sweeps every tracked file
+  # and 15o walks the files of every pw_sources glob. The runner itself classifies it
+  # `selftest: *` ("reads the whole checkout, cannot narrow") — measured 2026-11-11:
+  # a key over the scripts alone told a tree whose web/ carried a bare `"docs/"`
+  # literal (which REDS 15d) that `selftest` was PASS, in 2s, from another tree's
+  # record. So (a)-(f) pin the glob-keyed half, (g) pins the `:tree:` half — a MISS
+  # and a re-run when only web/ changes, with a mutated copy proving that comparison
+  # can go RED — and (h) pins the DECLARATION against the runner's own classifier.
   r49_dir="$(mktemp -d "${TMPDIR:-/tmp}/jf-hcache.XXXXXX")"
   mkdir -p "$r49_dir/repo/scripts" "$r49_dir/results"
   printf '#!/bin/sh\nexit 0\n' > "$r49_dir/repo/scripts/a.sh"
@@ -5389,6 +5396,103 @@ rm -rf "$r48_dir"
     else
       ok "check 49 — harness cache: runs once ($r49_c1) then hits without re-running ($r49_c2), says HIT, leaves the observation time, re-runs when a byte under test changes (run $r49_c3), obeys the kill switch (run $r49_c4), and hits for the same bytes in another absolute path (run $r49_c5)"
     fi
+  fi
+
+  # 49(g). THE TREE INPUT. `selftest` reads the product tree (15d/15e derive claims
+  # from quoted literals under api/ web/ scripts/ deploy/, 39 reads web/e2e and the
+  # playwright config, 12c sweeps every tracked file), so a key over the scripts alone
+  # can vouch for a tree it never observed. THE BITE IS THE SECOND HALF: the same
+  # fixture is driven through a COPY whose key material drops `tree=` — byte-for-byte
+  # the shipped defect — and that copy MUST serve the stale HIT (runs stay put after
+  # only web/ changed). If it stops doing so, this comparison is no longer about
+  # anything and is RED rather than quietly vacuous.
+  r49t="$r49_dir/tree"
+  mkdir -p "$r49t/base/scripts" "$r49t/base/web"
+  printf '#!/bin/sh\nexit 0\n' > "$r49t/base/scripts/a.sh"
+  printf 'export const area = "web/src";\n' > "$r49t/base/web/x.ts"
+  git -C "$r49t/base" init -q 2>/dev/null
+  git -C "$r49t/base" add -A 2>/dev/null
+  sed "/printf 'tree=%s/d" "$r49_dir/hcached.sh" > "$r49_dir/hcached.notree.sh"
+  r49t_ship=$(grep -cF "printf 'tree=%s" "$r49_dir/hcached.sh" 2>/dev/null || true)
+  r49t_mut=$(grep -cF "printf 'tree=%s" "$r49_dir/hcached.notree.sh" 2>/dev/null || true)
+
+  # r49_tree <hcached-file> <variant> -> "<n1>:<n2>:<n3>:<n4>:<n5>|<hit2>|<hit3>|<hit4>|<hit5>"
+  # Each variant gets its OWN copy of the fixture and its own scratch dir, so the two
+  # runs cannot see each other's record (nor leave an untracked file inside the tree,
+  # which would trip the dirty guard and turn both runs into misses).
+  r49_tree() {
+    cp -a "$r49t/base" "$r49t/run-$2" 2>/dev/null
+    mkdir -p "$r49t/scratch-$2" 2>/dev/null
+    REPO_ROOT="$r49t/run-$2" PREFLIGHT_RESULT_DIR="$r49t/scratch-$2/results" bash -c '
+      . "$1"
+      d="$2"; s="$3"; c="$s/count"; : > "$c"
+      _bump() { echo x >> "$c"; }
+      hcached probe :tree: -- _bump >/dev/null 2>&1
+      n1=$(wc -l < "$c")
+      hcached probe :tree: -- _bump > "$s/t2" 2>&1
+      n2=$(wc -l < "$c")
+      # The ONLY change is under web/: the scripts stay byte-identical.
+      printf "export const claim = \"docs/\";\n" >> "$d/web/x.ts"
+      git -C "$d" add -A
+      hcached probe :tree: -- _bump > "$s/t3" 2>&1
+      n3=$(wc -l < "$c")
+      # A working-tree edit that was never staged: the key cannot describe it.
+      printf "\n// a working-tree edit, never staged\n" >> "$d/web/x.ts"
+      hcached probe :tree: -- _bump > "$s/t4" 2>&1
+      n4=$(wc -l < "$c")
+      git -C "$d" checkout -- web/x.ts
+      cp -a "$d" "$4"
+      REPO_ROOT="$4"
+      hcached probe :tree: -- _bump > "$s/t5" 2>&1
+      n5=$(wc -l < "$c")
+      hit2=no; grep -q "harness cache HIT" "$s/t2" && hit2=yes
+      hit3=no; grep -q "harness cache HIT" "$s/t3" && hit3=yes
+      hit4=no; grep -q "harness cache HIT" "$s/t4" && hit4=yes
+      hit5=no; grep -q "harness cache HIT" "$s/t5" && hit5=yes
+      printf "%s:%s:%s:%s:%s|%s|%s|%s|%s\n" "$n1" "$n2" "$n3" "$n4" "$n5" "$hit2" "$hit3" "$hit4" "$hit5"
+    ' _ "$1" "$r49t/run-$2" "$r49t/scratch-$2" "$r49t/other-$2"
+  }
+  if [ "$r49t_ship" != 1 ] || [ "$r49t_mut" != 0 ]; then
+    bad "check 49 (g) cannot run: the stale-key mutation did not land — the \`tree=\` key material appears $r49t_ship time(s) in the shipped hcached and $r49t_mut time(s) in the mutated copy (expected 1 then 0), so the control below would be comparing a copy against itself"
+  else
+    r49t_got=$(r49_tree "$r49_dir/hcached.sh" ship)
+    r49t_bad=$(r49_tree "$r49_dir/hcached.notree.sh" mut)
+    if [ "$r49t_got" != "1:1:2:3:3|yes|no|no|yes" ]; then
+      bad "check 49 (g) — a \`:tree:\`-keyed gate must run once (1), HIT the same tree (1), MISS and RE-RUN when only web/ changes (want runs 2, hit no), refuse the cache on a dirty tree (want runs 3, hit no), and HIT the same bytes under another absolute path (want runs 3, hit yes); got [$r49t_got]"
+    elif [ "$r49t_bad" != "1:1:1:2:2|yes|yes|no|yes" ]; then
+      bad "check 49 (g) does NOT bite: the control copy whose key drops \`tree=\` must serve the STALE HIT when only web/ changed (want 1:1:1:2:2|yes|yes|no|yes), because that is the key shape this check exists to catch; got [$r49t_bad]"
+    else
+      ok "check 49 (g) BITES: a \`:tree:\`-keyed gate MISSES and re-runs when ONLY web/ changes while its scripts are byte-identical (runs 1 -> 2, no HIT), refuses the cache on a dirty tree (run 3), and still HITs the same bytes under another absolute path (run 3); the same fixture through a key without \`tree=\` serves that stale HIT (runs stay 1), so the measured false pass is RED here"
+    fi
+  fi
+
+  # 49(h). THE DECLARATION MUST FOLLOW THE CLASSIFIER — derived, not hand-listed.
+  #      `:tree:` is only safe where the runner itself says the gate reads the whole
+  #      checkout (`<gate>: *` in --gate-deps). A cached gate in that class without
+  #      `:tree:` is the defect; a cache key that can no longer see its `*` gate is
+  #      this pin going vacuous, and both are RED.
+  r49h_calls=0; r49h_star=""; r49h_missing=""
+  while IFS= read -r _line; do
+    _g=$(sed -nE 's/^[[:space:]]*hcached[[:space:]]+([A-Za-z0-9_-]+).*/\1/p' <<<"$_line")
+    [ -n "$_g" ] || continue
+    r49h_calls=$((r49h_calls+1))
+    if grep -qxF "$_g: *" <<<"$deps"; then
+      r49h_star="${r49h_star}${_g} "
+      case "$_line" in
+        *':tree:'*) : ;;
+        *) r49h_missing="${r49h_missing}${_g} " ;;
+      esac
+    fi
+  done < <(grep '^[[:space:]]*hcached[[:space:]]' "$PREFLIGHT")
+  r49h_sel=$(grep -F 'selftest: ' <<<"$deps" | sed -n '1p')
+  if [ "$r49h_calls" -eq 0 ]; then
+    bad "check 49 (h) cannot run: no \`hcached\` call site was found in preflight.sh, so the cache's declaration is untested"
+  elif [ -n "$r49h_missing" ]; then
+    bad "check 49 (h) — a gate the runner classifies \`*\` (reads the whole checkout, so a key over a fixed file set cannot vouch for it) is cached WITHOUT the \`:tree:\` input: [${r49h_missing% }]. Give its hcached call site \`:tree:\`, or the cache can serve a pass for a tree the gate never saw"
+  elif ! grep -qF ' selftest ' <<<" ${r49h_star} "; then
+    bad "check 49 (h) — no cached gate in the \`*\` class is \`selftest\` any more (--gate-deps: [$r49h_sel]), so this pin no longer guards the gate it was written for; re-read whether selftest may narrow now, and update this pin rather than leave it vacuous"
+  else
+    ok "check 49 (h) — every cached gate the runner classifies \`*\` declares \`:tree:\` ([${r49h_star% }] of $r49h_calls hcached call sites; \`monitor\`'s fixed file set stays glob-keyed), checked against --gate-deps rather than a list here"
   fi
   rm -rf "$r49_dir"
 

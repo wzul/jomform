@@ -2022,7 +2022,15 @@ export const DICT = {
   "fs.courierCallback": { en: "Callback URL to register", ms: "URL panggil balik untuk didaftarkan", zh: "需登记的授权回调地址", ta: "பதிவு செய்ய வேண்டிய அழைப்பு URL", ar: "رابط الاستدعاء المطلوب تسجيله" },
   "fs.courierConnectFailed": { en: "Could not connect this courier", ms: "Gagal menyambung pembekal ini", zh: "无法连接该快递", ta: "இந்தக் கூரியரை இணைக்க முடியவில்லை", ar: "تعذّر ربط مزود الشحن" },
   // landing
-  "land.badge": { en: "100% free · open source (MIT) · CHIP payments", ms: "100% percuma · sumber terbuka (MIT) · bayaran CHIP", zh: "100% 免费 · 开源 (MIT) · 代理原生支付", ta: "100% இலவசம் · திறந்த மூல (MIT) · முகவர் சார்ந்த பணம்", ar: "مجاني 100% · مفتوح المصدر (MIT) · مدفوعات ذكية" },
+  // The badge states the two claims that are true of the product without
+  // qualification: the price and the licence. It used to carry a third clause
+  // naming the payment processor, which made the product's one-line identity
+  // claim about one provider rather than about what JomForm costs and how it is
+  // licensed. The processor is still named where it is a fact — page metadata
+  // ("accept CHIP payments"), land.pricebody ("You pay CHIP's payment fee…") and
+  // /docs. licenseSurfaces.test.ts still requires MIT in every locale and
+  // "free" in English; both remaining claims satisfy it.
+  "land.badge": { en: "100% free · open source (MIT)", ms: "100% percuma · sumber terbuka (MIT)", zh: "100% 免费 · 开源 (MIT)", ta: "100% இலவசம் · திறந்த மூல (MIT)", ar: "مجاني 100% · مفتوح المصدر (MIT)" },
   "land.hero1": { en: "Sell online with", ms: "Jual secara online dengan", zh: "5 分钟建立订单表单", ta: "5 நிமிடங்களில் ஆர்டர் படிவம்", ar: "أنشئ نموذج طلب في 5 دقائق" },
   "land.hero2": { en: "beautiful order forms.", ms: "borang tempahan cantik.", zh: "通过 CHIP 收款", ta: "CHIP மூலம் பணம் வசூலிக்கவும்", ar: "اقبل المدفوعات عبر CHIP" },
   "land.hero3": { en: "Let an AI agent manage your store", ms: "Biarkan agent AI mengurus kedai anda", zh: "让 AI 代理管理您的商店", ta: "AI முகவர் உங்கள் கடையை நிர்வகிக்கட்டும்", ar: "دع الوكيل الذكي يدير متجرك" },

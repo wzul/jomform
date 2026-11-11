@@ -14,9 +14,20 @@ every feature end-to-end spec under `web/e2e/` that is neither an `a11y*` spec (
 `a11y` gate), a `builder-*` spec (the `e2e-builder` gate), nor a spec owned by another
 gate (`web/e2e/menu-checkout-option-group.spec.ts`, owned by `menufixture` and
 `testIgnore`d here — card `t_440c9417`) — playwright project `feature-core`,
-**317 tests in 61 files**: sales, chat, forms, form settings, settings/workspaces,
+**323 tests in 62 files**: sales, chat, forms, form settings, settings/workspaces,
 products, media, templates, deliveries, activity, landing, login, session, profile,
 docs and the cross-page presentation specs.
+
+The figure before that was **317 tests in 61 files**, which card `t_516bab9d` grew with
+`web/e2e/landing-usecases-mobile.spec.ts` — the 62nd FILE, 6 arms on the seven use-case
+cards of `/landing` at a real 390px viewport (isMobile/hasTouch/dpr 2): one arm per locale
+(en/ms/zh/ta/ar) asserting per card that it renders <= 55 words, a lead <= 20 words, four
+bullets of <= 5 words each, a height <= 460px, exactly one filled CTA and one guide link,
+no `Read the full … guide` sentence, and that the seven cards are within 10 words of each
+other; plus one arm on the block's one-action shape and the 390px no-pan. Measured with
+`cd web && ./node_modules/.bin/playwright test --project=feature-core --list`, which read
+**317 in 61** on this same tree before that spec existed, so the delta is exactly its 1
+file and 6 arms.
 
 THE SPEC THIS PROJECT DOES NOT OWN (card `t_440c9417`, option B: one owner per test).
 `web/e2e/menu-checkout-option-group.spec.ts` measures the menu checkout's option-group

@@ -2589,6 +2589,35 @@ export const DICT = {
   "admin.forbidden": { en: "You don't have permission to view the admin dashboard.", ms: "Anda tiada kebenaran untuk melihat papan pemuka admin.", zh: "您没有权限查看管理仪表板。", ta: "நிர்வாக டாஷ்போர்டைப் பார்க்க உங்களுக்கு அனுமதி இல்லை.", ar: "ليس لديك إذن لعرض لوحة تحكم الإدارة." },
   "admin.loadFail": { en: "We couldn't load the overview. Please try again.", ms: "Kami tidak dapat memuatkan ringkasan. Sila cuba lagi.", zh: "无法加载概览。请重试。", ta: "மேலோட்டத்தை ஏற்ற முடியவில்லை. மீண்டும் முயற்சிக்கவும்.", ar: "تعذّر تحميل النظرة العامة. يرجى المحاولة مرة أخرى." },
 
+  // ── Dormancy report (card t_94e5cca3, phase 1) ────────────────────────────
+  // Phase 1 of the three-phase dormancy policy: a READ-ONLY per-account report plus
+  // one reminder email. The copy below must never imply that anything is deleted or
+  // unpublished — phases 2 and 3 are separate decisions that have not been built.
+  "admin.dormTitle": { en: "Dormancy report", ms: "Laporan dormansi", zh: "休眠报告", ta: "செயலின்மை அறிக்கை", ar: "تقرير الخمول" },
+  "admin.dormHint": { en: "Which workspaces have gone quiet, and whether each one may be treated as dormant. Read-only: nothing here deletes, unpublishes or flags an account.", ms: "Ruang kerja mana yang sudah senyap, dan sama ada setiap satunya boleh dianggap dorman. Baca sahaja: tiada apa di sini memadam, menyahterbit atau menanda akaun.", zh: "哪些工作区已经没有动静，以及每个是否可以视为休眠。只读：此处不会删除、取消发布或标记任何账户。", ta: "எந்த பணியிடங்கள் அமைதியாகிவிட்டன, ஒவ்வொன்றையும் செயலற்றதாகக் கருதலாமா என்பதைக் காட்டுகிறது. படிக்க மட்டும்: இங்கு எதுவும் நீக்கப்படவோ வெளியீடு நீக்கப்படவோ குறிக்கப்படவோ இல்லை.", ar: "أي مساحات العمل أصبحت هادئة، وهل يمكن اعتبار كل منها خامدة. للقراءة فقط: لا شيء هنا يحذف أو يلغي نشر أو يضع علامة على أي حساب." },
+  "admin.dormDocs": { en: "Dormant workspaces and the retention policy", ms: "Ruang kerja dorman dan dasar penyimpanan", zh: "休眠工作区与保留政策", ta: "செயலற்ற பணியிடங்கள் மற்றும் தக்கவைப்புக் கொள்கை", ar: "مساحات العمل الخامدة وسياسة الاحتفاظ" },
+  "admin.dormCandidates": { en: "Candidates: {n}", ms: "Calon: {n}", zh: "候选：{n}", ta: "வேட்பாளர்கள்: {n}", ar: "المرشحون: {n}" },
+  "admin.dormExcluded": { en: "Excluded: {n}", ms: "Dikecualikan: {n}", zh: "已排除：{n}", ta: "விலக்கப்பட்டவை: {n}", ar: "المستبعدون: {n}" },
+  "admin.dormNudgeable": { en: "Reminders due: {n}", ms: "Peringatan perlu dihantar: {n}", zh: "待发提醒：{n}", ta: "அனுப்ப வேண்டிய நினைவூட்டல்கள்: {n}", ar: "التذكيرات المستحقة: {n}" },
+  "admin.dormTruncated": { en: "Showing the {n} most dormant accounts. The report is capped.", ms: "Menunjukkan {n} akaun paling dorman. Laporan ini dihadkan.", zh: "仅显示最休眠的 {n} 个账户。报告有上限。", ta: "மிகவும் செயலற்ற {n} கணக்குகள் காட்டப்படுகின்றன. அறிக்கை வரம்பிடப்பட்டுள்ளது.", ar: "يتم عرض أكثر {n} حساباً خمولاً. التقرير محدود." },
+  "admin.dormNone": { en: "No accounts to report.", ms: "Tiada akaun untuk dilaporkan.", zh: "没有需要报告的账户。", ta: "அறிக்கையிட கணக்குகள் இல்லை.", ar: "لا توجد حسابات للإبلاغ عنها." },
+  "admin.dormLoadFail": { en: "We couldn't load the dormancy report. Please try again.", ms: "Kami tidak dapat memuatkan laporan dormansi. Sila cuba lagi.", zh: "无法加载休眠报告。请重试。", ta: "செயலின்மை அறிக்கையை ஏற்ற முடியவில்லை. மீண்டும் முயற்சிக்கவும்.", ar: "تعذّر تحميل تقرير الخمول. يرجى المحاولة مرة أخرى." },
+  "admin.dormBucket": { en: "Bucket", ms: "Kumpulan", zh: "分组", ta: "குழு", ar: "الفئة" },
+  "admin.dormBucket.active": { en: "Active", ms: "Aktif", zh: "活跃", ta: "செயலில்", ar: "نشط" },
+  "admin.dormBucket.30": { en: "30 days", ms: "30 hari", zh: "30 天", ta: "30 நாட்கள்", ar: "30 يوماً" },
+  "admin.dormBucket.60": { en: "60 days", ms: "60 hari", zh: "60 天", ta: "60 நாட்கள்", ar: "60 يوماً" },
+  "admin.dormBucket.90": { en: "90 days", ms: "90 hari", zh: "90 天", ta: "90 நாட்கள்", ar: "90 يوماً" },
+  "admin.dormBucket.365": { en: "365 days", ms: "365 hari", zh: "365 天", ta: "365 நாட்கள்", ar: "365 يوماً" },
+  "admin.dormBucket.excluded": { en: "Excluded", ms: "Dikecualikan", zh: "已排除", ta: "விலக்கப்பட்டது", ar: "مستبعد" },
+  "admin.dormAccount": { en: "Account", ms: "Akaun", zh: "账户", ta: "கணக்கு", ar: "الحساب" },
+  "admin.dormCreated": { en: "Created", ms: "Dicipta", zh: "创建时间", ta: "உருவாக்கப்பட்டது", ar: "تاريخ الإنشاء" },
+  "admin.dormDays": { en: "{n} days quiet", ms: "{n} hari senyap", zh: "已 {n} 天无活动", ta: "{n} நாட்கள் அமைதி", ar: "{n} يوماً من الهدوء" },
+  "admin.dormFormsPublished": { en: "Forms online", ms: "Borang dalam talian", zh: "在线表单", ta: "இணையத்தில் உள்ள படிவங்கள்", ar: "النماذج المنشورة" },
+  "admin.dormSubmissions": { en: "Responses (90d)", ms: "Respons (90h)", zh: "回复（90 天）", ta: "பதில்கள் (90 நாட்கள்)", ar: "الردود (90 يوماً)" },
+  "admin.dormReason": { en: "Excluded because", ms: "Dikecualikan kerana", zh: "排除原因", ta: "விலக்கப்பட்டதற்கான காரணம்", ar: "سبب الاستبعاد" },
+  "admin.dormNoReason": { en: "None", ms: "Tiada", zh: "无", ta: "இல்லை", ar: "لا يوجد" },
+  "admin.dormSales": { en: "Sales (ever)", ms: "Jualan (keseluruhan)", zh: "销售（累计）", ta: "விற்பனைகள் (மொத்தம்)", ar: "المبيعات (الإجمالي)" },
+
   // ── In-app feedback (user surface + admin triage) ─────────────────────────
   // The nav link is deliberately NOT admin-gated: every signed-in user can
   // reach the feedback page, so these strings must read naturally to a merchant

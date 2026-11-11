@@ -98,6 +98,16 @@ therefore runs this gate SCOPED to the diff since the previous release tag:
   POSITIVE attribution. A changed path the map does not claim, a spec with no row, a
   change to `playwright.config.ts` / `web/e2e/*` helpers / the map itself, an empty
   diff, or a decision that selects ZERO specs all widen the run to the WHOLE family.
+  The ONE positively-attributed zero is a path the TREE derives to a route no feature
+  spec names (rule 6a, card `t_902bd1f7`): a new page, a screenshot under
+  `web/public/`, a module only such a page imports, or a `web/scripts/` file no npm
+  script in the build/start chain runs. The chain is `asset -> the page that names
+  its URL -> that page's route -> the specs whose own text names the route`, and
+  none means NOT RUN. It widens whenever the route is named by code serving a
+  DIFFERENT route, by an e2e helper, or cannot be spelled statically. `--check-map`
+  and `--self-test` (both run by the `speccounts` gate) re-read those rules against
+  the tree, including the bite arm that removes a spec's route literal and watches
+  that spec leave the selection.
 - the gate PRINTS its decision (`e2e-core: subset — 4/76 specs (matched
   web/src/app/sales/**)`, or `full — 76/76 specs (...)`), so a narrowed run can
   never be read as a full sweep. That is the same discipline as the

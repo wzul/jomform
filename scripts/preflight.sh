@@ -3355,7 +3355,13 @@ speccounts_run() {
   # NARROW by it on a `--for-diff` run, so a spec with no row (or a row whose glob
   # matches nothing in this tree) would either drop coverage or widen every run
   # forever with nobody able to see why. `--check-map` asserts both against the tree.
-  node "$REPO_ROOT/web/scripts/e2e-scope.mjs" --check-map --root "$REPO_ROOT"
+  node "$REPO_ROOT/web/scripts/e2e-scope.mjs" --check-map --root "$REPO_ROOT" || return 1
+  # And the matcher's own RULES, not just its data: `--self-test` is where the
+  # narrowing and every fallback to the whole family are asserted (including the
+  # derivation that reads a new page and its screenshots as "no spec names that
+  # route"), so a rule that stops biting is RED here instead of silently costing or
+  # over-running coverage. It reads nothing but this tree, so it is ~1s.
+  node "$REPO_ROOT/web/scripts/e2e-scope.mjs" --self-test
 }
 run speccounts "cd web && playwright test --project={a11y,feature-builder,feature-core} --list vs the counts GATE-INVENTORY.md quotes" speccounts_run
 

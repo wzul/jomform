@@ -2361,6 +2361,16 @@ export const DICT = {
   "sales.shipCourierFellBack": { en: "courier quote did not arrive, zone rate charged instead", ms: "sebut harga kurier tidak masuk, kadar zon dikenakan", zh: "快递未返回报价，改按区域费率收费", ta: "கூரியர் மதிப்பீடு வரவில்லை, மண்டலக் கட்டணம் வசூலிக்கப்பட்டது", ar: "لم يصل عرض سعر الشركة، وتم احتساب سعر المنطقة بدلاً منه" },
   "sales.discount": { en: "Discount", ms: "Diskaun", zh: "折扣", ta: "தள்ளுபடி", ar: "الخصم" },
   "sales.total": { en: "Total", ms: "Jumlah", zh: "合计", ta: "மொத்தம்", ar: "الإجمالي" },
+  // Card t_4ca2da1f: the buyer-borne processing fee and what the merchant nets.
+  // `sales.fee` is worded EXACTLY as the buyer's checkout row and the receipt's
+  // own line in every locale (api/internal/httpapi/formLang.go FeeLine), so the
+  // merchant and the buyer never see one charge called two things; the rate
+  // beside it is the API's frozen fee_rate_label. `sales.feeNet` is the drawer's
+  // net figure — the same words as the /docs/payment-fees gross-up table header.
+  // Pinned together by web/src/lib/salesFee.test.ts.
+  "sales.fee": { en: "Processing fee", ms: "Caj pemprosesan", zh: "手续费", ta: "செயலாக்கக் கட்டணம்", ar: "رسوم المعالجة" },
+  "sales.feeNet": { en: "You receive", ms: "Anda terima", zh: "您收到", ta: "நீங்கள் பெறுவது", ar: "تستلم" },
+  "sales.feeDocs": { en: "What the processing fee is and how the total is calculated", ms: "Apa itu caj pemprosesan dan bagaimana jumlah dikira", zh: "什么是手续费以及总额如何计算", ta: "செயலாக்கக் கட்டணம் என்ன, மொத்தம் எப்படிக் கணக்கிடப்படுகிறது", ar: "ما رسوم المعالجة وكيف يُحتسب الإجمالي" },
   "sales.buyerInfo": { en: "Buyer", ms: "Pembeli", zh: "买家信息", ta: "வாங்குபவர்", ar: "المشتري" },
   "sales.qty": { en: "Qty", ms: "Kuantiti", zh: "数量", ta: "அளவு", ar: "الكمية" },
   "sales.actions": { en: "Actions", ms: "Tindakan", zh: "操作", ta: "செயல்கள்", ar: "الإجراءات" },

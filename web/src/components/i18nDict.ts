@@ -52,6 +52,7 @@ export const LANDING_PAY_METHODS = ["FPX", "DuitNow QR", "VISA", "GrabPay", "Boo
  */
 export const LANDING_PAY_OPTIONS = [
   { id: "fpx", labelKey: "land.payfpx", descKey: "land.payfpxdesc" },
+  { id: "fpx_b2b1", labelKey: "land.payfpxb2b1", descKey: "land.payfpxb2b1desc" },
   { id: "duitnow_qr", labelKey: "land.paydnqr", descKey: "land.paydnqrdesc" },
   { id: "card", labelKey: "land.paycard", descKey: "land.paycarddesc" },
   { id: "ewallet", labelKey: "land.paywallet", descKey: "land.paywalletdesc" },
@@ -2110,13 +2111,18 @@ export const DICT = {
   "land.fmpay": { en: "Pay {amount}", ms: "Bayar {amount}", zh: "支付 {amount}", ta: "{amount} செலுத்து", ar: "ادفع {amount}" },
   /* card t_453489b9 — the demo's payment-method picker, mirroring the product's
      own picker (api/internal/httpapi/paymethod.go renders the same rows). The
-     labels are the four GROUPS: FPX and DuitNow QR are scheme names and read the
-     same in every locale; card and e-wallet are ordinary nouns. `land.payvia` is
-     the Pay button's second line. */
+     labels are the GROUPS, in the product's order: FPX, FPX B2B1, DuitNow QR, card
+     and e-wallet. FPX, FPX B2B1 and DuitNow QR are scheme names and read the same
+     in every locale; card and e-wallet are ordinary nouns. Card t_1d0198e3 split
+     FPX into its two products (B2C personal / B2B1 corporate) because each carries
+     its own fee — the demo shows both, exactly as the real picker does.
+     `land.payvia` is the Pay button's second line. */
   "land.paytitle": { en: "Payment method", ms: "Kaedah bayaran", zh: "付款方式", ta: "கட்டண முறை", ar: "طريقة الدفع" },
   "land.paypick": { en: "Choose one", ms: "Pilih satu", zh: "选择一项", ta: "ஒன்றைத் தேர்ந்தெடு", ar: "اختر واحدة" },
   "land.payfpx": { en: "FPX", ms: "FPX", zh: "FPX", ta: "FPX", ar: "FPX" },
-  "land.payfpxdesc": { en: "Online banking: Maybank2u, CIMB Clicks, RHB Now", ms: "Perbankan online: Maybank2u, CIMB Clicks, RHB Now", zh: "网上银行：Maybank2u、CIMB Clicks、RHB Now", ta: "ஆன்லைன் வங்கி: Maybank2u, CIMB Clicks, RHB Now", ar: "الخدمات المصرفية عبر الإنترنت: Maybank2u وCIMB Clicks وRHB Now" },
+  "land.payfpxdesc": { en: "Personal online banking: Maybank2u, CIMB Clicks, RHB Now", ms: "Perbankan online peribadi: Maybank2u, CIMB Clicks, RHB Now", zh: "个人网上银行：Maybank2u、CIMB Clicks、RHB Now", ta: "தனிநபர் ஆன்லைன் வங்கி: Maybank2u, CIMB Clicks, RHB Now", ar: "الخدمات المصرفية الشخصية عبر الإنترنت: Maybank2u وCIMB Clicks وRHB Now" },
+  "land.payfpxb2b1": { en: "FPX B2B1", ms: "FPX B2B1", zh: "FPX B2B1", ta: "FPX B2B1", ar: "FPX B2B1" },
+  "land.payfpxb2b1desc": { en: "Corporate online banking: for business accounts", ms: "Perbankan online korporat: untuk akaun perniagaan", zh: "企业网上银行：供公司账户使用", ta: "கார்ப்பரேட் ஆன்லைன் வங்கி: வணிகக் கணக்குகளுக்கு", ar: "الخدمات المصرفية للشركات: لحسابات الأعمال" },
   "land.paydnqr": { en: "DuitNow QR", ms: "DuitNow QR", zh: "DuitNow QR", ta: "DuitNow QR", ar: "DuitNow QR" },
   "land.paydnqrdesc": { en: "Scan with any bank app", ms: "Imbas dengan mana-mana aplikasi bank", zh: "用任何银行应用扫描", ta: "எந்த வங்கி செயலியிலும் ஸ்கேன் செய்யுங்கள்", ar: "امسح بأي تطبيق مصرفي" },
   "land.paycard": { en: "Debit / credit card", ms: "Kad debit / kredit", zh: "借记卡 / 信用卡", ta: "பற்று / கடன் அட்டை", ar: "بطاقة خصم / ائتمان" },

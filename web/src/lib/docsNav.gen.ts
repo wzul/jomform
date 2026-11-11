@@ -236,8 +236,8 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "section": "Sales & payments",
     "order": 17,
     "kind": "product",
-    "updated": "2026-11-10",
-    "digest": "a57029553825c960",
+    "updated": "2026-11-11",
+    "digest": "8379bddf273233a2",
     "guides": [
       "/docs/guides/payment-fees"
     ]

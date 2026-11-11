@@ -435,7 +435,7 @@ type setChipSettingsIn struct {
 	// break clients that follow the published docs.
 	Mode            string   `json:"mode,omitempty" jsonschema:"Ignored. Accepted for compatibility with older clients; the stored value is kept and no payment behaviour depends on it."`
 	EmailFallback   string   `json:"email_fallback,omitempty" jsonschema:"Fallback email when the buyer does not provide an email"`
-	MethodWhitelist []string `json:"payment_method_whitelist,omitempty" jsonschema:"List of payment methods, empty = all"`
+	MethodWhitelist []string `json:"payment_method_whitelist,omitempty" jsonschema:"List of CHIP payment methods, empty = all. fpx (FPX B2C, personal) and fpx_b2b1 (FPX B2B1, corporate) are two separate methods with their own fees."`
 }
 
 func (s *Server) setChipSettings(ctx context.Context, _ *mcp.CallToolRequest, in setChipSettingsIn) (*mcp.CallToolResult, map[string]any, error) {

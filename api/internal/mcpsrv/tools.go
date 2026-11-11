@@ -519,7 +519,7 @@ func (s *Server) registerTools() {
 	// the pass-on disclosure.
 	addTool(s, &mcp.Tool{
 		Name:        "get_payment_fees",
-		Description: "Read the processing fee rates per CHIP payment method (fpx, card, ewallet, duitnow_qr): active/not, fixed fee in SEN, percentage fee in BASIS POINTS (100 = 1%), and whether the account owner has given the disclosure acknowledgement. Without that acknowledgement the fee is not charged to the payer even if the rate is stored.",
+		Description: "Read the processing fee rates per CHIP payment method (fpx, fpx_b2b1, card, ewallet, duitnow_qr). fpx is FPX B2C and fpx_b2b1 is FPX B2B1: two products with their own rate. Each row gives active/not, fixed fee in SEN, percentage fee in BASIS POINTS (100 = 1%), and whether the account owner has given the disclosure acknowledgement. Without that acknowledgement the fee is not charged to the payer even if the rate is stored.",
 	}, s.getPaymentFees)
 	addTool(s, &mcp.Tool{
 		Name:        "set_payment_fees",

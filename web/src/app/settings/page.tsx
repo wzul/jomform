@@ -77,10 +77,12 @@ type FeeRateRow = {
   updated_by?: string;
 };
 
-// FEE_METHOD_NAMES are the buyer-facing names of the four storable methods. The
-// keys are the API's, never displayed raw to a merchant.
+// FEE_METHOD_NAMES are the buyer-facing names of the five storable methods. The
+// keys are the API's, never displayed raw to a merchant. fpx and fpx_b2b1 are two
+// rows (card t_1d0198e3): FPX B2C and FPX B2B1 carry different acquirer rates.
 const FEE_METHOD_NAMES: Record<string, string> = {
-  fpx: "FPX",
+  fpx: "FPX (B2C)",
+  fpx_b2b1: "FPX B2B1",
   card: "Card",
   ewallet: "e-Wallet",
   duitnow_qr: "DuitNow QR",
@@ -125,8 +127,11 @@ function loadStoredTab(): SettingsTab {
 }
 
 const METHODS = [
-  { id: "fpx", label: "FPX" },
-  { id: "fpx_b2b1", label: "FPX B2B1" },
+  // Card t_1d0198e3: FPX is TWO buyer choices at CHIP — B2C (personal) and B2B1
+  // (corporate) — with different fees, so the whitelist ticks them separately and
+  // the labels have to say which is which. An existing ["fpx"] keeps meaning B2C.
+  { id: "fpx", label: "FPX — personal online banking (B2C)" },
+  { id: "fpx_b2b1", label: "FPX B2B1 — corporate online banking" },
   { id: "card", label: "Card (Visa, Mastercard, Maestro)" },
   { id: "mpgs_google_pay", label: "Google Pay" },
   { id: "mpgs_apple_pay", label: "Apple Pay" },

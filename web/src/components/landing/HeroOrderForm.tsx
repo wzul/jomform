@@ -65,6 +65,7 @@ export default function HeroOrderForm() {
   // length and order against the options list it renders.
   const copy = [
     { label: t("land.payfpx"), desc: t("land.payfpxdesc") },
+    { label: t("land.payfpxb2b1"), desc: t("land.payfpxb2b1desc") },
     { label: t("land.paydnqr"), desc: t("land.paydnqrdesc") },
     { label: t("land.paycard"), desc: t("land.paycarddesc") },
     { label: t("land.paywallet"), desc: t("land.paywalletdesc") },

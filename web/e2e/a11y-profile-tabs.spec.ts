@@ -262,7 +262,7 @@ const BUNDLE = {
   product_analytics: [],
 };
 
-async function stubAPI(page: Page) {
+async function stubAPI(page: Page, device?: Record<string, unknown> | null) {
   const json = (body: unknown) => ({
     status: 200,
     contentType: "application/json",
@@ -282,9 +282,28 @@ async function stubAPI(page: Page) {
   await page.route(/(.*)\/api\/auth\/trust-status(\?.*)?$/, (r) => r.fulfill(json({ trusted: false })));
   // Registered last so it wins over the catch-all (Playwright resolves routes in
   // reverse registration order).
-  await page.route(/(.*)\/api\/auth\/connected-apps\/device\?user_code=.*$/, (r) =>
-    r.fulfill(json(DEVICE_CONSENT)),
-  );
+  //
+  // Card t_4f3ab16e: this stub now answers like the REAL handler instead of
+  // always returning the consent object. The code field is on the page even
+  // without `?user_code=`, so the spec has to be able to show BOTH answers a
+  // person can get: a known code resolves (any of its typed shapes, matching
+  // normalizeUserCode on the server) and an unknown one is a 404 that the page
+  // renders as "not valid or has expired". A stub that answered 200 to every
+  // string would make the invalid-state arm pass while the page was broken.
+  await page.route(/(.*)\/api\/auth\/connected-apps\/device(\?.*)?$/, (r) => {
+    if (r.request().method() !== "GET") return r.fulfill(json({}));
+    const code = (new URL(r.request().url()).searchParams.get("user_code") ?? "")
+      .replace(/[-\s]/g, "")
+      .toUpperCase();
+    if (code !== DEVICE_CONSENT.user_code.replace("-", "")) {
+      return r.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "this code is not valid" }),
+      });
+    }
+    return r.fulfill(json(device ?? DEVICE_CONSENT));
+  });
 }
 
 /**
@@ -425,9 +444,10 @@ async function openProfile(
   storage: Record<string, string>,
   expectTab: string,
   path = "/profile",
+  device?: Record<string, unknown> | null,
 ): Promise<TabState> {
   await freshState(page, storage);
-  await stubAPI(page);
+  await stubAPI(page, device);
   await page.setViewportSize({ width: PHONE_WIDTH, height: 800 });
   const response = await page.goto(path, { waitUntil: "domcontentloaded" });
   const status = response?.status() ?? 0;
@@ -699,6 +719,151 @@ test("the email link still opens the consent card after the page persisted Ident
   expectContract(s, "en", "mcp", "en ?tab=mcp over stored identity");
   await expect(page.locator("#prof-device-code")).toHaveValue(DEVICE_CONSENT.user_code);
 });
+
+// ─── THE OTHER ENTRY POINT: A CODE THE PERSON TYPES (card t_4f3ab16e) ───────
+//
+// THE DEFECT. The RFC 8628 consent card — code input, Check button, Approve /
+// Deny — was rendered inside `{(deviceCode || deviceConsent) && …}`, and
+// `deviceCode` was seeded ONLY from `?user_code=`. So on /profile?tab=mcp with no
+// code in the URL there was NO field to type a code into: the verification
+// endpoint an agent's "enter this code at jomform.com" points at did not exist.
+// Wan measured it on prod v1.40.0 ("lepas user masukkan alamat e-mail, xda input
+// fields pun untuk merchant masukkan code"). The arms below are the entry point
+// that was missing; the two above are the email's link, which must keep working.
+//
+// WHY THE ASSERTIONS ARE THE DEFECT AND NOT THE IMPLEMENTATION: the field has to
+// be PRESENT with nothing in the URL (arm 1), a code typed in any of the shapes a
+// person produces has to RESOLVE (arm 2, which reads the request URL the page
+// actually sent), a code that is unknown has to SAY SO with a next step (arm 3),
+// a string that cannot be a code must not reach the network at all (arm 4), and
+// the four states the card can be in each need words on screen (arm 5). Remove
+// the guard around the card — the exact reversion this card is about — and arm 1
+// fails on `#prof-device-code` being absent.
+test("with NO code in the URL the MCP tab still offers the field, and a typed code opens the card (en)", async ({
+  page,
+}) => {
+  const s = await openProfile(page, "en", { jf_lang: "en", jf_workspace: "demo" }, "mcp", "/profile?tab=mcp");
+  expectContract(s, "en", "mcp", "en ?tab=mcp (typed-code entry point)");
+
+  const input = page.locator("#prof-device-code");
+  await expect(input, "the code field must exist with no ?user_code= in the URL").toBeVisible();
+  await expect(input, "the field must be empty when nothing was prefilled").toHaveValue("");
+
+  // The sentence that tells a person who arrived WITHOUT a link what this panel
+  // is for. Without it the panel is an unexplained input.
+  await expect(
+    page.getByText(DICT["prof.deviceEmptyHint"].en, { exact: true }),
+    "the empty state does not name the flow",
+  ).toBeVisible();
+
+  // Nothing is resolved yet, so there is nothing to approve.
+  await expect(
+    page.getByRole("button", { name: DICT["prof.deviceApprove"].en, exact: true }),
+    "an Approve button is on screen before any code was looked up",
+  ).toHaveCount(0);
+
+  // The accessibility contract the card asks for: a label (its accessible name),
+  // a one-time-code hint for the platform's autofill, and a text input mode.
+  await expect(
+    page.getByLabel(DICT["prof.deviceEnterCode"].en, { exact: true }),
+    "the code input has no accessible name",
+  ).toHaveCount(1);
+  expect(await input.getAttribute("autocomplete"), "autoComplete must be one-time-code").toBe(
+    "one-time-code",
+  );
+  expect(await input.getAttribute("inputmode"), "inputMode must be text").toBe("text");
+
+  // TYPE it the way a person will — lower case, no dash — and press Enter, which
+  // must submit the form the field lives in (no button click).
+  const lookups: string[] = [];
+  page.on("request", (r) => {
+    const u = r.url();
+    if (u.includes("/api/auth/connected-apps/device?")) lookups.push(u);
+  });
+  await input.fill("kx9mx5bs");
+  await input.press("Enter");
+
+  await expect(
+    page.getByText(DEVICE_CONSENT.client, { exact: false }).first(),
+    "typing a valid code and pressing Enter did not open the consent card",
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: DICT["prof.deviceApprove"].en, exact: true }),
+    "the consent card is on screen but the Approve button is not",
+  ).toBeVisible();
+
+  // ONE lookup, and it carried the CANONICAL code: the lowercase, dashless input
+  // was normalised before it left the browser, which is what makes the server's
+  // hash find the row.
+  expect(lookups.length, `the page sent ${lookups.length} lookups, want exactly 1`).toBe(1);
+  expect(
+    new URL(lookups[0]).searchParams.get("user_code"),
+    "the lookup did not carry the canonical code",
+  ).toBe(DEVICE_CONSENT.user_code);
+});
+
+test("a code that is not valid says so and names the next step (en)", async ({ page }) => {
+  await openProfile(page, "en", { jf_lang: "en", jf_workspace: "demo" }, "mcp", "/profile?tab=mcp");
+  const input = page.locator("#prof-device-code");
+  await input.fill("ZZZZ-ZZZZ"); // a shape, but no such authorisation
+  await input.press("Enter");
+
+  await expect(
+    page.getByText(DICT["prof.deviceNotFound"].en, { exact: true }),
+    "an unknown code produced no message, or one that does not say what to do next",
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: DICT["prof.deviceApprove"].en, exact: true }),
+    "an unknown code still offers an Approve button",
+  ).toHaveCount(0);
+});
+
+test("a string that cannot be a code is refused without asking the server (en)", async ({ page }) => {
+  await openProfile(page, "en", { jf_lang: "en", jf_workspace: "demo" }, "mcp", "/profile?tab=mcp");
+  const lookups: string[] = [];
+  page.on("request", (r) => {
+    const u = r.url();
+    if (u.includes("/api/auth/connected-apps/device?")) lookups.push(u);
+  });
+  const input = page.locator("#prof-device-code");
+  await input.fill("abc");
+  await input.press("Enter");
+
+  await expect(
+    page.getByText(DICT["prof.deviceNotFound"].en, { exact: true }),
+    "a 3-character string was not reported as an unusable code",
+  ).toBeVisible();
+  await page.waitForLoadState("domcontentloaded");
+  expect(lookups.length, "a string that cannot be a code still cost a round trip").toBe(0);
+});
+
+// The four states, in the words the card promises. Each is the same page with a
+// different answer from the lookup, so a state that renders no sentence is red
+// here rather than silently blank on the panel.
+for (const [state, key] of [
+  ["approved", "prof.deviceApproved"],
+  ["denied", "prof.deviceDenied"],
+  ["expired", "prof.deviceExpired"],
+] as const) {
+  test(`a ${state} code says so, in words, with no Approve button (en)`, async ({ page }) => {
+    await openProfile(
+      page,
+      "en",
+      { jf_lang: "en", jf_workspace: "demo" },
+      "mcp",
+      "/profile?tab=mcp&user_code=KX9M-X5BS",
+      { ...DEVICE_CONSENT, state },
+    );
+    await expect(
+      page.getByText(DICT[key].en, { exact: true }),
+      `a ${state} code renders no sentence — the reader is left with a code field and no answer`,
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: DICT["prof.deviceApprove"].en, exact: true }),
+      `a ${state} code still offers an Approve button`,
+    ).toHaveCount(0);
+  });
+}
 
 test("a stored value that is NOT a tab falls back to a rendered tab (en)", async ({ page }) => {
   // A stale key, a hand-edited entry: the page must land on a tab it actually

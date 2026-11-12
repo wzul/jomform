@@ -2,7 +2,7 @@
 
 // Profile page — user identity & security (name, email, password, 2FA, passkeys),
 // organised into Identity / Security / Passkeys tabs.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { Shell } from "../../components/Shell";
@@ -15,6 +15,7 @@ import { isValidStepUpCode, stepUpRequired } from "../../lib/stepUp";
 import { apiErr } from "../../lib/apiErr";
 import { panelDomId, tabDomId, tabStop, tablistKeyDown } from "../../lib/tablist";
 import { resolveProfileTab, type ProfileTab } from "../../lib/profileTab";
+import { normalizeDeviceCode } from "../../lib/deviceCode";
 import {
   defaultDeviceScope,
   deviceDecisionBody,
@@ -198,6 +199,10 @@ export default function ProfilePage() {
   const [deviceCode, setDeviceCode] = useState("");
   const [deviceBusy, setDeviceBusy] = useState(false);
   const [deviceConsent, setDeviceConsent] = useState<DeviceConsent | null>(null);
+  // Card t_4f3ab16e: the RESULT of the last lookup, kept apart from
+  // `deviceConsent` because "nothing looked up yet" and "looked up, not a code
+  // we know" are two different screens and only the second one is a failure.
+  const [deviceLookup, setDeviceLookup] = useState<"idle" | "checking" | "invalid">("idle");
   // Card t_cf45b84c: the access level the person picked on the consent card.
   // Seeded from the client's REQUESTED scope by checkDevice below, not by this
   // initial value — the card is not rendered until a consent exists, and
@@ -358,12 +363,22 @@ export default function ProfilePage() {
     load();
   }
 
-  // The device-flow email links here with ?user_code=…, so the card opens already
-  // filled in. A code typed by hand follows the same path.
+  // Card t_4f3ab16e: the device code is now TYPED, not only followed from a
+  // link. `normalizeDeviceCode` accepts every shape a person produces
+  // ("kx9mx5bs", " KX9M-X5BS ", "KX9MX5BS") and the API re-normalises before it
+  // hashes (api/internal/httpapi/oauth_device.go normalizeUserCode), so the two
+  // halves agree on what the code is. A string that cannot be a code never
+  // leaves the browser; anything else is submitted, because only the server
+  // knows whether it is expired, denied or simply unknown.
   const checkDevice = useCallback(
     async (raw: string) => {
-      const code = raw.trim();
-      if (!code) return;
+      const code = normalizeDeviceCode(raw);
+      if (!code) {
+        setDeviceConsent(null);
+        setDeviceLookup("invalid");
+        return;
+      }
+      setDeviceLookup("checking");
       try {
         const r = await fetch(
           `/api/auth/connected-apps/device?user_code=${encodeURIComponent(code)}`,
@@ -371,6 +386,7 @@ export default function ProfilePage() {
         if (!r.ok) throw new Error(String(r.status));
         const d = (await r.json()) as DeviceConsent;
         setDeviceConsent(d);
+        setDeviceLookup("idle");
         // Card t_cf45b84c: the card opens on WHAT THE CLIENT ASKED FOR, never
         // silently read-only. Resolved per consent, so checking a second code
         // does not carry the previous card's choice over.
@@ -378,24 +394,36 @@ export default function ProfilePage() {
         setErr("");
       } catch {
         setDeviceConsent(null);
-        setErr(t("prof.deviceNotFound"));
+        setDeviceLookup("invalid");
       }
     },
-    [t],
+    [],
   );
 
+  // ENTRY POINT 1 — the link. The consent email (and the CLI's printed line)
+  // carries `?user_code=…`; it fills the field and resolves ONCE. This is also
+  // why the lookup is no longer driven by `useEffect(deviceCode)`: a typed code
+  // must not fire a request per keystroke.
+  const seededDeviceCode = useRef(false);
   useEffect(() => {
+    if (seededDeviceCode.current) return;
+    seededDeviceCode.current = true;
+    let uc = "";
     try {
-      const uc = new URLSearchParams(window.location.search).get("user_code");
-      if (uc) setDeviceCode(uc);
+      uc = new URLSearchParams(window.location.search).get("user_code") ?? "";
     } catch {
       // no window (SSR) — nothing to prefill
     }
-  }, []);
+    if (!uc) return;
+    setDeviceCode(uc);
+    void checkDevice(uc);
+  }, [checkDevice]);
 
-  useEffect(() => {
-    if (deviceCode) void checkDevice(deviceCode);
-  }, [deviceCode, checkDevice]);
+  // ENTRY POINT 2 — the person types the code the harness showed them.
+  function submitDeviceCode(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    void checkDevice(deviceCode);
+  }
 
   async function decideDevice(decision: "approve" | "deny") {
     setDeviceBusy(true); setMsg(""); setErr("");
@@ -403,10 +431,19 @@ export default function ProfilePage() {
       const r = await fetch("/api/auth/connected-apps/device", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // Card t_cf45b84c: the radio the person picked is sent as `scope`, so
-        // the credential the harness picks up is exactly that. Omitted on deny
-        // (there is nothing to grant) via lib/deviceScopeChoice.ts.
-        body: JSON.stringify(deviceDecisionBody(deviceCode, decision, deviceScope)),
+        // The code of the row ON SCREEN, never the raw field: the row is keyed on
+        // the hash of the canonical form, and the field can be edited after a
+        // lookup — approving must act on the authorisation the card describes.
+        // Card t_cf45b84c: the radio the person picked rides along as `scope`,
+        // so the credential the harness picks up is exactly that. Omitted on
+        // deny (there is nothing to grant) via lib/deviceScopeChoice.ts.
+        body: JSON.stringify(
+          deviceDecisionBody(
+            deviceConsent?.user_code ?? normalizeDeviceCode(deviceCode),
+            decision,
+            deviceScope,
+          ),
+        ),
       });
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
@@ -1143,35 +1180,65 @@ export default function ProfilePage() {
               </a>
             </h2>
 
-            {/* Card t_9a6cc85f: the RFC 8628 consent card. The device-flow email
-                links here with ?user_code=…, so a person who just asked an AI
-                harness to connect lands on a page that names the client, what it
-                will be allowed to do, and when the code expires — then approves
-                or denies. */}
-            {(deviceCode || deviceConsent) && (
-              <div className="mt-4 rounded-lg border border-[var(--jf-border)] bg-slate-50 p-4">
-                <h3 className="text-sm font-semibold">{t("prof.deviceTitle")}</h3>
-                <p className="mt-1 text-xs text-slate-500">{t("prof.deviceHelp")}</p>
-                <div className="mt-3 flex flex-wrap items-end gap-2">
-                  <label htmlFor="prof-device-code" className="text-xs font-medium text-slate-500">
-                    {t("prof.deviceEnterCode")}
-                  </label>
-                  <input
-                    id="prof-device-code"
-                    value={deviceCode}
-                    onChange={(e) => setDeviceCode(e.target.value)}
-                    autoComplete="one-time-code"
-                    spellCheck={false}
-                    className="rounded-md border border-[var(--jf-border)] bg-white px-2 py-1 font-mono text-sm tracking-widest"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void checkDevice(deviceCode)}
-                    className="jf-btn-ghost"
-                  >
-                    {t("prof.deviceCheck")}
-                  </button>
-                </div>
+            {/* Card t_9a6cc85f built the RFC 8628 consent card; card t_4f3ab16e
+                made it the VERIFICATION ENDPOINT. Before that the whole card —
+                code input included — lived behind `(deviceCode ||
+                deviceConsent)`, and `deviceCode` was seeded ONLY from
+                `?user_code=`, so a person whose harness printed a code had
+                nowhere to type it: the field they were told to fill in did not
+                exist on the page. The card now renders whenever the MCP tab is
+                open, the code field is always present, and the consent details
+                (client, scopes, expiry, Approve/Deny) still appear only after a
+                lookup resolves. Two entry points, one card: the email/CLI link
+                (which prefills and resolves immediately) and the typed code. */}
+            <div className="mt-4 rounded-lg border border-[var(--jf-border)] bg-slate-50 p-4">
+              <h3 className="text-sm font-semibold">{t("prof.deviceTitle")}</h3>
+              <p id="prof-device-help" className="mt-1 text-xs text-slate-500">
+                {deviceConsent ? t("prof.deviceHelp") : t("prof.deviceEmptyHint")}
+              </p>
+              <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={submitDeviceCode}>
+                <label htmlFor="prof-device-code" className="text-xs font-medium text-slate-500">
+                  {t("prof.deviceEnterCode")}
+                </label>
+                <input
+                  id="prof-device-code"
+                  value={deviceCode}
+                  onChange={(e) => {
+                    setDeviceCode(e.target.value);
+                    // Editing the field invalidates the last answer: a "not
+                    // valid" left under a corrected code reads as if the new one
+                    // had already been refused.
+                    if (deviceLookup === "invalid") setDeviceLookup("idle");
+                  }}
+                  autoComplete="one-time-code"
+                  inputMode="text"
+                  spellCheck={false}
+                  autoCapitalize="characters"
+                  placeholder="KX9M-X5BS"
+                  aria-describedby="prof-device-help"
+                  className="rounded-md border border-[var(--jf-border)] bg-white px-2 py-1 font-mono text-sm tracking-widest"
+                />
+                {/* No size/opacity utilities here: `.jf-btn-ghost` declares its
+                    own disabled treatment outside any @layer (globals.css), so a
+                    Tailwind utility on the same property can never paint.
+                    src/lib/ghostButtonInk.test.ts enforces that. */}
+                <button
+                  type="submit"
+                  disabled={deviceBusy || deviceLookup === "checking"}
+                  className="jf-btn-ghost"
+                >
+                  {deviceLookup === "checking" ? t("prof.deviceChecking") : t("prof.deviceCheck")}
+                </button>
+              </form>
+              {/* The answer to a lookup, announced to a screen reader. One of:
+                  nothing yet (the empty state above is the whole story), the
+                  code is not usable, or the consent details + the decision. */}
+              <div aria-live="polite">
+                {deviceLookup === "invalid" && (
+                  <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
+                    {t("prof.deviceNotFound")}
+                  </p>
+                )}
                 {deviceConsent && deviceConsent.state === "pending" && (
                   <div className="mt-3 rounded-lg border border-[var(--jf-border)] bg-white p-3">
                     <p className="text-sm">
@@ -1257,16 +1324,20 @@ export default function ProfilePage() {
                   </div>
                 )}
                 {deviceConsent && deviceConsent.state !== "pending" && (
-                  <p className="mt-2 text-xs text-slate-600">
+                  <p className="mt-3 rounded-md bg-white px-3 py-2 text-xs text-slate-600">
                     {deviceConsent.state === "approved"
                       ? t("prof.deviceApproved")
                       : deviceConsent.state === "denied"
                         ? t("prof.deviceDenied")
-                        : t("prof.deviceNotFound")}
+                        : deviceConsent.state === "expired"
+                          ? t("prof.deviceExpired")
+                          : deviceConsent.state === "used"
+                            ? t("prof.deviceUsed")
+                            : t("prof.deviceNotFound")}
                   </p>
                 )}
               </div>
-            )}
+            </div>
 
             {/* Issue #426: server URL in a dedicated, copyable code box
                 (full-width, wraps cleanly) instead of inline in a paragraph. */}

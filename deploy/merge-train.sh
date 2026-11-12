@@ -435,7 +435,11 @@ WM_LIB="$ROOT/deploy/web_modules.sh"
 . "$WM_LIB"
 
 seed_web_modules() {
-  [ -x "$CAND/web/node_modules/.bin/next" ] && return 0
+  # A SYMLINK is not an install — deploy/web_modules.sh's wm_have says the same. This
+  # short-circuit is the train's own copy of that question, and with `-x` alone it
+  # answered yes for a link (that is how a candidate seeded from a symlinked donor kept
+  # the link for the rest of the run and the model-id guard died walking it).
+  [ -x "$CAND/web/node_modules/.bin/next" ] && [ ! -L "$CAND/web/node_modules" ] && return 0
   ( WM_PROG=$PROG; WM_REPO=$ROOT; WM_CACHE_DIR="$WORK/web_modules" \
     WM_TEMPLATE="${TRAIN_NODE_MODULES:-}" WM_NPM_LOG="$WORK/npm.log" \
     WM_LAUNCH=("${LAUNCH[@]}"); wm_seed "$CAND" ) || return 1

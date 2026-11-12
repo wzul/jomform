@@ -37,6 +37,24 @@
 #           are NOT duplicated here; this case drives the refusal through the
 #           deploy call site, which is the only part they cannot see.
 #
+#   case F  THE RELEASE GATE'S CPU QUOTA, AS RECEIVED — not as written in the
+#           source. `systemd-run` is stubbed on PATH to RECORD the argv it is
+#           handed and then exec the wrapped command, so the assertion reads the
+#           scope the gate actually gets: `CPUQuota=400%` by default. The docker
+#           stub records the build argv, which must carry its OWN pinned
+#           `--cpu-quota 300000`: a second run with GATE_CPU_QUOTA=500% proves the
+#           build does not inherit it. This is the arm that fails on the pre-fix
+#           bytes (`GATE_CPU_QUOTA` 300%, build inheriting it).
+#   case G  THE INSTRUMENT'S OWN BITE for case F: the pre-fix quota pair is
+#           substituted back into the sandbox copy, and the case F assertions must
+#           then FAIL, naming CPUQuota=300% and the inherited build quota.
+#
+# `BITEPROOF_SHIP_FROM=<git-ref>` drives the sandbox cases against THAT revision's
+# `deploy/build-and-ship.sh` instead of the working tree's, so the pre-fix bytes can
+# be shown to red case F without editing or checking anything out. Case A needs the
+# shipped tree and case G needs the fixed bytes, so both report a loud skip in that
+# mode; every other case runs unchanged.
+#
 # WHAT IS REAL AND WHAT IS STUBBED, stated because it bounds the claim:
 #   * `deploy/build-and-ship.sh` is the SHIPPED bytes, copied into that case's
 #     sandbox and asserted sha-identical to the repo file. Cases B/C/D exercise
@@ -145,6 +163,52 @@ esac
 DOCKER_STUB
 chmod +x "$WORK/bin/docker"
 
+# ---- the systemd-run stub ------------------------------------------------------
+# `deploy/build-and-ship.sh` wraps the pre-build gate in
+# `systemd-run --scope -q -p CPUQuota=<quota>`. Stubbing it makes the harness
+# HERMETIC (no transient scope on the host, no dependence on systemd being present)
+# and, more importantly, RECORDS the scope the gate was actually handed — which is
+# the only way to assert a quota the script computes rather than one written on a
+# source line. The stub then execs the wrapped command, so a stubbed "gate" still
+# runs and its own exit status still decides the case.
+cat > "$WORK/bin/systemd-run" <<'SDR_STUB'
+#!/usr/bin/env bash
+set -uo pipefail
+log="${SDR_STUB_LOG:-/dev/null}"
+{ printf 'systemd-run'; printf ' [%s]' "$@"; printf '\n'; } >>"$log"
+# Drop systemd-run's own switches, then run what it was asked to run.
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --scope|--quiet|-q) shift ;;
+    -p|--property) shift 2 ;;
+    -p*) shift ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+done
+exec "$@"
+SDR_STUB
+chmod +x "$WORK/bin/systemd-run"
+
+# The bytes under test. Normally the SHIPPED file in this working tree; with
+# BITEPROOF_SHIP_FROM set, that git revision's copy — so the pre-fix default can be
+# shown to red case F without editing or checking anything out.
+SHIP_FROM="${BITEPROOF_SHIP_FROM:-}"
+ship_bytes() {
+  if [ -n "$SHIP_FROM" ]; then
+    git -C "$REPO_ROOT" show "$SHIP_FROM:$BUILD_SHIP" || return 1
+  else
+    cat "$REPO_ROOT/$BUILD_SHIP"
+  fi
+}
+# A ref that does not name the script would silently yield an EMPTY sandbox copy,
+# every case would then fail with an unrelated error and the run would be read as a
+# bite. Refuse it up front instead.
+if [ -n "$SHIP_FROM" ] && ! git -C "$REPO_ROOT" cat-file -e "$SHIP_FROM:$BUILD_SHIP" 2>/dev/null; then
+  echo "FAIL: BITEPROOF_SHIP_FROM=$SHIP_FROM does not name a $BUILD_SHIP — nothing here could be evidence about those bytes" >&2
+  exit 2
+fi
+
 # ---- the sandbox (cases B/C/D) -------------------------------------------------
 # A throwaway git repo holding the SHIPPED build-and-ship.sh plus stub scripts,
 # so "run the gate" is a recorded argv and nothing is built. LOCK_FILE and OUT_DIR
@@ -153,7 +217,7 @@ chmod +x "$WORK/bin/docker"
 make_sandbox() {
   local d="$1"
   mkdir -p "$d/scripts" "$d/deploy" "$d/api"
-  cp "$REPO_ROOT/$BUILD_SHIP" "$d/$BUILD_SHIP"
+  ship_bytes > "$d/$BUILD_SHIP"
   : > "$d/api/Dockerfile"
   # build-and-ship resolves its version through deploy/require-release-tag.sh, a CHILD process.
   # That rule (a deploy ships a TAGGED tree) is deploy/release_selftest.sh's subject, not this
@@ -243,24 +307,43 @@ make_tagged_tree() {
   printf '%s\n' "$d"
 }
 
-# run_sandbox <dir> <tag> <logfile> <argvlog> — run the shipped script in the sandbox.
+# run_sandbox <dir> <tag> <logfile> <argvlog> [NAME=VALUE ...] — run the shipped
+# script in the sandbox; the trailing assignments are extra environment for that run
+# (case F uses one to prove the build quota does not inherit the gate's).
 run_sandbox() {
-  local d="$1" tag="$2" log="$3" argvlog="$4" rc=0
-  ( cd "$d" && PATH="$WORK/bin:$PATH" \
+  local d="$1" tag="$2" log="$3" argvlog="$4"; shift 4
+  local rc=0
+  ( cd "$d" && env PATH="$WORK/bin:$PATH" \
       LOCK_FILE="$WORK/$tag.lock" OUT_DIR="$WORK/out" \
       DOCKER_STUB_LOG="$WORK/$tag.docker.log" \
+      SDR_STUB_LOG="$WORK/$tag.systemd.log" \
       PREFLIGHT_ARGV_LOG="$argvlog" \
-      bash "$d/$BUILD_SHIP" v9.9.9 >"$log" 2>&1 ) || rc=$?
+      "$@" bash "$d/$BUILD_SHIP" v9.9.9 >"$log" 2>&1 ) || rc=$?
   return "$rc"
 }
 
 argv_of() { [ -r "$1" ] && paste -sd' ' "$1" || printf '<no argv recorded>'; }
 show() { printf '        log: %s\n' "$1"; sed 's/^/          | /' "$1" | head -n 24; }
 
+# The quota the GATE was actually launched under: the `-p CPUQuota=<value>` the
+# systemd-run stub recorded, NOT the line in the source.
+sdr_quota() {
+  [ -r "$1" ] || return 0
+  sed -n 's/.*\[CPUQuota=\([^]]*\)\].*/\1/p' "$1" | head -n1
+}
+# The quota the BUILD was actually given: the value after `--cpu-quota` in the docker
+# stub's recorded `docker build` argv (docker wants microseconds per 100 ms period).
+docker_build_quota() {
+  [ -r "$1" ] || return 0
+  sed -n 's/^docker build //p' "$1" | tr ' ' '\n' \
+    | awk '/^--cpu-quota$/ { getline; print; exit }'
+}
+
 echo "biteproof: the deploy call site's per-tree record reuse"
 echo "  repo: $(pwd)"
 echo "  head: $(git rev-parse --short HEAD)"
 echo "  ship: $BUILD_SHIP (sha256 ${WANT_SHIP:0:12})"
+[ -z "$SHIP_FROM" ] || echo "  bytes under test: $SHIP_FROM:$BUILD_SHIP (BITEPROOF_SHIP_FROM) — case A needs the shipped tree and case G needs the fixed bytes, so both skip"
 echo "---"
 
 # ============================================================================
@@ -289,6 +372,9 @@ echo "---"
 # bytes this harness reports" is measured rather than assumed.
 # ============================================================================
 echo "== case A: a full-green record does not join the gate pool (real scripts, timing) =="
+if [ -n "$SHIP_FROM" ]; then
+  printf '  skip case A — BITEPROOF_SHIP_FROM=%s drives this run against another revision'"'"'s bytes; case A measures the SHIPPED tree and writes a real record\n' "$SHIP_FROM"
+else
 CA="$WORK/caseA"; mkdir -p "$CA/store"
 CLEAN=1
 [ -z "$(git status --porcelain)" ] || CLEAN=0
@@ -450,6 +536,7 @@ else
   # sandbox cases (their stubs ignore them, but a leak would be invisible).
   unset PREFLIGHT_RESULT_DIR PREFLIGHT_REUSE_REPO
 fi
+fi
 
 # ============================================================================
 # case B — NO record: the FULL gate runs, and is labelled a full run
@@ -550,6 +637,100 @@ else
 fi
 
 # ============================================================================
+# case F — the quota the gate ACTUALLY receives, and the build's own pinned quota
+#
+# Nothing here reads a source line: `systemd-run` is a stub on PATH that records the
+# argv it is handed (then execs it), and `docker` is the stub above that records
+# `docker build ...`. So the asserted values are the ones the shipped script
+# COMPUTED at run time. The release is the one run that always selects the full
+# inventory, which includes the three browser gates preflight.sh starts CONCURRENTLY
+# — a 300% gate there is a measured false red (card t_d1bc5164: a11y FAIL 1014s/817s
+# at 300%, GREEN at 400% on the same tree 7670267d7), so the arm pins 400% and, in
+# the second run, proves the BUILD did not move with it.
+# ============================================================================
+echo "== case F: the gate's scope is CPUQuota=400% and the docker build keeps --cpu-quota 300000, AS RECEIVED =="
+SF="$WORK/sandboxF"; make_sandbox "$SF"
+F_RC=0; run_sandbox "$SF" caseF "$WORK/caseF.log" "$WORK/caseF.argv" || F_RC=$?
+F_QUOTA="$(sdr_quota "$WORK/caseF.systemd.log")"
+F_BUILD="$(docker_build_quota "$WORK/caseF.docker.log")"
+if [ "$F_RC" -ne 0 ]; then
+  bad "case F — the sandbox run exited $F_RC (the gate stub is green, so a non-zero exit is the call site failing)"; show "$WORK/caseF.log"
+elif [ "$F_QUOTA" != "400%" ]; then
+  bad "case F — the gate was launched under CPUQuota=[${F_QUOTA:-<none recorded>}], want 400% ($([ -r "$WORK/caseF.systemd.log" ] && head -n1 "$WORK/caseF.systemd.log" || echo 'the systemd-run stub never ran'))"
+elif [ "$F_BUILD" != "300000" ]; then
+  bad "case F — the docker build was given --cpu-quota=[${F_BUILD:-<none recorded>}], want 300000 (300%, its own measured value — the build must not move with the gate)"
+else
+  ok "case F — AS RECEIVED: gate scope [$(head -n1 "$WORK/caseF.systemd.log" | sed 's/^systemd-run //')] and [$(sed -n 's/^docker build //p' "$WORK/caseF.docker.log" | head -n1 | cut -c1-60)…]"
+fi
+# The build quota must be INDEPENDENT of the gate's: the pre-fix code set
+# BUILD_CPU_QUOTA from GATE_CPU_QUOTA, so bumping the gate silently moved the build.
+F2_RC=0; run_sandbox "$SF" caseF2 "$WORK/caseF2.log" "$WORK/caseF2.argv" "GATE_CPU_QUOTA=500%" || F2_RC=$?
+F2_QUOTA="$(sdr_quota "$WORK/caseF2.systemd.log")"
+F2_BUILD="$(docker_build_quota "$WORK/caseF2.docker.log")"
+if [ "$F2_RC" -ne 0 ]; then
+  bad "case F — the GATE_CPU_QUOTA=500% run exited $F2_RC"; show "$WORK/caseF2.log"
+elif [ "$F2_QUOTA" != "500%" ]; then
+  bad "case F — with GATE_CPU_QUOTA=500% the gate was launched under [${F2_QUOTA:-<none recorded>}]: the override does not reach the scope"
+elif [ "$F2_BUILD" != "300000" ]; then
+  bad "case F — with GATE_CPU_QUOTA=500% the BUILD moved to --cpu-quota=[${F2_BUILD:-<none recorded>}]: the build inherits the gate's quota instead of keeping its pinned 300%"
+else
+  ok "case F — build quota is INDEPENDENT: GATE_CPU_QUOTA=500% moved the gate scope to CPUQuota=500% and left the build at --cpu-quota 300000"
+fi
+
+# ============================================================================
+# case G — the instrument's OWN bite for case F: the pre-fix quota pair must
+# violate it. Without this, case F could be passing because it reads something
+# other than the scope the gate was handed.
+# ============================================================================
+echo "== case G: instrument bite — the pre-fix quota pair (300% gate, build inheriting it) violates case F =="
+if [ -n "$SHIP_FROM" ]; then
+  printf '  skip case G — this run is already driven by BITEPROOF_SHIP_FROM=%s (pre-fix bytes); case F above is the red proof\n' "$SHIP_FROM"
+else
+SG="$WORK/sandboxG"; make_sandbox "$SG"
+# THE SABOTAGE, on the SHIPPED bytes (a copy): put back the pre-fix pair — a 300%
+# gate default and a build that inherits whatever the gate is. Both substitutions are
+# verified before the run, so a sabotage that cannot land is reported as a broken
+# instrument instead of silently passing.
+awk '
+  index($0, "GATE_CPU_QUOTA=\"${GATE_CPU_QUOTA-400%}\"") == 1 { print "GATE_CPU_QUOTA=\"${GATE_CPU_QUOTA-300%}\""; g=1; next }
+  index($0, "BUILD_CPU_QUOTA=\"${BUILD_CPU_QUOTA-300%}\"") == 1 { print "BUILD_CPU_QUOTA=\"${BUILD_CPU_QUOTA-${GATE_CPU_QUOTA:-}}\""; b=1; next }
+  { print }
+  END { exit !(g && b) }
+' "$SG/$BUILD_SHIP" > "$SG/ship.mut"
+if ! grep -qF 'GATE_CPU_QUOTA="${GATE_CPU_QUOTA-300%}"' "$SG/ship.mut" \
+   || ! grep -qF 'BUILD_CPU_QUOTA="${BUILD_CPU_QUOTA-${GATE_CPU_QUOTA:-}}"' "$SG/ship.mut"; then
+  bad "case G — the pre-fix quota pair did not land in the sandbox copy (the quota lines changed shape), so this case proves nothing"
+else
+  mv "$SG/ship.mut" "$SG/$BUILD_SHIP"
+  # The sandbox is its own repo and build-and-ship refuses a dirty tree, so the
+  # mutation must be committed THERE before the run.
+  git -C "$SG" -c user.email=bite@example.invalid -c user.name=biteproof commit -q -am "case G mutant: pre-fix quotas"
+  G_RC=0; run_sandbox "$SG" caseG "$WORK/caseG.log" "$WORK/caseG.argv" || G_RC=$?
+  G_QUOTA="$(sdr_quota "$WORK/caseG.systemd.log")"
+  if [ "$G_RC" -ne 0 ]; then
+    bad "case G — the mutated sandbox exited $G_RC, so the verdict cannot be attributed to the quota"; show "$WORK/caseG.log"
+  elif [ "$G_QUOTA" = "400%" ]; then
+    bad "case G — with the pre-fix default the gate scope still recorded CPUQuota=400%: case F does not read the quota the gate receives, so it could pass vacuously"
+  elif [ "$G_QUOTA" != "300%" ]; then
+    bad "case G — the sabotage yielded CPUQuota=[${G_QUOTA:-<none recorded>}], not the pre-fix 300%, so it is not the mutation this case claims"
+  else
+    ok "case G — INSTRUMENT BITES on the gate quota: the pre-fix default launches the gate under CPUQuota=300%, the exact value case F rejects"
+  fi
+  G2_RC=0; run_sandbox "$SG" caseG2 "$WORK/caseG2.log" "$WORK/caseG2.argv" "GATE_CPU_QUOTA=500%" || G2_RC=$?
+  G2_BUILD="$(docker_build_quota "$WORK/caseG2.docker.log")"
+  if [ "$G2_RC" -ne 0 ]; then
+    bad "case G — the mutated GATE_CPU_QUOTA=500% run exited $G2_RC"; show "$WORK/caseG2.log"
+  elif [ "$G2_BUILD" = "300000" ]; then
+    bad "case G — with the pre-fix inheritance a 500% gate still gave the build 300000: case F's independence assertion does not discriminate"
+  elif [ "$G2_BUILD" != "500000" ]; then
+    bad "case G — the mutated run gave the build --cpu-quota=[${G2_BUILD:-<none recorded>}], not the inherited 500000"
+  else
+    ok "case G — INSTRUMENT BITES on the build pin: with the pre-fix inheritance GATE_CPU_QUOTA=500% also moves the build to --cpu-quota 500000, the value case F rejects"
+  fi
+fi
+fi
+
+# ============================================================================
 # integrity — the shipped bytes were not touched by this run
 # ============================================================================
 echo "== integrity: the shipped build-and-ship.sh is byte-identical after the run =="
@@ -562,7 +743,7 @@ fi
 
 echo "---"
 if [ "$FAIL" -eq 0 ]; then
-  echo "biteproof: $PASS checks passed, 0 failed — the deploy call site's reuse plumbing BITES: a full-green record skips the gate pool (no slot taken, 0 gates, seconds), a missing / partial / refused record still gates in full, a partial record re-runs only the unvouched gates, and each case reports which gates were remembered rather than run"
+  echo "biteproof: $PASS checks passed, 0 failed — the deploy call site's reuse plumbing BITES: a full-green record skips the gate pool (no slot taken, 0 gates, seconds), a missing / partial / refused record still gates in full, a partial record re-runs only the unvouched gates, each case reports which gates were remembered rather than run, and the gate is launched under CPUQuota=400% with the docker build kept at its own pinned 300% (both read from stub-recorded argv, and the pre-fix quotas are shown to violate that)"
 else
   echo "biteproof: $PASS passed, $FAIL failed — the deploy call site does NOT hold something it claims to"
 fi

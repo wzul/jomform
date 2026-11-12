@@ -196,9 +196,19 @@ type menuTheme struct {
 	// Subtitle is the optional location line (workspace contact address).
 	Subtitle string
 	// PrimaryColor is the accent (hex, e.g. "#4f46e5"). Empty = default.
-	PrimaryColor string
-	// BackgroundColor is the page background (hex). Empty = default.
-	BackgroundColor string
+	//
+	// Typed template.CSS, not string, because it is interpolated as a CSS VALUE
+	// inside the page's <style> block. In CSS text state html/template runs
+	// cssValueFilter over any plain string, which percent-encoded `#4f46e5` to
+	// `%234f46e5` — not a declaration, so the browser DROPPED every themed rule
+	// and the Pay button lost its background (card t_2fdbde0d); an `rgb(...)`
+	// value was replaced by the ZgotmplZ sentinel. themeCSSValue() is the same
+	// helper the block renderer uses, and it carries the `</style` breakout
+	// guard that verbatim emission requires.
+	PrimaryColor template.CSS
+	// BackgroundColor is the page background (hex). Empty = default. Same CSS
+	// context and same typing as PrimaryColor.
+	BackgroundColor template.CSS
 	// LogoURL is an optional brand logo.
 	LogoURL string
 }
@@ -474,7 +484,7 @@ var menuPageTmpl = template.Must(template.New("workspace-menu").
      <select> (a select cannot legally live inside a <button>), so the card
      keeps its own wrapper for the quantity badge and the selector sits under
      it, full width.
-     The class names are MENU-OWNED (mvar*/mvarstock), never the bare
+     The class names are MENU-OWNED (mvar… and mvarstock), never the bare
      select.v/.varwrap the ordinary form block renderer uses: both scripts
      match on a class, so a shared name makes each script see the other's
      selectors when the two surfaces ever share one document (an embed or
@@ -1828,10 +1838,10 @@ func (h *PublicHandlers) formMenuTheme(f *dbstore.Form, st *dbstore.WorkspaceSet
 	if f != nil {
 		th.Hero = f.Title
 		if v, ok := f.Theme["primary"].(string); ok {
-			th.PrimaryColor = strings.TrimSpace(v)
+			th.PrimaryColor = themeCSSValue(v)
 		}
 		if v, ok := f.Theme["background"].(string); ok {
-			th.BackgroundColor = strings.TrimSpace(v)
+			th.BackgroundColor = themeCSSValue(v)
 		}
 		if v, ok := f.Theme["logo_url"].(string); ok {
 			th.LogoURL = strings.TrimSpace(v)

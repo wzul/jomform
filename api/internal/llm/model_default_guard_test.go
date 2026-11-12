@@ -36,6 +36,14 @@
 //     recorded on the card: after a `npm run build`, Turbopack caches the build
 //     shell's own environment (ANTHROPIC_MODEL, BRANCH) into `.next/cache`, which
 //     is a harness artefact rather than a shipped id;
+//   - a SYMLINK is never descended into (filepath.Walk lstat's every entry, so a
+//     directory reached through a link is not a directory to it). A link NAMED for
+//     a skipped tree — a dev worktree's hand-linked `web/node_modules` is the
+//     measured case (card t_f7430361) — is skipped by that same name rule; any
+//     other link to a directory, and a broken link, is REFUSED BY NAME with its
+//     target, because reading it returned EISDIR and aborted the whole guard while
+//     dropping it would narrow the scan. A link to a regular FILE is read through,
+//     as it always was;
 //   - EVERY remaining file is READ. There is no extension whitelist, so a shape
 //     nobody thought of (`.mjs`, `.txt`, `.py`, `.mod`, `.sum`, an extensionless
 //     Dockerfile, a file with no extension at all) is read by default. The only
@@ -748,6 +756,186 @@ func TestScanSeesTheShapesTheOldWhitelistCouldNot(t *testing.T) {
 	}
 }
 
+// TestScanTreatsASymlinkedSkippedTreeAsSkipped pins the SECOND way this guard
+// died on a tree it should have judged (card t_f7430361): `web/node_modules` as a
+// SYMLINK.
+//
+// filepath.Walk lstats every entry, so a directory reached through a link is not
+// a directory to it — the `node_modules` arm of skipDirs never fired, the entry
+// fell through to os.ReadFile, and that returns EISDIR:
+//
+//	walk <tree> for model ids: read <tree>/web/node_modules: is a directory
+//
+// which aborts both repo-wide guards within seconds of starting, with a message that reads like a
+// broken guard and names no product defect. It is not academic: a dev worktree
+// symlinks its node_modules by hand to skip an ~81s `npm ci` (the same shortcut
+// whose other symptom is Turbopack panicking at `next dev`), and a hand-linked
+// tree is not a seeded one, so deploy/web_modules.sh refusing a symlinked donor
+// (card t_eaf5edd4) never sees it.
+//
+// The fixture is a scratch tree, never the repo: a symlink written into the repo
+// would make the guard's own subject a permanent red. It is deliberately SMALL and
+// the link's TARGET is a second temp dir holding a retired id, so the test proves
+// three things at once:
+//
+//  1. the walk finishes (on the pre-fix bytes this call itself Fatals with the
+//     EISDIR line above — that is the red this test exists to remove);
+//  2. the tree behind the link is NOT judged — its bytes are another tree's, and
+//     following the link is the one thing the fix must not do;
+//  3. the walk keeps going: a file BEFORE the link and one AFTER it are both
+//     read. `filepath.SkipDir` returned for a NON-directory entry skips the rest
+//     of the containing directory, so answering the link with SkipDir would drop
+//     `web/zz_after_the_link.ts` while still passing (1) and (2) — the sibling is
+//     what catches that.
+func TestScanTreatsASymlinkedSkippedTreeAsSkipped(t *testing.T) {
+	root := t.TempDir()
+	// The far side of the link: a node_modules-shaped tree with a retired id in
+	// it, i.e. exactly the id the scan WOULD report if it followed the link.
+	outside := t.TempDir()
+	dead := retiredModelFamily + ":0731"
+	if err := os.MkdirAll(filepath.Join(outside, "left-pad"), 0o755); err != nil {
+		t.Fatalf("prepare the linked tree: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "left-pad", "index.js"),
+		[]byte("module.exports = '"+dead+"';\n"), 0o644); err != nil {
+		t.Fatalf("write the linked tree's fixture: %v", err)
+	}
+
+	if err := os.MkdirAll(filepath.Join(root, "web"), 0o755); err != nil {
+		t.Fatalf("prepare fixture tree: %v", err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "web", "node_modules")); err != nil {
+		t.Fatalf("link the fixture node_modules: %v", err)
+	}
+	before := filepath.Join(root, "web", "app.ts")
+	after := filepath.Join(root, "web", "zz_after_the_link.ts")
+	if err := os.WriteFile(before, []byte("// the default model: "+workingModel+"\n"), 0o644); err != nil {
+		t.Fatalf("write the file before the link: %v", err)
+	}
+	if err := os.WriteFile(after, []byte("// the drafter calls gemini-pro\n"), 0o644); err != nil {
+		t.Fatalf("write the file after the link: %v", err)
+	}
+
+	hits, read, skipped := readTokenFiles(t, root)
+
+	if read != 2 {
+		var got []string
+		for rel := range hits {
+			got = append(got, rel)
+		}
+		sort.Strings(got)
+		t.Fatalf("the scan read %d files under a tree with two real files and one symlinked tree, want 2 — "+
+			"the link is not shipped source and the files beside it are (skipped %d, hits %v)", read, skipped, got)
+	}
+	if skipped != 0 {
+		t.Errorf("the scan skipped %d files, want 0: the link is a TREE, so it is never walked at all and "+
+			"must not be counted as a skipped file", skipped)
+	}
+	if len(hits) != 2 {
+		t.Fatalf("the scan reported %d files, want exactly the 2 beside the link: %v — a third means the "+
+			"walk read through the symlink into another tree's bytes", len(hits), hits)
+	}
+	for rel := range hits {
+		if strings.Contains(rel, "node_modules") {
+			t.Errorf("the scan judged %s, which lives behind a symlink — its bytes belong to the tree the "+
+				"link points at (%s), so the verdict would depend on a tree this checkout does not own",
+				rel, outside)
+		}
+	}
+	if why, ok := hits["web/app.ts"][workingModel]; !ok || why != "" {
+		t.Errorf("web/app.ts (the file BEFORE the link) was not read, or its %q was not classified as the "+
+			"shipped default (got %v) — the walk stopped early", workingModel, hits["web/app.ts"])
+	}
+	if why, ok := hits["web/zz_after_the_link.ts"]["gemini-pro"]; !ok || why == "" {
+		t.Fatalf("web/zz_after_the_link.ts (the file AFTER the link) was not judged as a stray id "+
+			"(got %v) — a skip that answers the link with filepath.SkipDir silently drops the REST of the "+
+			"containing directory, which narrows the scan exactly like the extension whitelist did", hits["web/zz_after_the_link.ts"])
+	}
+}
+
+// TestScanRefusesASymlinkedTreeItCannotJudgeByName pins the OTHER half of the
+// symlink rule (card t_f7430361): a link the skip list does not name is not read
+// (the EISDIR abort) and not silently dropped (which would narrow the scan), it is
+// REFUSED by name with its target. Neither case can be a skipped-name tree —
+// `node_modules` is what the test above covers — because the whole point here is
+// that the walk will not follow a link into another checkout and will not pretend
+// it did not see one.
+func TestScanRefusesASymlinkedTreeItCannotJudgeByName(t *testing.T) {
+	t.Run("a symlinked directory the skip list does not name", func(t *testing.T) {
+		root := t.TempDir()
+		outside := t.TempDir()
+		if err := os.Symlink(outside, filepath.Join(root, "not_shipped_source")); err != nil {
+			t.Fatalf("link the fixture directory: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "notes.md"), []byte("read by the scan\n"), 0o644); err != nil {
+			t.Fatalf("write the sibling fixture: %v", err)
+		}
+
+		_, _, _, err := scanTree(root)
+		if err == nil {
+			t.Fatal("the scan accepted a tree holding a symlinked directory it does not skip — silently " +
+				"not reading it is the narrowing this guard exists to remove, and following it would judge " +
+				"another checkout's bytes")
+		}
+		if strings.Contains(err.Error(), "is a directory") {
+			t.Fatalf("the scan still tried to READ the link (%v) — that read is what aborted both repo-wide "+
+				"guards with `read <tree>/web/node_modules: is a directory`", err)
+		}
+		for _, want := range []string{"not_shipped_source", outside, "symlink"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("the refusal %q does not name %q — a red has to say WHICH link and where it points, "+
+					"or it reads like a broken guard", err, want)
+			}
+		}
+	})
+
+	t.Run("a broken symlink", func(t *testing.T) {
+		root := t.TempDir()
+		missing := filepath.Join(t.TempDir(), "gone")
+		if err := os.Symlink(missing, filepath.Join(root, "vendored")); err != nil {
+			t.Fatalf("link the fixture directory: %v", err)
+		}
+
+		_, _, _, err := scanTree(root)
+		if err == nil {
+			t.Fatal("the scan accepted a broken symlink — it has no bytes to read, so the verdict would be " +
+				"silently narrower than the tree it claims to cover")
+		}
+		for _, want := range []string{"vendored", missing, "BROKEN"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("the refusal %q does not name %q", err, want)
+			}
+		}
+	})
+
+	// A link to a regular FILE is still read through, as it always was: a path
+	// that serves readable bytes is judged, a tree the walk declines to enter is
+	// not. Pinned so the directory rule cannot be widened into "every link is an
+	// error" without saying so.
+	t.Run("a symlink to a file is read", func(t *testing.T) {
+		root := t.TempDir()
+		real := filepath.Join(root, "real_notes.md")
+		if err := os.WriteFile(real, []byte("// the drafter calls gemini-pro\n"), 0o644); err != nil {
+			t.Fatalf("write the fixture file: %v", err)
+		}
+		if err := os.Symlink("real_notes.md", filepath.Join(root, "linked_notes.md")); err != nil {
+			t.Fatalf("link the fixture file: %v", err)
+		}
+
+		hits, read, _, err := scanTree(root)
+		if err != nil {
+			t.Fatalf("the scan refused a symlink to a regular file: %v", err)
+		}
+		if read != 2 {
+			t.Errorf("the scan read %d files, want 2 (the real file and the link to it): %v", read, hits)
+		}
+		if _, ok := hits["linked_notes.md"]["gemini-pro"]; !ok {
+			t.Errorf("the linked file's id was not judged (hits: %v) — reading a file's bytes is what the "+
+				"scan does at a path; only a TREE is refused", hits)
+		}
+	})
+}
+
 // TestProseCompoundExclusionsAreProseAndDoNotShelterIDs pins the prose-compound
 // exclusion (card t_dba05702) in the directions that matter, on a scratch tree
 // so no fixture ever lands in the repo:
@@ -1018,6 +1206,33 @@ func scanRepoForModelIDs(t *testing.T, root string) scanResult {
 func readTokenFiles(t *testing.T, root string) (map[string]map[string]string, int, int) {
 	t.Helper()
 
+	hits, read, skipped, err := scanTree(root)
+	var unreadable *unreadableFileError
+	if errors.As(err, &unreadable) {
+		t.Fatalf("the scan could not decode %s as text, so it cannot judge the file. Either it is not shipped "+
+			"source (add its extension to skipReadExts with that reason) or it holds a model id this guard is "+
+			"blind to — which is the failure this scan exists to remove.", unreadable.path)
+	}
+	var linked *symlinkedTreeError
+	if errors.As(err, &linked) {
+		t.Fatalf("the scan will not judge %s — %s. This guard reads ONE tree's bytes: following the link would "+
+			"let another checkout's contents decide the verdict, and skipping it in silence would narrow the scan "+
+			"the way the old extension whitelist did. If the link is not shipped source (a dev tree's hand-linked "+
+			"`web/node_modules` is the case this guard met), name it in skipDirs; otherwise put the real bytes in "+
+			"this tree.", linked.path, linked.why())
+	}
+	if err != nil {
+		t.Fatalf("walk %s for model ids: %v — the guard cannot run without reading the tree", root, err)
+	}
+	return hits, read, skipped
+}
+
+// scanTree is readTokenFiles without the testing hook: it walks root, reads and
+// judges every file it should judge, and RETURNS the walk error so the two ways
+// this walk can refuse to answer (an undecodable file, a symlinked tree) can be
+// reported by name at the one place that reports, and asserted on a scratch tree
+// without a failing test to read a message from.
+func scanTree(root string) (map[string]map[string]string, int, int, error) {
 	hits := map[string]map[string]string{}
 	read, skipped := 0, 0
 
@@ -1025,13 +1240,53 @@ func readTokenFiles(t *testing.T, root string) (map[string]map[string]string, in
 		if err != nil {
 			return err
 		}
+		name := info.Name()
 		if info.IsDir() {
-			if skipDirs[info.Name()] {
+			if skipDirs[name] {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		name := info.Name()
+		// A SYMLINK IS NEITHER A FILE NOR A DIRECTORY HERE (card t_f7430361).
+		// filepath.Walk LSTATs every entry, so a directory reached through a link
+		// is not a directory to it: the skipDirs arm above never fires for
+		// `web/node_modules`, the entry falls through to the read below, and
+		// os.ReadFile answers EISDIR — which aborted BOTH repo-wide guards within
+		// seconds of starting, with `read <tree>/web/node_modules: is a directory`, a message that reads
+		// like a broken guard and names no product defect. A dev worktree links its
+		// `node_modules` by hand to skip an ~81 s `npm ci`; that tree was never
+		// seeded, so refusing a symlinked donor in deploy/web_modules.sh (card
+		// t_eaf5edd4) does not cover it.
+		//
+		// The rule, and the two things it must NOT do:
+		//   - a link to a DIRECTORY is skipped by the same NAME rule as a real
+		//     directory (the guard already intends not to read `node_modules`), and
+		//     `nil` is returned rather than filepath.SkipDir: SkipDir from a
+		//     non-directory entry skips the REST OF THE CONTAINING DIRECTORY, which
+		//     would silently drop the files beside the link;
+		//   - any other link to a directory, and a broken link, is REPORTED by name
+		//     with its target rather than read (the EISDIR abort) or dropped (silent
+		//     narrowing). The walk never descends into a link, so the verdict cannot
+		//     come to depend on another checkout's bytes;
+		//   - a link to a regular FILE is still read through, which is what this
+		//     scan has always done and is not the defect above: a path that serves
+		//     readable bytes is read, a tree the walk declines to enter is not.
+		if info.Mode()&os.ModeSymlink != 0 {
+			target, _ := os.Readlink(path)
+			linked, serr := os.Stat(path)
+			switch {
+			case serr != nil:
+				if skipDirs[name] {
+					return nil // not shipped source by name, resolvable or not
+				}
+				return &symlinkedTreeError{path: relPath(root, path), target: target, broken: true}
+			case linked.IsDir():
+				if skipDirs[name] {
+					return nil
+				}
+				return &symlinkedTreeError{path: relPath(root, path), target: target}
+			}
+		}
 		if strings.HasSuffix(name, "_test.go") {
 			skipped++
 			return nil
@@ -1051,8 +1306,7 @@ func readTokenFiles(t *testing.T, root string) (map[string]map[string]string, in
 		// A file the scan cannot read as text must be REPORTED, not silently
 		// dropped: silence here is how the extension whitelist failed.
 		if !utf8.Valid(raw) {
-			rel, _ := filepath.Rel(root, path)
-			return &unreadableFileError{path: filepath.ToSlash(rel)}
+			return &unreadableFileError{path: relPath(root, path)}
 		}
 		read++
 		text := string(raw)
@@ -1078,8 +1332,7 @@ func readTokenFiles(t *testing.T, root string) (map[string]map[string]string, in
 			return nil
 		}
 
-		rel, _ := filepath.Rel(root, path)
-		rel = filepath.ToSlash(rel)
+		rel := relPath(root, path)
 		found := map[string]string{}
 		for id := range ids {
 			if id == workingModel {
@@ -1091,22 +1344,45 @@ func readTokenFiles(t *testing.T, root string) (map[string]map[string]string, in
 		hits[rel] = found
 		return nil
 	})
-	var unreadable *unreadableFileError
-	if errors.As(err, &unreadable) {
-		t.Fatalf("the scan could not decode %s as text, so it cannot judge the file. Either it is not shipped "+
-			"source (add its extension to skipReadExts with that reason) or it holds a model id this guard is "+
-			"blind to — which is the failure this scan exists to remove.", unreadable.path)
-	}
+	return hits, read, skipped, err
+}
+
+// relPath renders path relative to root, slash-separated, for both the hits map
+// and the messages that name a file — so a red and the map it is about spell a
+// path the same way.
+func relPath(root, path string) string {
+	rel, err := filepath.Rel(root, path)
 	if err != nil {
-		t.Fatalf("walk %s for model ids: %v — the guard cannot run without reading the tree", root, err)
+		return filepath.ToSlash(path)
 	}
-	return hits, read, skipped
+	return filepath.ToSlash(rel)
 }
 
 // unreadableFileError names a file the scan found but could not read as text.
 type unreadableFileError struct{ path string }
 
 func (e *unreadableFileError) Error() string { return "not text: " + e.path }
+
+// symlinkedTreeError names a link the walk declines to judge: a link to a
+// directory whose name is not on skipDirs, or a link whose target is gone. It is
+// an ERROR rather than a silent skip because a directory the scan refuses to
+// enter is exactly the narrowing the extension whitelist used to hide.
+type symlinkedTreeError struct {
+	path   string // repo-relative, for the message
+	target string // the link's own target, as written
+	broken bool   // the target could not be resolved at all
+}
+
+func (e *symlinkedTreeError) Error() string { return e.path + " is " + e.why() }
+
+// why renders the half of the sentence that depends on the link's state, so the
+// two refusals read as what they are rather than as one generic walk error.
+func (e *symlinkedTreeError) why() string {
+	if e.broken {
+		return "a BROKEN symlink (its target " + e.target + " does not exist), so there is no tree to judge"
+	}
+	return "a symlink to the directory " + e.target + ", and this walk does not follow a link into another tree"
+}
 
 // idHasIdSeparator reports whether a family token is followed by an id SEPARATOR:
 // `-` (the shape every hyphenated id uses — `deepseek-coder`, `gemini-pro`,

@@ -640,7 +640,14 @@ else
   #
   # WHAT MAY BE SKIPPED, AND WHAT MAY NOT. Only a gate the record holds an
   # observed `pass` for, for THIS tree (working-tree sha, not commit) under THIS
-  # environment fingerprint and inside the TTL. The three decisions:
+  # environment fingerprint and inside the TTL. `PREFLIGHT_RERUN` is therefore not
+  # simply "the gates that failed": the consumer also puts `web` back on it when
+  # this tree has no `web/.next` and a browser gate is about to run, because `web`
+  # PRODUCES that build and a remembered pass is evidence about the BYTES, not about
+  # a build directory — `--ship-only` re-seeds a fresh tree with the same tree sha
+  # and carries only `web/node_modules` (card t_7ad889f7, `docs/PREFLIGHT-REUSE.md`
+  # rule 10). So a `web` in this list on a tree whose record says `web: pass` is
+  # correct, not a bug. The three decisions:
   #   * full    -> `--reuse-record` alone. Every gate in the inventory is a
   #                recorded pass on THESE bytes, so the runner re-reads the record
   #                BEFORE the pool and exits without taking a slot at all.

@@ -865,6 +865,184 @@ for (const [state, key] of [
   });
 }
 
+// ─── THE LOOKUP IS ONE SETTLED ANSWER (cards t_3368be9e, t_762ada65) ────────
+//
+// THE DEFECT. /profile?tab=mcp could show a red "This code is not valid or has
+// expired" banner directly above a FULLY RENDERED consent card — client named,
+// scope, Approve / Deny. Both cannot be true at once. The page fires one lookup
+// for the `?user_code=` the email link carried (often the DEAD code from an
+// earlier attempt) and another for the code the person submits; responses were
+// not sequenced, so a slow 404 for the dead code settled LAST and painted its
+// error over the fresh card.
+//
+// The three arms below hold that request in the route handler and release it
+// after the fresh card is on screen, so the older request really does settle
+// last — the exact frame Wan photographed. Two further arms cover the shape the
+// bug needed: an answer and a problem must never be on screen together, and
+// clearing the field must drop the card as well as the error.
+const DEVICE_LOOKUP_URL = /(.*)\/api\/auth\/connected-apps\/device\?user_code=(.*)$/;
+
+/** The code the stub was asked about, in the SERVER's canonical spelling. */
+function lookupCodeOf(url: string): string {
+  return new URL(url).searchParams.get("user_code") ?? "";
+}
+
+/**
+ * /profile?tab=mcp with the device endpoint under this arm's control. Registered
+ * AFTER `stubAPI`'s stubs, which is what makes it win (Playwright resolves a
+ * matching route in reverse registration order), so an arm can hold one request
+ * open and count every lookup the page sends.
+ */
+async function openConsentPage(
+  page: Page,
+  path: string,
+  onLookup: (code: string, route: import("@playwright/test").Route) => Promise<void>,
+): Promise<string[]> {
+  const seen: string[] = [];
+  await freshState(page, { jf_lang: "en", jf_workspace: "demo" });
+  await stubAPI(page);
+  await page.route(DEVICE_LOOKUP_URL, async (route) => {
+    const code = lookupCodeOf(route.request().url());
+    seen.push(code);
+    await onLookup(code, route);
+  });
+  await page.setViewportSize({ width: PHONE_WIDTH, height: 800 });
+  const response = await page.goto(path, { waitUntil: "domcontentloaded" });
+  expect(
+    response?.status() ?? 0,
+    `the consent page answered HTTP ${response?.status()} — nothing was measured`,
+  ).toBe(200);
+  // The field exists only once the client component has hydrated, so this wait is
+  // the hydration witness, not a sleep.
+  await expect(page.locator("#prof-device-code")).toBeVisible();
+  return seen;
+}
+
+const approveButton = (page: Page) =>
+  page.getByRole("button", { name: DICT["prof.deviceApprove"].en, exact: true });
+const expiredCopy = (page: Page) =>
+  page.getByText(DICT["prof.deviceNotFound"].en, { exact: false }).first();
+const checkButton = (page: Page) =>
+  page.getByRole("button", { name: DICT["prof.deviceCheck"].en, exact: true });
+
+test("RACE: a 404 for the dead code released AFTER a valid card cannot paint the expired banner (en)", async ({
+  page,
+}) => {
+  const dead = "ZZZZ-ZZZZ";
+  const valid = DEVICE_CONSENT.user_code;
+  let releaseDead: () => void = () => {};
+  const deadHeld = new Promise<void>((resolve) => {
+    releaseDead = resolve;
+  });
+  let deadAnswered = false;
+
+  const seen = await openConsentPage(
+    page,
+    `/profile?tab=mcp&user_code=${dead}`,
+    async (code, route) => {
+      if (code === dead) {
+        await deadHeld; // held in the ROUTE until the fresh card is on screen
+        deadAnswered = true;
+        await route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+        return;
+      }
+      if (code === valid) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(DEVICE_CONSENT),
+        });
+        return;
+      }
+      await route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+    },
+  );
+
+  // The dead code's lookup is in flight (held). Wait until it has been SENT before
+  // supplying the fresh one.
+  await expect
+    .poll(() => seen.length, { message: "the dead code from the link was never looked up" })
+    .toBe(1);
+
+  // The person supplies the code from the fresh mail and submits it.
+  const input = page.locator("#prof-device-code");
+  await input.fill(valid);
+  await input.press("Enter");
+  await expect(approveButton(page), "the fresh code did not render the consent card").toBeVisible();
+  await expect(page.getByText(DEVICE_CONSENT.client, { exact: false }).first()).toBeVisible();
+
+  // Release the dead lookup's 404 — the older request settles LAST, as it did in
+  // the screenshot.
+  releaseDead();
+  await expect
+    .poll(() => deadAnswered, { message: "the dead code's lookup never settled — this arm held nothing" })
+    .toBe(true);
+  await page.waitForTimeout(300); // let React flush whatever the response tried to set
+
+  await expect(
+    expiredCopy(page),
+    `a superseded 404 painted "${DICT["prof.deviceNotFound"].en}" on top of a valid consent card`,
+  ).toHaveCount(0);
+  await expect(approveButton(page), "the valid card was torn down by the stale response").toBeVisible();
+  expect(seen.length, `expected exactly two lookups, got ${JSON.stringify(seen)}`).toBe(2);
+});
+
+test("clearing the field drops the VALID card as well as the error (en)", async ({ page }) => {
+  await openConsentPage(page, `/profile?tab=mcp&user_code=${DEVICE_CONSENT.user_code}`, async (_code, route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(DEVICE_CONSENT),
+    });
+  });
+  const input = page.locator("#prof-device-code");
+  await expect(approveButton(page), "the linked code did not render the consent card").toBeVisible();
+  await expect(page.getByText(DICT["prof.deviceYourCode"].en, { exact: false }).first()).toBeVisible();
+
+  await input.fill("");
+  await expect(approveButton(page), "the consent card survived the code it was about").toHaveCount(0);
+  await expect(expiredCopy(page), "clearing the field rendered an error").toHaveCount(0);
+  await expect(input).toHaveValue("");
+});
+
+test("a code that does not resolve clears the card it replaced and shows no card beside the error (en)", async ({
+  page,
+}) => {
+  const valid = DEVICE_CONSENT.user_code;
+  const lookups: string[] = [];
+  await openConsentPage(page, `/profile?tab=mcp&user_code=${valid}`, async (code, route) => {
+    lookups.push(code);
+    if (code === valid) {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(DEVICE_CONSENT),
+      });
+      return;
+    }
+    await route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+  });
+  const input = page.locator("#prof-device-code");
+  await expect(approveButton(page)).toBeVisible();
+
+  // Right shape, unknown to the server: the error state, and no card beside it.
+  await input.fill("ZZZZ-ZZZZ");
+  await input.press("Enter");
+  await expect(expiredCopy(page), "an unknown code did not report the error state").toBeVisible();
+  await expect(approveButton(page), "the old card survived a code that no longer resolves").toHaveCount(0);
+
+  // An incomplete code is answered without a round trip: the server cannot know a
+  // string that is not the right shape, and it must not cost a request either.
+  const before = lookups.length;
+  await input.fill("KX9M");
+  await checkButton(page).click();
+  await expect(expiredCopy(page), "an incomplete code was not refused").toBeVisible();
+  expect(
+    lookups.length - before,
+    `an incomplete code still cost a round trip (${JSON.stringify(lookups)})`,
+  ).toBe(0);
+});
+
 test("a stored value that is NOT a tab falls back to a rendered tab (en)", async ({ page }) => {
   // A stale key, a hand-edited entry: the page must land on a tab it actually
   // renders. This is what keeps `aria-selected` at exactly one instead of the

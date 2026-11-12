@@ -1501,6 +1501,10 @@ export const DICT = {
   "prof.deviceChecking": { en: "Checking…", ms: "Menyemak…", zh: "正在检查…", ta: "சரிபார்க்கிறது…", ar: "جارٍ التحقق…" },
   "prof.deviceCheck": { en: "Check code", ms: "Semak kod", zh: "检查代码", ta: "குறியீட்டைச் சரிபார்", ar: "تحقق من الرمز" },
   "prof.deviceNotFound": { en: "This code is not valid or has expired. Ask your agent for a new one.", ms: "Kod ini tidak sah atau sudah tamat tempoh — minta kod baharu daripada ejen anda.", zh: "此代码无效或已过期 — 请向您的代理索取新的代码。", ta: "இந்தக் குறியீடு செல்லாதது அல்லது காலாவதியானது — உங்கள் முகவரிடம் புதிய குறியீட்டைக் கேளுங்கள்.", ar: "هذا الرمز غير صالح أو منتهي — اطلب رمزاً جديداً من وكيلك." },
+  // Card t_3368be9e: the consent card names the code it belongs to, in the same
+  // words the device-authorisation email uses ("Your code: {code}" /
+  // "Kod anda: {code}" — api/internal/emailtext catalog DeviceAuthorization).
+  "prof.deviceYourCode": { en: "Your code", ms: "Kod anda", zh: "您的代码", ta: "உங்கள் குறியீடு", ar: "رمزك" },
   "prof.deviceExpired": { en: "This code has expired. Ask your agent for a new one.", ms: "Kod ini sudah tamat tempoh — minta kod baharu daripada ejen anda.", zh: "此代码已过期 — 请向您的代理索取新的代码。", ta: "இந்தக் குறியீடு காலாவதியானது — உங்கள் முகவரிடம் புதிய குறியீட்டைக் கேளுங்கள்.", ar: "انتهت صلاحية هذا الرمز — اطلب رمزاً جديداً من وكيلك." },
   "prof.deviceUsed": { en: "This code has already been approved and used. Ask your agent for a new one.", ms: "Kod ini sudah diluluskan dan digunakan. Minta kod baharu daripada ejen anda.", zh: "此代码已被批准并使用。请向您的代理索取新的代码。", ta: "இந்தக் குறியீடு ஏற்கனவே அனுமதிக்கப்பட்டு பயன்படுத்தப்பட்டது. உங்கள் முகவரிடம் புதிய குறியீட்டைக் கேளுங்கள்.", ar: "تمت الموافقة على هذا الرمز واستخدامه بالفعل. اطلب رمزاً جديداً من وكيلك." },
   // Card t_cf45b84c: the access-level choice on the consent card. The visible

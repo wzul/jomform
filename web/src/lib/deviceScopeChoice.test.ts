@@ -187,10 +187,16 @@ test("the page wires to this module instead of re-implementing it", () => {
 
   // The selection is seeded from the REQUESTED scope on every checked code.
   // Hardcoding "read" here — the defect — leaves this regex unmatched.
+  //
+  // The subject is a QUALIFIED name, not the bare `d`: card t_762ada65 made the
+  // lookup's answer one value, so the consent the radios are seeded from is
+  // `next.consent` (or whatever the page calls it) rather than a local `d`. What
+  // this arm is about is unchanged — every checked code must seed the picker from
+  // THAT consent's `scopes`.
   assert.match(
     PAGE,
-    /setDeviceScope\(\s*defaultDeviceScope\(\s*d\.scopes\s*\)\s*\)/,
-    "checkDevice must seed the radio from defaultDeviceScope(d.scopes)",
+    /setDeviceScope\(\s*defaultDeviceScope\(\s*(?:\w+\.)*scopes\s*\)\s*\)/,
+    "checkDevice must seed the radio from defaultDeviceScope(<the consent>.scopes)",
   );
 
   // One radio per option the server allows, checked from the selection.

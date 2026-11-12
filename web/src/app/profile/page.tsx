@@ -17,6 +17,19 @@ import { panelDomId, tabDomId, tabStop, tablistKeyDown } from "../../lib/tablist
 import { resolveProfileTab, type ProfileTab } from "../../lib/profileTab";
 import { normalizeDeviceCode } from "../../lib/deviceCode";
 import {
+  DEVICE_IDLE,
+  beginLookup,
+  clearedDevice,
+  checkingDevice,
+  deviceErrorKey,
+  deviceLookupOf,
+  newLookupSequence,
+  settleLookup,
+  type DeviceConsent,
+  type DeviceState,
+  type LookupOutcome,
+} from "../../lib/deviceConsent";
+import {
   defaultDeviceScope,
   deviceDecisionBody,
   deviceScopeOptions,
@@ -71,23 +84,10 @@ type ConnectedAppRow = {
   access_expires_at?: string;
 };
 
-// The RFC 8628 consent card the device-flow email links to.
-type DeviceConsent = {
-  user_code: string;
-  client_id: string;
-  client: string;
-  /** What the CLIENT asked for in POST /oauth/device_authorization. */
-  scopes: string[];
-  /**
-   * The access levels this deployment can issue (oauthmeta.ScopesSupported()),
-   * one radio each. Absent from an API older than card t_cf45b84c, in which
-   * case the card falls back to both — see lib/deviceScopeChoice.ts.
-   */
-  choices?: string[];
-  scope_prose: string;
-  expires_at: string;
-  state: "pending" | "approved" | "denied" | "expired" | "used";
-};
+// The RFC 8628 consent card the device-flow email links to. The payload type and
+// the whole lookup rule — the one settled answer, the request sequence, the
+// problem key — live in lib/deviceConsent.ts with the tests; this page only
+// renders them (cards t_9a6cc85f, t_4f3ab16e, t_cf45b84c, t_762ada65).
 
 // The tab ids live in lib/profileTab.ts with the arrival rule; this literal is
 // the strip's own order and is pinned equal to PROFILE_TABS by
@@ -198,11 +198,24 @@ export default function ProfilePage() {
   const [newGrant, setNewGrant] = useState<{ scope: string; access: string; refresh: string } | null>(null);
   const [deviceCode, setDeviceCode] = useState("");
   const [deviceBusy, setDeviceBusy] = useState(false);
-  const [deviceConsent, setDeviceConsent] = useState<DeviceConsent | null>(null);
-  // Card t_4f3ab16e: the RESULT of the last lookup, kept apart from
-  // `deviceConsent` because "nothing looked up yet" and "looked up, not a code
-  // we know" are two different screens and only the second one is a failure.
-  const [deviceLookup, setDeviceLookup] = useState<"idle" | "checking" | "invalid">("idle");
+  // Card t_762ada65: the lookup's answer is ONE value (lib/deviceConsent.ts). Two
+  // independent pieces of state — a consent and an error — is what let a slow 404
+  // for the code the email link carried clear a fresher card and paint "this code
+  // is not valid or has expired" over it, with Approve/Deny still on screen.
+  const [device, setDevice] = useState<DeviceState>(DEVICE_IDLE);
+  const deviceConsent = device.consent;
+  // The tri-state the panel renders from, DERIVED so there is no second value to
+  // keep in step with the answer.
+  const deviceLookup = deviceLookupOf(device);
+  // The problem's sentence, resolved at render (a key, not prose captured when the
+  // request settled) and gated on it still being about the code in the field: a
+  // message may never outlive the code it referred to.
+  const deviceErrKey = deviceErrorKey(device.problem);
+  const deviceErr =
+    deviceErrKey && device.code === normalizeDeviceCode(deviceCode) ? t(deviceErrKey) : "";
+  // Monotonic request id: every lookup claims one, and a response whose id is no
+  // longer current is ignored outright (see settleLookup).
+  const deviceSeq = useRef(newLookupSequence());
   // Card t_cf45b84c: the access level the person picked on the consent card.
   // Seeded from the client's REQUESTED scope by checkDevice below, not by this
   // initial value — the card is not rendered until a consent exists, and
@@ -363,38 +376,54 @@ export default function ProfilePage() {
     load();
   }
 
-  // Card t_4f3ab16e: the device code is now TYPED, not only followed from a
-  // link. `normalizeDeviceCode` accepts every shape a person produces
-  // ("kx9mx5bs", " KX9M-X5BS ", "KX9MX5BS") and the API re-normalises before it
-  // hashes (api/internal/httpapi/oauth_device.go normalizeUserCode), so the two
-  // halves agree on what the code is. A string that cannot be a code never
-  // leaves the browser; anything else is submitted, because only the server
-  // knows whether it is expired, denied or simply unknown.
+  // Card t_4f3ab16e: the device code is TYPED as well as followed from a link.
+  // `normalizeDeviceCode` accepts every shape a person produces ("kx9mx5bs",
+  // " KX9M-X5BS ", "KX9MX5BS") and the API re-normalises before it hashes
+  // (api/internal/httpapi/oauth_device.go normalizeUserCode), so the two halves
+  // agree on what the code is. A string that cannot be a code never leaves the
+  // browser; anything else is submitted, because only the server knows whether it
+  // is expired, denied or simply unknown.
+  //
+  // Card t_762ada65: every lookup CLAIMS AN ID and applies only through
+  // `settleLookup`, so two lookups in flight (the email's code and the typed one)
+  // cannot both paint — the slower one settles into nothing. Without the id guard
+  // this function is exactly the defect: a held 404 for the dead code released
+  // after the fresh card rendered used to clear the card and paint the error on
+  // top of it.
   const checkDevice = useCallback(
     async (raw: string) => {
+      const id = beginLookup(deviceSeq.current);
       const code = normalizeDeviceCode(raw);
       if (!code) {
-        setDeviceConsent(null);
-        setDeviceLookup("invalid");
+        // Not a code at all: answered without a round trip. Still a settled
+        // answer at this id, so it supersedes anything already in flight.
+        setDevice(settleLookup(deviceSeq.current, id, "", { failed: true }) ?? DEVICE_IDLE);
         return;
       }
-      setDeviceLookup("checking");
+      // The previous answer was about a different code, so it is not kept on
+      // screen while this one is in flight.
+      setDevice(checkingDevice());
+      let outcome: LookupOutcome;
       try {
         const r = await fetch(
           `/api/auth/connected-apps/device?user_code=${encodeURIComponent(code)}`,
         );
         if (!r.ok) throw new Error(String(r.status));
-        const d = (await r.json()) as DeviceConsent;
-        setDeviceConsent(d);
-        setDeviceLookup("idle");
+        outcome = { consent: (await r.json()) as DeviceConsent };
+      } catch {
+        outcome = { failed: true };
+      }
+      const next = settleLookup(deviceSeq.current, id, code, outcome);
+      // Superseded: touches neither half of the answer, and neither the scope
+      // picker nor the page-level banner.
+      if (!next) return;
+      setDevice(next);
+      if (next.consent) {
         // Card t_cf45b84c: the card opens on WHAT THE CLIENT ASKED FOR, never
         // silently read-only. Resolved per consent, so checking a second code
         // does not carry the previous card's choice over.
-        setDeviceScope(defaultDeviceScope(d.scopes));
+        setDeviceScope(defaultDeviceScope(next.consent.scopes));
         setErr("");
-      } catch {
-        setDeviceConsent(null);
-        setDeviceLookup("invalid");
       }
     },
     [],
@@ -1205,10 +1234,14 @@ export default function ProfilePage() {
                   value={deviceCode}
                   onChange={(e) => {
                     setDeviceCode(e.target.value);
-                    // Editing the field invalidates the last answer: a "not
+                    // Editing the field invalidates the whole last answer — the
+                    // card AND the problem — and strands any lookup already in
+                    // flight for the code that was there a keystroke ago. A "not
                     // valid" left under a corrected code reads as if the new one
-                    // had already been refused.
-                    if (deviceLookup === "invalid") setDeviceLookup("idle");
+                    // had already been refused, and a card for the old code is a
+                    // claim about a code the field no longer holds.
+                    beginLookup(deviceSeq.current);
+                    setDevice(clearedDevice());
                   }}
                   autoComplete="one-time-code"
                   inputMode="text"
@@ -1234,9 +1267,14 @@ export default function ProfilePage() {
                   nothing yet (the empty state above is the whole story), the
                   code is not usable, or the consent details + the decision. */}
               <div aria-live="polite">
-                {deviceLookup === "invalid" && (
+                {/* Card t_762ada65: `!deviceConsent` is the render half of the
+                    fix. The problem and the card are the two answers to the same
+                    question, so only one of them may ever be on screen — the bug
+                    was a red "not valid or has expired" banner painted above a
+                    fully rendered consent card with Approve/Deny on it. */}
+                {deviceErr && !deviceConsent && (
                   <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
-                    {t("prof.deviceNotFound")}
+                    {deviceErr}
                   </p>
                 )}
                 {deviceConsent && deviceConsent.state === "pending" && (
@@ -1244,6 +1282,13 @@ export default function ProfilePage() {
                     <p className="text-sm">
                       <span className="text-[var(--jf-muted)]">{t("prof.deviceClient")}: </span>
                       {deviceConsent.client}
+                    </p>
+                    {/* Card t_762ada65: the card names the code it belongs to, in
+                        the same words the authorisation email uses, so a person
+                        holding two mails can tell which one is on screen. */}
+                    <p className="mt-1 text-xs text-slate-600">
+                      <span className="text-[var(--jf-muted)]">{t("prof.deviceYourCode")}: </span>
+                      <span className="font-mono tracking-widest">{deviceConsent.user_code}</span>
                     </p>
                     {/* Card t_cf45b84c: the access level is the PERSON'S choice,
                         preselected to what the client asked for, and changeable

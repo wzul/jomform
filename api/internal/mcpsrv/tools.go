@@ -908,7 +908,7 @@ func (s *Server) registerTools() {
 	}, s.getChipSettings)
 	addTool(s, &mcp.Tool{
 		Name:        "set_chip_settings",
-		Description: "Set the account's CHIP credentials (brand_id + secret_key). Empty secret = keep the existing key. Validated against CHIP before saving. Admin only. `mode` is accepted for compatibility with older clients and IGNORED: no payment behaviour depends on it.",
+		Description: "Set the account's CHIP credentials (brand_id + secret_key). Empty secret = keep the existing key. Validated against CHIP before saving. Admin only. A mode field is accepted for compatibility with older clients and IGNORED: no payment behaviour depends on it.",
 	}, s.setChipSettings)
 	addTool(s, &mcp.Tool{
 		Name:        "test_chip_connection",

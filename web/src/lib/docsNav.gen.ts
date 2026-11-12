@@ -38,7 +38,7 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "order": 0,
     "kind": "product",
     "updated": "2026-11-11",
-    "digest": "e432104a3aad7908",
+    "digest": "6f72ebfc9c786b50",
     "guides": []
   },
   {
@@ -231,13 +231,13 @@ export const DOCS_NAV: DocsNavEntry[] = [
   },
   {
     "path": "/docs/payment-fees",
-    "label": "Processing fees paid by the buyer",
+    "label": "Platform fees paid by the buyer",
     "layer": "Product docs",
     "section": "Sales & payments",
     "order": 17,
     "kind": "product",
     "updated": "2026-11-11",
-    "digest": "8379bddf273233a2",
+    "digest": "aea9ddeb9145f0f5",
     "guides": [
       "/docs/guides/payment-fees"
     ]
@@ -366,8 +366,8 @@ export const DOCS_NAV: DocsNavEntry[] = [
     "section": "In-app & support",
     "order": 28,
     "kind": "product",
-    "updated": "2026-11-09",
-    "digest": "3327c3a9e4670dbf",
+    "updated": "2026-11-11",
+    "digest": "e1845d215e0d1d23",
     "guides": [
       "/docs/guides/design-with-mcp"
     ]

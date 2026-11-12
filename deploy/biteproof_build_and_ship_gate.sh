@@ -70,8 +70,12 @@
 #     namespace, because deploy/build-and-ship.sh resolves the version through
 #     deploy/require-release-tag.sh BEFORE it reads the record and refuses an
 #     untagged HEAD — see the case A banner for why tagging the shared repo is
-#     not an option. It is bounded by TIMEOUT seconds so a REGRESSED plumbing
-#     fails fast instead of silently running the real ~15 min gate.
+#     not an option. The tag goes on an EMPTY COMMIT in that clone, so the case
+#     also runs on a HEAD that ALREADY carries a release tag — every lane sitting
+#     on a released main (card t_b844d59b) — and the empty commit keeps HEAD's
+#     tree, so the record still keys on the same content sha. It is bounded by
+#     TIMEOUT seconds so a REGRESSED plumbing fails fast instead of silently
+#     running the real ~15 min gate.
 #   * Case A needs a CLEAN working tree (build-and-ship refuses a dirty one, by
 #     design, and the clone carries HEAD's content rather than uncommitted
 #     edits). A dirty tree is reported as a case-A setup refusal, not a bite.
@@ -280,8 +284,17 @@ PF_STUB
   git -C "$d" -c user.email=bite@example.invalid -c user.name=biteproof commit -qm "sandbox"
 }
 
-# make_tagged_tree <dir> — a THROWAWAY CLONE of this repo at HEAD, tagged
-# CASE_A_TAG in its OWN ref namespace. Prints <dir> on success.
+# err_of <file> — the reason a setup function recorded, on ONE line, or a refusal
+# to stay silent when it recorded none. Setup failures used to be reported as a
+# guess about which step broke; a reason file replaces the guess.
+err_of() {
+  local f="$1" out
+  out="$(tr '\n' ' ' 2>/dev/null < "$f" | sed 's/[[:space:]]*$//')"
+  printf '%s' "${out:-no reason was recorded — the setup refused without saying why}"
+}
+
+# make_tagged_tree <dir> [<errfile>] [<pretag>] — a THROWAWAY CLONE of this repo
+# at HEAD, with CASE_A_TAG as the ONLY tag on its HEAD. Prints <dir> on success.
 #
 # Why a clone and not a tag here: `git tag` in this worktree writes to the SHARED
 # repository's refs/tags, which every other worktree of this repo can see — a
@@ -296,14 +309,73 @@ PF_STUB
 # web/node_modules/.package-lock.json. The clone carries only committed content —
 # no node_modules (gitignored) — so writer and reader must both live here, or they
 # would compute two different fingerprints for "the same" tree.
+#
+# WHY IT MAKES AN EMPTY COMMIT BEFORE TAGGING (card t_b844d59b). A lane sitting
+# on a released main has a HEAD that ALREADY carries a release tag — origin/main
+# was v1.41.0 when this was written — and `git clone` copies that tag in. Tagging
+# HEAD as well leaves TWO tags on ONE commit, and `git describe --tags
+# --exact-match` answers the OTHER one: measured in a throwaway repo, a HEAD
+# carrying v1.41.0 plus this harness's v9.9.9 describes as v1.41.0, so BOTH this
+# function's precondition AND deploy/require-release-tag.sh (which the shipped
+# build-and-ship runs BEFORE it reads a record) would read a version this harness
+# never chose. `git commit --allow-empty` moves the clone's HEAD onto an untagged
+# commit that KEEPS HEAD's TREE: measured, both trees were df55a7dc, so the tag is
+# unambiguous AND the content tree sha — the key scripts/gate_result.sh writes and
+# reads — is unchanged.
+#
+# WHY THE CALLER GETS A REASON, NOT A BARE 1 (card t_b844d59b). This used to
+# `return 1` from four different failures (clone, tag, describe, dirty) and the
+# caller reported every one of them as "git clone --shared / git tag failed" — a
+# message naming two things that had both worked, on the very shape (a released
+# main) that is common. The reason goes to <errfile> because the caller reads the
+# directory through a command substitution, i.e. in a SUBSHELL, where a variable
+# set in here would not survive.
+#
+# <pretag> is for the harness's OWN tag-independence check: it puts a decoy tag on
+# the clone's HEAD BEFORE the empty commit, reproducing a source repo whose HEAD is
+# already released, without touching this repo's shared refs. The name is one this
+# harness OWNS, and a decoy that already exists is a REFUSAL, not a skip: the first
+# version of that check used a real release name (v1.41.0), which this repo already
+# carries at another commit, so `git tag` was skipped, HEAD stayed untagged and the
+# check passed vacuously — measured, the mutation below was invisible to it.
 make_tagged_tree() {
-  local d="$1"
-  git clone --quiet --shared "$REPO_ROOT" "$d" >/dev/null 2>&1 || return 1
-  git -C "$d" tag "$CASE_A_TAG" >/dev/null 2>&1 || return 1
-  # The tag must be ON HEAD, not merely in the clone: require-release-tag uses
-  # `git describe --tags --exact-match HEAD`.
-  [ "$(git -C "$d" describe --tags --exact-match HEAD 2>/dev/null)" = "$CASE_A_TAG" ] || return 1
-  [ -z "$(git -C "$d" status --porcelain)" ] || return 1
+  local d="$1" err="${2:-$1.err}" pretag="${3:-}" got
+  : >"$err" 2>/dev/null || err=/dev/null
+  if ! git clone --quiet --shared "$REPO_ROOT" "$d" >/dev/null 2>&1; then
+    printf 'git clone --shared %s %s failed (nothing was cloned)\n' "$REPO_ROOT" "$d" >>"$err"
+    return 1
+  fi
+  if [ -n "$pretag" ]; then
+    if git -C "$d" rev-parse --verify -q "refs/tags/$pretag" >/dev/null 2>&1; then
+      printf 'the decoy tag %s already exists in %s — it must be a name this harness owns\n' "$pretag" "$d" >>"$err"
+      return 1
+    fi
+    git -C "$d" tag "$pretag" >/dev/null 2>&1 || {
+      printf 'could not place the decoy tag %s in %s\n' "$pretag" "$d" >>"$err"; return 1; }
+  fi
+  if ! git -C "$d" -c user.email=bite@example.invalid -c user.name=biteproof \
+        commit -q --allow-empty -m "biteproof case A: untagged HEAD so $CASE_A_TAG is unambiguous" >/dev/null 2>&1; then
+    printf 'git commit --allow-empty in %s failed (HEAD cannot be moved off an existing tag)\n' "$d" >>"$err"
+    return 1
+  fi
+  if ! git -C "$d" tag "$CASE_A_TAG" >/dev/null 2>&1; then
+    printf 'git tag %s in %s failed\n' "$CASE_A_TAG" "$d" >>"$err"
+    return 1
+  fi
+  # The tag must be ON HEAD, not merely in the clone, and it must be the ONLY one
+  # there: require-release-tag uses `git describe --tags --exact-match HEAD`, and a
+  # second tag on that commit wins over it (measured, see above).
+  got="$(git -C "$d" describe --tags --exact-match HEAD 2>&1)"
+  if [ "$got" != "$CASE_A_TAG" ]; then
+    printf 'the clone does not describe as %s: describe --tags --exact-match HEAD answered [%s], tags at HEAD [%s]\n' \
+      "$CASE_A_TAG" "${got:-none}" "$(git -C "$d" tag --points-at HEAD 2>/dev/null | paste -sd, -)" >>"$err"
+    return 1
+  fi
+  if [ -n "$(git -C "$d" status --porcelain)" ]; then
+    printf 'the clone %s has a DIRTY working tree: %s\n' "$d" \
+      "$(git -C "$d" status --porcelain | head -n 3 | paste -sd';' -)" >>"$err"
+    return 1
+  fi
   printf '%s\n' "$d"
 }
 
@@ -363,6 +435,11 @@ echo "---"
 #      or any `git describe`, would read a v9.9.9 nobody released. A clone owns
 #      its refs, so the tag lives and dies inside $WORK.
 #
+# The tag goes on an EMPTY COMMIT in that clone, so a source HEAD that already
+# carries a release tag — every lane on a released main — does not make the tag
+# ambiguous (make_tagged_tree says why, with the measurement), and the
+# tag-independence check below re-proves it on every run instead of trusting it.
+#
 # The record is written AND read in that clone. scripts/gate_result.sh keys a
 # record on the CONTENT tree sha (path-independent) plus an environment
 # fingerprint that includes webdeps (web/node_modules/.package-lock.json), and a
@@ -382,8 +459,8 @@ if [ "$CLEAN" != "1" ]; then
   bad "case A — the working tree is DIRTY: this case measures a throwaway clone of HEAD, so uncommitted edits would not be the bytes it gates. Commit or stash, then re-run. (This is a setup refusal, NOT a bite.)"
 elif git -C "$REPO_ROOT" rev-parse --verify -q "refs/tags/$CASE_A_TAG" >/dev/null 2>&1; then
   bad "case A — the SHARED repository already carries the tag $CASE_A_TAG, so this case could not tell its own throwaway tag from a pre-existing release. Delete it (git -C $REPO_ROOT tag -d $CASE_A_TAG) and re-run. (setup refusal, NOT a bite.)"
-elif ! TREE="$(make_tagged_tree "$CA/tree")"; then
-  bad "case A — could not clone HEAD to $CA/tree and tag it $CASE_A_TAG (git clone --shared / git tag failed), so a release-tagged build-and-ship would refuse before the call site. (setup refusal, NOT a bite.)"
+elif ! TREE="$(make_tagged_tree "$CA/tree" "$CA/setup.err")"; then
+  bad "case A — could not prepare the throwaway clone at $CA/tree: $(err_of "$CA/setup.err"). A release-tagged build-and-ship would then refuse before the call site, so nothing below would be evidence. (setup refusal, NOT a bite.)"
 else
   # A REAL record for the CLONE's tree, written by the REAL gate_result.sh, under
   # THIS environment (gr_flush keys it on gr_key, i.e. the caller's own
@@ -396,6 +473,50 @@ else
   . "$TREE/$RESULT"
   REAL_TREE="$(gr_tree_sha "$REPO_ROOT")"
   GR_TREE="$(gr_tree_sha "$TREE")"
+  # --- the setup must not depend on THIS worktree's HEAD being UNTAGGED ----------
+  # Card t_b844d59b: `git clone` copies the source's tags, so on a lane sitting on
+  # a released main the clone's HEAD ALREADY carries a release tag — and a second
+  # tag on that commit is never what `git describe --tags --exact-match` answers
+  # (measured: v1.41.0, not v9.9.9). That used to make case A refuse on exactly the
+  # HEADs every lane has right after a release, reported as "git clone failed".
+  # Reproduced HERE on every run rather than trusted: a DECOY release tag — a name
+  # this harness owns, so it cannot accidentally pre-exist — is put on a throwaway
+  # clone's HEAD before the empty commit, and the prepared HEAD must still describe
+  # as CASE_A_TAG alone AND keep the content tree sha the record is keyed on (an
+  # empty commit keeps HEAD's tree). The commit the case moved OFF must still carry
+  # the decoy, which is what proves the reproduction happened instead of a check
+  # that silently tagged an untagged HEAD.
+  PRE_RELEASE_TAG="v0.0.0-bite-decoy"
+  if [ -z "$REAL_TREE" ]; then
+    bad "case A — could not compute this worktree's content tree sha, so the tag-independence check has nothing to compare against"
+  elif DECOY_TREE="$(make_tagged_tree "$CA/decoy" "$CA/decoy.err" "$PRE_RELEASE_TAG")"; then
+    DECOY_DESCRIBE="$(git -C "$DECOY_TREE" describe --tags --exact-match HEAD 2>/dev/null)"
+    DECOY_TAGS="$(git -C "$DECOY_TREE" tag --points-at HEAD 2>/dev/null | paste -sd, -)"
+    DECOY_PARENT_TAGS="$(git -C "$DECOY_TREE" tag --points-at HEAD~1 2>/dev/null | paste -sd, -)"
+    DECOY_SHA="$(gr_tree_sha "$DECOY_TREE")"
+    case ",$DECOY_PARENT_TAGS," in
+      *",$PRE_RELEASE_TAG,"*) DECOY_ON_PARENT=1 ;;
+      *) DECOY_ON_PARENT=0 ;;
+    esac
+    if [ "$DECOY_DESCRIBE" = "$CASE_A_TAG" ] && [ "$DECOY_TAGS" = "$CASE_A_TAG" ] \
+       && [ "$DECOY_ON_PARENT" = "1" ] \
+       && [ -n "$DECOY_SHA" ] && [ "$DECOY_SHA" = "$REAL_TREE" ]; then
+      ok "case A — TAG-INDEPENDENT SETUP: a throwaway clone whose HEAD carried a release tag ($PRE_RELEASE_TAG, decoy; tags at the commit the case moved off: $DECOY_PARENT_TAGS) describes as $CASE_A_TAG ALONE after the empty commit, and its content tree $(gr_short_sha "$DECOY_SHA") is still this worktree's — so case A runs on a lane sitting on a released main instead of refusing there"
+    else
+      # Name the LEG that failed: the tag legs and the bytes leg fail for different
+      # reasons, and a single message for both sends the next lane to the wrong one.
+      _legs=""
+      [ "$DECOY_DESCRIBE" = "$CASE_A_TAG" ] || _legs="$_legs; describe --tags --exact-match answered [${DECOY_DESCRIBE:-none}] instead of $CASE_A_TAG (a second tag on one commit never wins it — the card t_b844d59b defect, back again)"
+      [ "$DECOY_TAGS" = "$CASE_A_TAG" ] || _legs="$_legs; tags at the prepared HEAD were [${DECOY_TAGS:-none}], not $CASE_A_TAG alone"
+      [ "$DECOY_ON_PARENT" = "1" ] || _legs="$_legs; the commit the case moved off carries [${DECOY_PARENT_TAGS:-none}], not the decoy $PRE_RELEASE_TAG — so the pre-tagged shape was never reproduced and this check would be vacuous"
+      if [ -z "$DECOY_SHA" ] || [ "$DECOY_SHA" != "$REAL_TREE" ]; then
+        _legs="$_legs; its content tree is [$(gr_short_sha "${DECOY_SHA:-}")] vs this worktree's [$(gr_short_sha "$REAL_TREE")], so the record would key on OTHER bytes (an empty commit must keep HEAD's tree)"
+      fi
+      bad "case A — the TAG-INDEPENDENCE CHECK failed$_legs. A case-A setup that cannot tag an already-released HEAD, or that changes its bytes, refuses lanes on a released main or measures the wrong tree. (It is a harness defect, NOT a bite.)"
+    fi
+  else
+    bad "case A — could not prepare the decoy-tagged clone that proves the setup survives a source HEAD already carrying a release tag: $(err_of "$CA/decoy.err")"
+  fi
   # MEASURED, not asserted: (a) the tree under test is a CLONE, not this worktree —
   # a tag on this worktree would be shared with every other lane — and (b) that
   # clone's HEAD really carries the tag, because require-release-tag uses
@@ -430,7 +551,7 @@ else
     done
     if gr_flush 910; then
       REC_FILE="$(gr_file "$GR_TREE")"
-      ok "case A — throwaway clone $TREE (git dir $TREE_GITDIR, distinct from this worktree's $REPO_GITDIR): HEAD $(git -C "$TREE" rev-parse --short HEAD) on tag $TREE_TAG; content tree $GR_TREE_SHORT == the harness tree — wrote a REAL full-green record (${#GR_GATE_NAMES[@]} gates) at $REC_FILE"
+      ok "case A — throwaway clone $TREE (git dir $TREE_GITDIR, distinct from this worktree's $REPO_GITDIR): HEAD $(git -C "$TREE" rev-parse --short HEAD) is an EMPTY commit on top of this worktree's HEAD $(git -C "$REPO_ROOT" rev-parse --short HEAD) (which itself carries [$(git -C "$REPO_ROOT" tag --points-at HEAD | paste -sd, - | sed 's/^$/no tag/')]), so it is on tag $TREE_TAG alone; content tree $GR_TREE_SHORT == the harness tree — wrote a REAL full-green record (${#GR_GATE_NAMES[@]} gates) at $REC_FILE"
       # The REAL consumer must call it usable BEFORE the run, or the case would be
       # measuring a refusal and calling it a bite.
       # shellcheck source=scripts/preflight_reuse.sh

@@ -14,9 +14,24 @@ every feature end-to-end spec under `web/e2e/` that is neither an `a11y*` spec (
 `a11y` gate), a `builder-*` spec (the `e2e-builder` gate), nor a spec owned by another
 gate (`web/e2e/menu-checkout-option-group.spec.ts`, owned by `menufixture` and
 `testIgnore`d here — card `t_440c9417`) — playwright project `feature-core`,
-**327 tests in 62 files**: sales, chat, forms, form settings, settings/workspaces,
+**328 tests in 63 files**: sales, chat, forms, form settings, settings/workspaces,
 products, media, templates, deliveries, activity, landing, login, session, profile,
 docs and the cross-page presentation specs.
+
+The 327 in 62 → 328 in 63 growth is card `t_3d5a8d32`, which adds ONE spec FILE,
+`web/e2e/forms-lifecycle-events.spec.ts` with 1 arm on the `/forms` row: the LIVE pill,
+the amber `Not accepting orders` pill and the Publish / Unpublish / Delete buttons all
+come from the SERVER's answer (`available_events` and `accepting_orders`, not a client
+guess), a published-but-unsellable form gets the amber pill carrying the server's own
+reason sentence, a draft gets Publish + Delete and no Unpublish, a template whose publish
+guard refuses has no Publish button, and the two buttons really drive the edges —
+Unpublish POSTs `{"status":"draft"}` to `/forms/{id}/status`, Delete issues
+`DELETE /forms/{id}` against a stubbed wire. Measured on this tree with
+`cd web && ./node_modules/.bin/playwright test --project=feature-core --list`, which
+reads **328 in 63**; the same command reads 327 in 62 on this tree with that one file
+removed, so the delta is exactly it.
+
+The figure before it was **327 tests in 62 files**.
 
 The 322 in 61 → 327 in 62 growth is card `t_cf45b84c`, which adds ONE spec FILE,
 `web/e2e/device-consent-scope.spec.ts` with 5 arms on the RFC 8628 consent card

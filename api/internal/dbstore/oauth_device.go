@@ -335,58 +335,20 @@ func issuableScope(scope []string) bool {
 
 // ─── Connected apps ──────────────────────────────────────────────────────────
 
-// ConnectedApp is one live OAuth token pair as the dashboard lists it: which
-// client holds it, what it may do, when it was granted and last used.
-type ConnectedApp struct {
-	ID               string
-	ClientID         string
-	ClientName       string
-	Scope            []string
-	CreatedAt        time.Time
-	LastUsedAt       *time.Time
-	AccessExpiresAt  time.Time
-	RefreshExpiresAt *time.Time
-}
-
-// ConnectedAppsByUser lists every LIVE token pair the user holds — one row per
-// pair, not per client. That difference matters: the scope ladder rotates a
-// pair when it changes, and the user has to be able to see (and revoke) the
-// credential that actually exists.
-//
-// A pair is live while it is not revoked and either its access token or its
-// refresh token can still be used; an access token that merely expired an hour
-// ago belongs to a connection that still works, so it stays listed.
-func (s *OAuthStore) ConnectedAppsByUser(ctx context.Context, userID string) ([]ConnectedApp, error) {
-	rows, err := s.pool.Query(ctx, `
-SELECT t.id::text, t.client_id, COALESCE(c.client_name, t.client_id), t.scope,
-       t.created_at, t.last_used_at, t.access_expires_at, t.refresh_expires_at
-FROM oauth_tokens t
-LEFT JOIN oauth_clients c ON c.client_id = t.client_id
-WHERE t.user_id = $1 AND t.revoked_at IS NULL
-  AND (t.access_expires_at > now() OR (t.refresh_expires_at IS NOT NULL AND t.refresh_expires_at > now()))
-ORDER BY t.created_at DESC`, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []ConnectedApp
-	for rows.Next() {
-		var a ConnectedApp
-		if err := rows.Scan(&a.ID, &a.ClientID, &a.ClientName, &a.Scope, &a.CreatedAt,
-			&a.LastUsedAt, &a.AccessExpiresAt, &a.RefreshExpiresAt); err != nil {
-			return nil, err
-		}
-		out = append(out, a)
-	}
-	return out, rows.Err()
-}
+// ConnectedApp, ConnectedAppsByUser, RotateTokenScope and the token-pair state
+// wiring live in oauth_connected_apps.go (card t_df243a6e): this file is the
+// device flow, and a change to one aggregate must not be a merge conflict in the
+// other.
 
 // RevokeTokenByIDForUser revokes ONE token pair the user owns. Access and
 // refresh live on the same row, so revoking it kills both in a single UPDATE —
 // which is what the Connected-apps "Revoke" button promises.
 //
 // The user_id predicate is the authorization: an id belonging to somebody else
-// matches nothing and reads back as ErrOAuthTokenMissing.
+// matches nothing and reads back as ErrOAuthTokenMissing. `revoked_at IS NULL` is
+// the statement's own idempotency guard, not a re-derivation of the pair's state:
+// the answer is a frozen 404 either way, so there is nothing for the machine to
+// say (card t_df243a6e).
 func (s *OAuthStore) RevokeTokenByIDForUser(ctx context.Context, userID, id string) error {
 	tag, err := s.pool.Exec(ctx,
 		`UPDATE oauth_tokens SET revoked_at = now()
@@ -400,60 +362,9 @@ func (s *OAuthStore) RevokeTokenByIDForUser(ctx context.Context, userID, id stri
 	return nil
 }
 
-// RotateTokenScope replaces a live token pair with a new one carrying a
-// DIFFERENT scope, and returns the scope it replaced (for the audit event).
-//
-// This is the only way a scope ever changes for an existing client. It is done
-// as a rotation, not an edit, because a leaked refresh token must stop working
-// the moment the user believes the credential changed: the old row is revoked
-// in the same transaction that inserts the new one, so there is no window in
-// which both are live.
-//
-// It cannot WIDEN anything by itself — the caller decides the new scope and is
-// responsible for having obtained fresh consent (dashboard confirmation for an
-// upgrade; the scope ladder refuses a widen through the token endpoint).
-func (s *OAuthStore) RotateTokenScope(ctx context.Context, userID, id string, newScope []string, newAccessHash, newRefreshHash string, accessExpires, refreshExpires time.Time) (*OAuthToken, []string, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	old := &OAuthToken{}
-	err = tx.QueryRow(ctx,
-		`SELECT client_id, user_id, COALESCE(account_id::text,''), scope
-		 FROM oauth_tokens
-		 WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL
-		 FOR UPDATE`, id, userID,
-	).Scan(&old.ClientID, &old.UserID, &old.AccountID, &old.Scope)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil, ErrOAuthTokenMissing
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE oauth_tokens SET revoked_at = now() WHERE id = $1`, id); err != nil {
-		return nil, nil, err
-	}
-	nt := &OAuthToken{
-		TokenHash: newAccessHash, RefreshHash: newRefreshHash,
-		ClientID: old.ClientID, UserID: old.UserID, AccountID: old.AccountID,
-		Scope: newScope, AccessExpiresAt: accessExpires, RefreshExpiresAt: &refreshExpires,
-	}
-	if err := tx.QueryRow(ctx,
-		`INSERT INTO oauth_tokens (token_hash, refresh_hash, client_id, user_id, account_id, scope,
-		                       access_expires_at, refresh_expires_at)
-		 VALUES ($1,$2,$3,$4,NULLIF($5,'')::uuid,$6,$7,$8)
-		 RETURNING id::text`,
-		nt.TokenHash, nt.RefreshHash, nt.ClientID, nt.UserID, nt.AccountID, nt.Scope,
-		nt.AccessExpiresAt, nt.RefreshExpiresAt).Scan(&nt.ID); err != nil {
-		return nil, nil, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, nil, err
-	}
-	return nt, old.Scope, nil
-}
+// RotateTokenScope lives in oauth_connected_apps.go — it is the dashboard's
+// connected-app write, and card t_df243a6e moved it next to the reader whose
+// answer gates it.
 
 // ScopeString joins a scope set the way RFC 6749 §3.3 spells it, for audit
 // payloads. Local to this package because every other caller already has the

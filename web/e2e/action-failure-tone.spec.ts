@@ -71,9 +71,10 @@ const RED_700 = "#c10007";
 /**
  * `--jf-danger-text` (#bf000f) — the app's measured danger TEXT step, 5.96:1 on
  * the same #fef2f2 fill. `/sales` paints this since card t_57059864 moved its
- * banner onto the token layer; the two pages that still spell `text-red-700`
- * keep RED_700. The assertion is per-page so a migrated page is RE-ANCHORED on
- * its own ink rather than deleted from this guard.
+ * banner onto the token layer, and `/form-settings` since card t_3a2b6a9f; the
+ * pages still on the palette pin are `/spam` and the CONTROL arms. The assertion
+ * is per-page so a migrated page is RE-ANCHORED on its own ink rather than
+ * deleted from this guard.
  */
 const JF_DANGER_TEXT = "#bf000f";
 /** The pre-fix ink: `--jf-primary`, which is what BOTH outcomes used to be. */
@@ -204,9 +205,10 @@ function expectFailure(r: Reading, where: string, mustContain: string, ink: stri
   expect(
     r.ink,
     `${where}: the failure ink is ${r.ink}. It must be ${ink} — text-red-700 (${RED_700}, 5.87:1 on ` +
-      `red-50) on the pages that still spell the palette class, and --jf-danger-text (${JF_DANGER_TEXT}, ` +
-      `5.96:1 on the same fill) on /sales, which the token layer owns — the pre-fix indigo (--jf-primary ` +
-      `${JF_PRIMARY}) is the very reading this card is about`,
+      `red-50) on the pages that still spell the palette class, and --jf-danger-text ` +
+      `(${JF_DANGER_TEXT}, 5.96:1 on the same fill) on /sales and /form-settings, which the ` +
+      `token layer owns — the pre-fix indigo (--jf-primary ${JF_PRIMARY}) is the very reading ` +
+      `this card is about`,
   ).toBe(ink);
   expect(r.tone, `${where}: the banner does not report its failure tone`).toBe("failure");
   // A failure must also be ANNOUNCED, not only seen: the same silence for a
@@ -620,7 +622,7 @@ test("a FAILED save on /form-settings is red-filled and a live alert, not the su
   await driveFormSettingsSave(page, 500);
   const r = await settledReading(page);
   console.log(`/form-settings save 500 -> ${JSON.stringify(r)}`);
-  expectFailure(r, "/form-settings save 500", DICT["prof.failed"].en);
+  expectFailure(r, "/form-settings save 500", DICT["prof.failed"].en, JF_DANGER_TEXT);
 });
 
 test("CONTROL: a SUCCESSFUL save on /form-settings does NOT wear the failure chrome", async ({ page }) => {

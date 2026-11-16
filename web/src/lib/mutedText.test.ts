@@ -482,14 +482,23 @@ const GHOST_CLASS = "jf-btn-ghost";
  * ghost button is `ghostButtonInk.test.ts`'s family; keeping the two patterns
  * disjoint is what stops two guards judging one class.
  */
+/**
+ * The gray label a `.jf-btn-ghost` button may carry, in BOTH spellings the app
+ * uses: the Tailwind palette step (`text-slate-600`) and the token form the
+ * migrated pages paint instead (`text-[var(--jf-text-secondary)]`, the gray step
+ * above the muted pair — card t_3a2b6a9f converted /form-settings' four clear/
+ * cancel buttons onto it). A guard keyed on the palette spelling alone would stop
+ * seeing a converted button and read clean for a reason it did not decide, which
+ * is the silent-skip shape the `--jf-muted` entry was added for.
+ */
 const GHOST_GRAY_RE =
-  /^(?:text-(?:slate|gray|zinc|neutral|stone)-\d{2,3}|text-\[var\(--jf-muted(?:-on-tint)?\)\])$/;
+  /^(?:text-(?:slate|gray|zinc|neutral|stone)-\d{2,3}|text-\[var\(--jf-(?:muted(?:-on-tint)?|text-secondary)\)\])$/;
 
 /** The sRGB a gray token paints, resolved from the installed theme. */
 function grayTokenRgb(tok: string): RGB | null {
   const tw = /^text-(slate|gray|zinc|neutral|stone)-(\d{2,3})$/.exec(tok);
   if (tw) return PALETTE.get(`${tw[1]}-${tw[2]}`) ?? null;
-  const cssVar = /^text-\[var\(--(jf-muted(?:-on-tint)?)\)\]$/.exec(tok);
+  const cssVar = /^text-\[var\(--(jf-(?:muted(?:-on-tint)?|text-secondary))\)\]$/.exec(tok);
   if (cssVar) return CSS_TOKENS.get(cssVar[1]) ?? null;
   return null;
 }
@@ -582,6 +591,8 @@ function ghostGrayFindings(
           )
           .join(", ");
         const safe = safeSlateStep();
+        const tokRgb = CSS_TOKENS.get("jf-text-secondary") ?? null;
+        const tokWorst = tokRgb ? Math.min(...GHOST.map((g) => contrast(tokRgb, g.rgb))) : null;
         out.push(
           `${rel}:${lineAt(tag.openIdx)} — <${tag.name}> paints ${tok} (${hexOf(rgb)}) on a ` +
             `\`${GHOST_CLASS}\` button${where}, which measures ${table}: under the ${AA_FLOOR}:1 AA floor ` +
@@ -589,7 +600,10 @@ function ghostGrayFindings(
             `surface${bad.length > 1 ? "s" : ""} the button itself paints (globals.css, unlayered: it beats ` +
             `any \`bg-*\` utility on the same element). ` +
             (safe
-              ? `Use ${safe.token} (${hexOf(safe.rgb)}, worst ghost surface ${safe.worst.toFixed(3)}:1).`
+              ? `Use ${safe.token} (${hexOf(safe.rgb)}, worst ghost surface ${safe.worst.toFixed(3)}:1)` +
+                (tokWorst !== null
+                  ? ` — or the migrated tree's token form \`text-[var(--jf-text-secondary)]\` (worst ${tokWorst.toFixed(3)}:1).`
+                  : ".")
               : `No gray step clears all three surfaces; re-colour the site.`),
         );
       }
@@ -1949,6 +1963,27 @@ test("a gray label on a .jf-btn-ghost button is judged on the button's own three
   if (onTint.length !== 0) {
     problems.push(
       `--jf-muted-on-tint clears every ghost surface (4.831:1 worst) and must not be reported: ${names(onTint)}`,
+    );
+  }
+
+  // (4b) THE MIGRATED TREE's gray step (card t_3a2b6a9f): `/form-settings`'
+  //      four clear/cancel ghost buttons now paint `text-[var(--jf-text-secondary)]`
+  //      instead of `text-slate-600`. The model has to keep seeing them — the
+  //      token form must be JUDGED (not skipped) and must come out clean, because
+  //      #374151 clears all three surfaces.
+  const tokenSecondary = findingsIn("fixture.tsx", button("jf-btn-ghost text-xs text-[var(--jf-text-secondary)]"));
+  if (tokenSecondary.length !== 0) {
+    problems.push(
+      `text-[var(--jf-text-secondary)] clears every ghost surface and must not be reported: ${names(tokenSecondary)}`,
+    );
+  }
+  // …and the model really resolves it: the regex accepts the spelling AND the
+  // colour comes out of the stylesheet, so the arm above is DECIDED rather than
+  // silently dropped by a pattern that never matched.
+  if (!GHOST_GRAY_RE.test("text-[var(--jf-text-secondary)]") || grayTokenRgb("text-[var(--jf-text-secondary)]") === null) {
+    problems.push(
+      "the token form `text-[var(--jf-text-secondary)]` is not resolved by rule (d) — a converted " +
+        "ghost button would be skipped in silence",
     );
   }
 

@@ -230,6 +230,32 @@
   --jf-neutral-fill: #e2e8f0;
   --jf-neutral-fill-strong: #cad5e2;
 
+  /* ── the STRONG warning edge and the DEEPER danger step (card t_3a2b6a9f) ───
+     `/form-settings` carried two one-off steps the palette-replacement block
+     above could not name, and both are a RENAME of the pixel already painted,
+     not a new colour choice:
+
+       --jf-warning-border-strong #ffd230  = amber-300, the edge of the menu
+            chip that names a product the form references but the catalogue no
+            longer has. `--jf-warning-border` is amber-200, i.e. exactly one
+            palette step weaker, so the two are a MEASURED ladder rather than a
+            hand-picked hex: on `--jf-warning-bg` the pair reads 1.20:1 (the
+            recorded weaker step) and 1.40:1 (this one), and on `--jf-surface`
+            1.24 / 1.45. Both are decoration (a callout's edge, never the only
+            signal), so the 1.0 floor applies.
+
+       --jf-danger-text-strong    #9f0712  = red-800, the HOVER of a destructive
+            text button whose resting ink is `--jf-danger-text` (#bf000f,
+            red-700). A destructive hover has to go DARKER than the resting
+            step, and `--jf-danger-text` is already the recorded step, so the
+            darker one is its own name: measured 8.36:1 on `--jf-surface`,
+            7.85:1 on `--jf-bg` and 7.64:1 on `--jf-danger-bg`. In dark the
+            direction inverts (text gets LIGHTER, #fecaca, 12.03:1 there) —
+            the same rule `--jf-danger-text` and `--jf-danger-fill` already
+            follow. Both themes are measured in `src/lib/designTokenRatios.ts`. */
+  --jf-warning-border-strong: #ffd230;
+  --jf-danger-text-strong: #9f0712;
+
   /* ── the INFORMATIONAL TINT (card t_57059864) ──────────────────────────────
      The `/sales` `paid` chip was painted `bg-blue-50` because the app had no
      informational SURFACE: `--jf-info` names the accent (text, icon) and
@@ -456,6 +482,16 @@
   --jf-success-text: #6ee7b7;
   --jf-neutral-fill: #262b36;
   --jf-neutral-fill-strong: #323846;
+  /* The two steps `/form-settings` needed (card t_3a2b6a9f) move with the theme.
+     `--jf-warning-border-strong` is one step ABOVE `--jf-warning-border`
+     (#6f4a10, 2.21:1 on the surface) at the same weight the light ladder has:
+     #8a5f14 measures 3.09:1 on `--jf-surface` and 2.82:1 on `--jf-warning-bg`,
+     so the edge reads stronger than the callout's weaker step without becoming
+     a line that shouts. `--jf-danger-text-strong` goes LIGHTER here (#fecaca,
+     12.03:1 on the surface), because a text colour and a light page move in
+     opposite directions — the same rule the block above records. */
+  --jf-warning-border-strong: #8a5f14;
+  --jf-danger-text-strong: #fecaca;
   /* The informational tint and the scrim move with the theme too (card
      t_57059864). `--jf-info-bg` is a dark blue wash at the same WEIGHT as the
      other dark tints (1.13:1 on `--jf-surface`, against success's 1.14), with

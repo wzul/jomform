@@ -2461,6 +2461,7 @@ function FormSettingsInner() {
                                     <div key={i} className="flex flex-col gap-2 rounded-lg border border-[var(--jf-border)] p-3">
                                       <div className="flex items-center gap-2">
                                         <input
+                                          aria-label={t("set.menuCatName")}
                                           value={c.name}
                                           onChange={(e) =>
                                             setMenuCategories((arr) =>

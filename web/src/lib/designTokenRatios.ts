@@ -103,6 +103,18 @@ export const LIGHT_CONTRASTS: readonly ContrastPair[] = [
   { fg: "--jf-info-border", bg: "--jf-info-bg", ratio: 1.31, min: 1.0, role: "an informational chip's edge on its own tint (decoration)" },
   { fg: "--jf-info-bg", bg: "--jf-surface", ratio: 1.09, min: 1.0, role: "the informational tint behind a chip" },
   { fg: "--jf-scrim", bg: "--jf-surface", ratio: 2.12, min: 1.0, role: "the dialog scrim, composited over the page it dims" },
+  // ── the strong brand tint (card t_f5a7dc24) ────────────────────────────────
+  // `--jf-primary-tint` above is the 13% wash a selected row wears; this is the
+  // SOLID indigo-100 step (one stronger), the surface the /profile identity
+  // badge paints its initial on. That initial is 24px = 18pt = WCAG large-scale
+  // text, so the BASE token is held to the 3.0 floor on this surface — the same
+  // verdict `src/lib/indigo100Tint.test.ts` re-derives from the class list — and
+  // the on-tint token is the AA replacement for any normal-size label that ever
+  // lands here. `--jf-muted` is 3.92:1 on it and is refused in
+  // `src/lib/mutedText.test.ts` rather than listed as a pair.
+  { fg: "--jf-primary", bg: "--jf-primary-tint-strong", ratio: 3.81, min: 3.0, role: "the 24px avatar initial on the strong tint — large text (18pt), 3:1 floor" },
+  { fg: "--jf-primary-on-tint", bg: "--jf-primary-tint-strong", ratio: 6.41, min: 4.5, role: "a normal-size label on the strong tint (the AA step)" },
+  { fg: "--jf-primary-tint-strong", bg: "--jf-surface", ratio: 1.23, min: 1.0, role: "the strong brand tint as a chip surface" },
   // The INK BAND (card t_09f60795): a fixed dark slab on the landing hero, so its
   // ink is held to the band's own two fills rather than to the page.
   { fg: "--jf-ink-text", bg: "--jf-ink", ratio: 17.48, min: 4.5, role: "the ink band's primary text" },
@@ -174,6 +186,14 @@ export const DARK_CONTRASTS: readonly ContrastPair[] = [
   { fg: "--jf-info-border", bg: "--jf-info-bg", ratio: 1.46, min: 1.0, role: "an informational chip's edge on its dark tint" },
   { fg: "--jf-info-bg", bg: "--jf-surface", ratio: 1.13, min: 1.0, role: "the informational tint on the dark page" },
   { fg: "--jf-scrim", bg: "--jf-surface", ratio: 1.11, min: 1.0, role: "the dark dialog scrim, composited over the page" },
+  // The strong brand tint in dark (card t_f5a7dc24): indigo-950, the deepest step
+  // of the same hue, because a solid light lavender glares on #0f1115. The base
+  // token clears the 3:1 large-text floor the 24px initial is held to (the 20%
+  // alpha tint's composite would measure 2.99:1, UNDER it); the on-tint token is
+  // the AA step; the tint itself sits at the family's weight (1.13 / 1.14).
+  { fg: "--jf-primary", bg: "--jf-primary-tint-strong", ratio: 3.4, min: 3.0, role: "the 24px avatar initial on the dark strong tint — large text" },
+  { fg: "--jf-primary-on-tint", bg: "--jf-primary-tint-strong", ratio: 10.72, min: 4.5, role: "a normal-size label on the dark strong tint" },
+  { fg: "--jf-primary-tint-strong", bg: "--jf-surface", ratio: 1.09, min: 1.0, role: "the dark strong brand tint as a chip surface" },
 ];
 
 // ── the pairs that are FORBIDDEN as text (card t_46ae7ad7) ───────────────────

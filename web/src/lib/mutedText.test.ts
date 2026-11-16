@@ -247,8 +247,9 @@ const TEXT_TOKENS: Record<string, { token: string; bad: string[]; note: string }
       "bg-[var(--jf-neutral-fill-strong)]",
       "bg-[var(--jf-danger-bg)]",
       "bg-[var(--jf-info-bg)]",
+      "bg-[var(--jf-primary-tint-strong)]",
     ],
-    note: "--jf-muted is 4.54:1 on the page background and 4.83:1 on white, but 4.41:1 on slate-100, 4.32:1 on --jf-surface-2, 4.44:1 on --jf-info-bg and 3.25:1 on --jf-neutral-fill-strong",
+    note: "--jf-muted is 4.54:1 on the page background and 4.83:1 on white, but 4.41:1 on slate-100, 4.32:1 on --jf-surface-2, 4.44:1 on --jf-info-bg, 3.92:1 on --jf-primary-tint-strong and 3.25:1 on --jf-neutral-fill-strong",
   },
   "text-[var(--jf-muted-on-tint)]": {
     token: "text-[var(--jf-muted-on-tint)]",
@@ -315,6 +316,12 @@ const TEXT_TOKENS: Record<string, { token: string; bad: string[]; note: string }
  * the page invisible to every rule below — the silent-skip shape `/login`
  * already fixed once for `--jf-surface-2`.
  *
+ * `bg-[var(--jf-primary-tint-strong)]` is the SOLID indigo-100 step `/profile`
+ * migrated its identity badge onto (card t_f5a7dc24). It is listed because the
+ * tint is a surface a muted label can land on, and `--jf-muted` FAILS on it at
+ * 3.92:1 — the tint-safe token clears it at 4.855:1, and the arm after the
+ * /builder one pins both directions.
+ *
  * Translucent backgrounds (`bg-slate-900/5`, `bg-black/40`) are NOT matched:
  * their composite depends on what is behind them, so a source scan cannot judge
  * them. `bg-white/10` on the MCP code block is one of those and is measured in
@@ -322,7 +329,7 @@ const TEXT_TOKENS: Record<string, { token: string; bad: string[]; note: string }
  * owned by `tintedSurface.test.ts`, which judges the BASE text tokens on it.
  */
 const LIGHT_SURFACE_RE =
-  /^((?:[a-z-]+:)*)(bg-(?:white|slate-50|slate-100|slate-200|indigo-50)|bg-\[var\(--jf-(?:surface-2|surface|bg|bg-soft|neutral-fill-strong|neutral-fill|danger-bg|warning-bg|success-bg|info-bg)\)\]|jf-card|jf-input)$/;
+  /^((?:[a-z-]+:)*)(bg-(?:white|slate-50|slate-100|slate-200|indigo-50)|bg-\[var\(--jf-(?:surface-2|surface|bg|bg-soft|neutral-fill-strong|neutral-fill|danger-bg|warning-bg|success-bg|info-bg|primary-tint-strong)\)\]|jf-card|jf-input)$/;
 
 /**
  * Canonical surface name for the class that declares it.
@@ -1386,6 +1393,73 @@ test("the surface model sees the token surfaces /builder migrated onto", () => {
   );
   if (onInfoLegal.length !== 0) {
     problems.push(`the legal --jf-muted-on-tint label on --jf-info-bg (5.50:1) was reported: ${names(onInfoLegal)}`);
+  }
+
+  assert.deepEqual(problems, [], problems.join("\n"));
+});
+
+// ─── the surface /profile migrated ONTO (card t_f5a7dc24) ────────────────────
+//
+// THE DEFECT this pins. /profile carried 100 raw palette utilities; its identity
+// badge (the 80px initial circle) was the SOLID indigo-100 step and is now
+// `bg-[var(--jf-primary-tint-strong)]`. The surface model above is a list of class
+// STRINGS, so a tint the model does not know is an element declared with NO
+// surface: every muted label inside it inherits nothing to be judged against and
+// reads clean. That is the silent-skip shape this file refuses, and the reason a
+// page migration and its surface model move in ONE commit.
+//
+// The token must be refused as a muted surface, not merely known: `--jf-muted`
+// measures 3.92:1 on #e0e7ff (indigo-100's sRGB value) while `--jf-muted-on-tint`
+// clears it at 4.855:1 — the same pair `indigo100Tint.test.ts` records for the
+// base text tokens on this tint.
+test("the surface model sees the strong brand tint /profile migrated onto", () => {
+  const problems: string[] = [];
+  const names = (f: string[]) => f.join(" | ");
+  const badge = (inner: string) =>
+    [
+      "export function P() {",
+      "  return (",
+      '    <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[var(--jf-primary-tint-strong)]">',
+      inner,
+      "    </div>",
+      "  );",
+      "}",
+      "",
+    ].join("\n");
+
+  // (1) A muted label on the strong tint is 3.92:1 — reported against THAT surface.
+  const muted = findingsIn("fixture.tsx", badge('      <span className="text-[var(--jf-muted)]">note</span>'));
+  if (!muted.some((f) => f.includes("text-[var(--jf-muted)]") && f.includes("bg-[var(--jf-primary-tint-strong)]"))) {
+    problems.push(
+      `--jf-muted on bg-[var(--jf-primary-tint-strong)] (3.92:1, under AA) was not reported: ${names(muted)}`,
+    );
+  }
+
+  // (2) The tint-safe token clears it (4.855:1) and must NOT be reported, so the
+  //     model is not simply "every token on the strong tint is bad".
+  const safe = findingsIn(
+    "fixture.tsx",
+    badge('      <span className="text-[var(--jf-muted-on-tint)]">note</span>'),
+  );
+  if (safe.length !== 0) {
+    problems.push(`the legal --jf-muted-on-tint label on the strong tint (4.855:1) was reported: ${names(safe)}`);
+  }
+
+  // (3) Shape (a) — the token and its surface in ONE class list — must judge it
+  //     too, or the hole re-opens for the next inline label.
+  const sameElement = findingsIn(
+    "fixture.tsx",
+    [
+      "export function P() {",
+      "  return (",
+      '    <p className="bg-[var(--jf-primary-tint-strong)] text-[var(--jf-muted)]">a summary</p>',
+      "  );",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  if (!sameElement.some((f) => f.includes("bg-[var(--jf-primary-tint-strong)]"))) {
+    problems.push(`the same-element shape stopped reporting --jf-muted on the strong tint: ${names(sameElement)}`);
   }
 
   assert.deepEqual(problems, [], problems.join("\n"));

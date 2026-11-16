@@ -95,6 +95,14 @@ export const LIGHT_CONTRASTS: readonly ContrastPair[] = [
   { fg: "--jf-neutral-fill-strong", bg: "--jf-surface", ratio: 1.49, min: 1.0, role: "a skeleton block / a stronger neutral chip (slate-300)" },
   { fg: "--jf-text-secondary", bg: "--jf-neutral-fill", ratio: 8.36, min: 4.5, role: "the number inside a step badge" },
   { fg: "--jf-text-secondary", bg: "--jf-neutral-fill-strong", ratio: 6.93, min: 4.5, role: "a label on the stronger neutral fill" },
+  // ── the informational tint and the dialog scrim (card t_57059864) ──────────
+  // `--jf-info` already had its accent pairing on the card; these name the
+  // SURFACE an informational chip is painted with (blue-50, the value the /sales
+  // `paid` chip already carried) and the alpha the drawer's backdrop carries.
+  { fg: "--jf-info", bg: "--jf-info-bg", ratio: 6.16, min: 4.5, role: "an informational chip's text on its own tint" },
+  { fg: "--jf-info-border", bg: "--jf-info-bg", ratio: 1.31, min: 1.0, role: "an informational chip's edge on its own tint (decoration)" },
+  { fg: "--jf-info-bg", bg: "--jf-surface", ratio: 1.09, min: 1.0, role: "the informational tint behind a chip" },
+  { fg: "--jf-scrim", bg: "--jf-surface", ratio: 2.12, min: 1.0, role: "the dialog scrim, composited over the page it dims" },
   // The INK BAND (card t_09f60795): a fixed dark slab on the landing hero, so its
   // ink is held to the band's own two fills rather than to the page.
   { fg: "--jf-ink-text", bg: "--jf-ink", ratio: 17.48, min: 4.5, role: "the ink band's primary text" },
@@ -159,6 +167,13 @@ export const DARK_CONTRASTS: readonly ContrastPair[] = [
   { fg: "--jf-neutral-fill-strong", bg: "--jf-surface", ratio: 1.48, min: 1.0, role: "a skeleton block on the dark page" },
   { fg: "--jf-text-secondary", bg: "--jf-neutral-fill", ratio: 8.71, min: 4.5, role: "the number inside a dark step badge" },
   { fg: "--jf-text-secondary", bg: "--jf-neutral-fill-strong", ratio: 7.2, min: 4.5, role: "a label on the dark stronger neutral fill" },
+  // The informational tint and the scrim, re-measured on the DARK surface (card
+  // t_57059864). The dark scrim is 45% rather than 30% — over a #0f1115 page the
+  // lighter alpha barely separates a drawer from what is behind it.
+  { fg: "--jf-info", bg: "--jf-info-bg", ratio: 8.54, min: 4.5, role: "an informational chip's text on its dark tint" },
+  { fg: "--jf-info-border", bg: "--jf-info-bg", ratio: 1.46, min: 1.0, role: "an informational chip's edge on its dark tint" },
+  { fg: "--jf-info-bg", bg: "--jf-surface", ratio: 1.13, min: 1.0, role: "the informational tint on the dark page" },
+  { fg: "--jf-scrim", bg: "--jf-surface", ratio: 1.11, min: 1.0, role: "the dark dialog scrim, composited over the page" },
 ];
 
 // ── the pairs that are FORBIDDEN as text (card t_46ae7ad7) ───────────────────

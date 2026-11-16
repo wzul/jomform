@@ -230,6 +230,26 @@
   --jf-neutral-fill: #e2e8f0;
   --jf-neutral-fill-strong: #cad5e2;
 
+  /* ── the INFORMATIONAL TINT (card t_57059864) ──────────────────────────────
+     The `/sales` `paid` chip was painted `bg-blue-50` because the app had no
+     informational SURFACE: `--jf-info` names the accent (text, icon) and
+     `--jf-info-border` its edge, but a chip's tint had no name. #eff6ff is
+     blue-50 — the value the chip already painted, converted from oklch to sRGB
+     the way the browser paints it, so the converted class is a rename and not a
+     redesign. Measured: `--jf-info` on it 6.16:1, its border 1.31:1 (a chip's
+     edge is decoration), and the tint itself 1.09:1 on `--jf-surface`. */
+  --jf-info-bg: #eff6ff;
+
+  /* ── the dialog SCRIM (card t_57059864) ────────────────────────────────────
+     The `/sales` row-detail drawer's backdrop was `bg-black/30`, the one class on
+     that page no token could carry: 30% black is a DIMMING layer whose composite
+     depends on what is behind it. A token can carry the alpha itself (8 digits,
+     composited by the browser, exactly like `--jf-primary-tint`), which names the
+     layer instead of leaving the number at a call site — and lets the dark theme
+     use its own strength. Composited over `--jf-surface` it is 2.12:1: a dimming
+     layer, never a legibility pairing. */
+  --jf-scrim: #0000004d;
+
   /* Type scale. Each step carries its PAIRED line-height, so a primitive sets
      one utility and cannot pick a size without the line box that belongs to it
      (`--jf-text-md` at 16px on the 24px baseline grid). */
@@ -420,6 +440,14 @@
   --jf-success-text: #6ee7b7;
   --jf-neutral-fill: #262b36;
   --jf-neutral-fill-strong: #323846;
+  /* The informational tint and the scrim move with the theme too (card
+     t_57059864). `--jf-info-bg` is a dark blue wash at the same WEIGHT as the
+     other dark tints (1.13:1 on `--jf-surface`, against success's 1.14), with
+     `--jf-info` on it 8.54:1 and `--jf-info-border` 1.46:1. The scrim is
+     STRONGER in dark (45% instead of 30%): a 30% black over a #0f1115 page
+     barely separates the drawer from what is behind it. */
+  --jf-info-bg: #12263a;
+  --jf-scrim: #00000073;
   /* 8-digit values composite against whatever is behind them, so the alpha is
      halved here rather than the RGB inverted: a dark page needs LESS tint, not a
      light one. */

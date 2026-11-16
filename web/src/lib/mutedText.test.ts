@@ -236,7 +236,8 @@ const TEXT_TOKENS: Record<string, { token: string; bad: string[]; note: string }
     token: "text-[var(--jf-muted)]",
     // 4.54:1 on #f7f8f8, 4.83:1 white, 4.55:1 --jf-bg-soft, but 4.41:1 slate-100,
     // 3.92:1 --jf-neutral-fill, 3.25:1 --jf-neutral-fill-strong, 4.32:1
-    // --jf-surface-2 and 4.42:1 on --jf-danger-bg.
+    // --jf-surface-2, 4.44:1 --jf-info-bg (the informational chip's tint, card
+    // t_57059864) and 4.42:1 on --jf-danger-bg.
     bad: [
       "bg-slate-100",
       "bg-slate-200",
@@ -245,8 +246,9 @@ const TEXT_TOKENS: Record<string, { token: string; bad: string[]; note: string }
       "bg-[var(--jf-neutral-fill)]",
       "bg-[var(--jf-neutral-fill-strong)]",
       "bg-[var(--jf-danger-bg)]",
+      "bg-[var(--jf-info-bg)]",
     ],
-    note: "--jf-muted is 4.54:1 on the page background and 4.83:1 on white, but 4.41:1 on slate-100, 4.32:1 on --jf-surface-2 and 3.25:1 on --jf-neutral-fill-strong",
+    note: "--jf-muted is 4.54:1 on the page background and 4.83:1 on white, but 4.41:1 on slate-100, 4.32:1 on --jf-surface-2, 4.44:1 on --jf-info-bg and 3.25:1 on --jf-neutral-fill-strong",
   },
   "text-[var(--jf-muted-on-tint)]": {
     token: "text-[var(--jf-muted-on-tint)]",
@@ -320,7 +322,7 @@ const TEXT_TOKENS: Record<string, { token: string; bad: string[]; note: string }
  * owned by `tintedSurface.test.ts`, which judges the BASE text tokens on it.
  */
 const LIGHT_SURFACE_RE =
-  /^((?:[a-z-]+:)*)(bg-(?:white|slate-50|slate-100|slate-200|indigo-50)|bg-\[var\(--jf-(?:surface-2|surface|bg|bg-soft|neutral-fill-strong|neutral-fill|danger-bg|warning-bg|success-bg)\)\]|jf-card|jf-input)$/;
+  /^((?:[a-z-]+:)*)(bg-(?:white|slate-50|slate-100|slate-200|indigo-50)|bg-\[var\(--jf-(?:surface-2|surface|bg|bg-soft|neutral-fill-strong|neutral-fill|danger-bg|warning-bg|success-bg|info-bg)\)\]|jf-card|jf-input)$/;
 
 /**
  * Canonical surface name for the class that declares it.
@@ -1356,6 +1358,34 @@ test("the surface model sees the token surfaces /builder migrated onto", () => {
       `--jf-muted on bg-[var(--jf-danger-bg)] (4.419:1) was not reported: ${names(onDangerTint)} ` +
         `(control: ${onDanger} finding(s) on the passing --jf-bg-soft pair)`,
     );
+  }
+
+  // (5) The informational chip's tint (card t_57059864 moved /sales' `paid` chip
+  //     onto it): --jf-muted measures 4.44:1 there — UNDER 4.5 — so the surface
+  //     must be SEEN and the token refused on it. The tint-safe token clears it
+  //     (5.50:1), which is the pair the chip's own `--jf-info` ink also clears
+  //     (6.16:1, recorded in designTokenRatios.ts).
+  const infoCard = (inner: string) =>
+    [
+      "export function P() {",
+      "  return (",
+      '    <span className="rounded-full border px-2 py-0.5 bg-[var(--jf-info-bg)]">',
+      inner,
+      "    </span>",
+      "  );",
+      "}",
+      "",
+    ].join("\n");
+  const onInfo = findingsIn("fixture.tsx", infoCard('      <span className="text-[var(--jf-muted)]">paid</span>'));
+  if (!onInfo.some((f) => f.includes("bg-[var(--jf-info-bg)]"))) {
+    problems.push(`--jf-muted on bg-[var(--jf-info-bg)] (4.44:1) was not reported: ${names(onInfo)}`);
+  }
+  const onInfoLegal = findingsIn(
+    "fixture.tsx",
+    infoCard('      <span className="text-[var(--jf-muted-on-tint)]">paid</span>'),
+  );
+  if (onInfoLegal.length !== 0) {
+    problems.push(`the legal --jf-muted-on-tint label on --jf-info-bg (5.50:1) was reported: ${names(onInfoLegal)}`);
   }
 
   assert.deepEqual(problems, [], problems.join("\n"));

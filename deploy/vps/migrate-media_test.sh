@@ -289,5 +289,67 @@ run S3_HEALTH=starting MIGRATE_MEDIA_HEALTH_TRIES=1 -- --apply
 has "$OUT" "never reported healthy" "names the unhealthy service"
 hasnt "$(cat "$CALL_LOG")" "rclone copy" "did not copy anything"
 
+# ── case 9: the USAGE block's own commands are runnable ─────────────────────
+# The header is what an operator copies. Both documented invocations omitted
+# --from while line 130 requires it, so the PLAN command the script printed for
+# a reader died at the refusal (rc=1) instead of printing the plan — the doc was
+# telling people to run something that cannot start. The command under test is
+# read back out of `--help` (the text a reader actually sees), never retyped, so
+# a future edit to the block is what fails here.
+echo "case: the USAGE block's documented commands are runnable"
+setup_case
+HELP_TEXT="$(bash "$SCRIPT" --help)"
+USAGE_PLAN="$(printf '%s\n' "$HELP_TEXT" | grep -F -- '# plan' \
+  | sed 's/[[:space:]]*# plan$//; s/^[[:space:]]*//; s/[[:space:]]*$//')"
+USAGE_COPY="$(printf '%s\n' "$HELP_TEXT" | grep -F -- '# copy' \
+  | sed 's/[[:space:]]*# copy$//; s/^[[:space:]]*//; s/[[:space:]]*$//')"
+check "the USAGE block documents one PLAN command" 1 "$(printf '%s\n' "$USAGE_PLAN" | grep -c .)"
+check "the USAGE block documents one copy command" 1 "$(printf '%s\n' "$USAGE_COPY" | grep -c .)"
+has "$USAGE_PLAN" "--from " "the documented PLAN command names --from (it is required)"
+has "$USAGE_COPY" "--from " "the documented copy command names --from"
+has "$USAGE_COPY" "--apply" "the documented copy command passes --apply"
+# Run the documented PLAN line. Its env-file path is the prod host's; point that
+# one argument at this case's env file, and nothing else is rewritten.
+USAGE_ARGS="${USAGE_PLAN#* }"
+USAGE_ARGS="${USAGE_ARGS//\/opt\/jomform\/.env/$CASE_DIR/env}"
+set +e
+# shellcheck disable=SC2086 # the documented argv, split on purpose
+USAGE_OUT="$(PATH="$STUB_BIN:$PATH" TMPDIR="$CASE_DIR/tmp" bash "$SCRIPT" $USAGE_ARGS 2>&1)"
+USAGE_RC=$?
+set +e
+check "the documented PLAN command exits 0 (output: $USAGE_OUT)" 0 "$USAGE_RC"
+has "$USAGE_OUT" "PLAN — nothing has been copied" "and reaches the PLAN output, not the --from refusal"
+check "the documented PLAN command started nothing" "" "$(cat "$CALL_LOG")"
+
+# The pair above is only a guard if the STALE block makes it red. Put the exact
+# pre-fix text back on a COPY (drop --from from the documented PLAN line) and
+# require the same run to fail — that is the defect this case was written for.
+echo "case: BITE — the stale USAGE block (no --from) makes that command fail"
+setup_case
+cp "$SCRIPT" "$CASE_DIR/migrate-stale-usage.sh"
+sed -i '/# plan$/ s# --from http://old-store:9000##' "$CASE_DIR/migrate-stale-usage.sh"
+grep -qF -- '# plan' "$CASE_DIR/migrate-stale-usage.sh" \
+  && ok "the stale copy still documents a PLAN command (NOTFOUND means this case proves nothing)" \
+  || bad "the stale copy has no PLAN line to run"
+STALE_PLAN="$(bash "$CASE_DIR/migrate-stale-usage.sh" --help | grep -F -- '# plan' \
+  | sed 's/[[:space:]]*# plan$//; s/^[[:space:]]*//; s/[[:space:]]*$//')"
+hasnt "$STALE_PLAN" "--from " "the stale copy's PLAN line omits --from (the defect)"
+STALE_ARGS="${STALE_PLAN#* }"
+STALE_ARGS="${STALE_ARGS//\/opt\/jomform\/.env/$CASE_DIR/env}"
+# The copy sits outside the repo, so its own --compose default (derived from the
+# script's location) would not resolve; name the compose so the run reaches the
+# --from check this case is about instead of refusing two lines earlier.
+set +e
+# shellcheck disable=SC2086 # the documented argv, split on purpose
+STALE_OUT="$(PATH="$STUB_BIN:$PATH" TMPDIR="$CASE_DIR/tmp" bash "$CASE_DIR/migrate-stale-usage.sh" \
+  $STALE_ARGS --compose "$COMPOSE" 2>&1)"
+STALE_RC=$?
+set +e
+[ "$STALE_RC" -ne 0 ] && ok "RED as required: the stale documented command fails (exit=$STALE_RC)" \
+  || bad "the stale documented command ran — the case above would not catch it"
+has "$STALE_OUT" "--from is required" "RED as required: and it names --from as the missing flag"
+hasnt "$STALE_OUT" "PLAN — nothing has been copied" "RED as required: it never reaches the plan"
+check "RED as required: neither docker nor rclone ran" "" "$(cat "$CALL_LOG")"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -38,9 +38,10 @@
 # unless the two sides agree on object count and total bytes AND rclone's
 # per-object check finds nothing missing.
 #
-# USAGE (on the prod host, from a checkout of this repo)
-#   deploy/vps/migrate-media.sh --env-file /opt/jomform/.env            # plan
-#   deploy/vps/migrate-media.sh --env-file /opt/jomform/.env --apply    # copy
+# USAGE (on the prod host, from a checkout of this repo). --from is the endpoint
+# of the store being copied OFF, and it has no default, so both lines carry it:
+#   deploy/vps/migrate-media.sh --env-file /opt/jomform/.env --from http://old-store:9000          # plan
+#   deploy/vps/migrate-media.sh --env-file /opt/jomform/.env --from http://old-store:9000 --apply  # copy
 #
 #   --apply            actually start the rustfs service and copy (default: plan only)
 #   --env-file FILE    credentials for BOTH stores (default /opt/jomform/.env)

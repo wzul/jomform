@@ -29,6 +29,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 import { signIn } from "./auth";
+import { expectTimeoutMs } from "./budget";
 
 // The dashboard paths are gated on the SERVER (web/src/middleware.ts): a request
 // without the `jf_session` cookie is redirected to /login BEFORE the page
@@ -524,11 +525,22 @@ test.describe("admin feedback: the notification-failure marker", () => {
     await signIn(page);
     await stubAdmin(page);
     await page.goto("/admin", { waitUntil: "domcontentloaded" });
-    // The ENGLISH default, stated explicitly: a leftover jf_lang has already
-    // produced a false reading on this board.
-    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    // THE ENGLISH default, stated explicitly: a leftover jf_lang has already
+    // produced a false reading on this board. The budget is sampled HERE (card
+    // t_acf579fa): the suite is minutes old by now and its concurrent siblings have
+    // ramped, which is exactly when the import-time reading was still 5000ms.
+    const expectMs = expectTimeoutMs();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en", { timeout: expectMs });
+    // THE ROW IS THE /admin LIST, fetched and rendered after the session resolves —
+    // which is why a fixed 5s default red-ed this CONTROL arm on a loaded host
+    // (`getByRole('button', { name: /Pembayaran tersekat/ }) … Timeout: 5000ms`,
+    // card t_7d74e128). The budget is the host-derived one now, and the message says
+    // which budget judged it; a list that never renders still fails, on this number.
     const row = page.getByRole("button", { name: subject });
-    await expect(row).toBeVisible();
+    await expect(
+      row,
+      `the /admin list never showed a thread matching ${subject} within ${expectMs}ms`,
+    ).toBeVisible({ timeout: expectMs });
     await row.click();
   }
 

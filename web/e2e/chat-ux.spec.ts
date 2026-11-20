@@ -26,6 +26,7 @@ import { DICT } from "../src/components/i18nDict";
 import { CHAT_STARTERS } from "../src/lib/chatStarters";
 import { sendChatPrompt } from "./chatComposer";
 import { signIn } from "./auth";
+import { budget, expectTimeoutMs } from "./budget";
 
 // The dashboard paths are gated on the SERVER (web/src/middleware.ts): a request
 // without the `jf_session` cookie is redirected to /login BEFORE the page
@@ -161,7 +162,17 @@ test("Send keeps its name while an answer is in flight, and the status is its ow
   page,
   baseURL,
 }) => {
-  await stubAPI(page, { delayMs: 1500 });
+  // THE WINDOW IS A BET TOO (card t_7d74e128). The Stop control only exists while
+  // the POST is outstanding, and the stub held it for a fixed 1500ms. On a loaded
+  // host the page could not commit the in-flight state inside that window, so the
+  // control was NEVER in the DOM and no assertion budget could have found it — the
+  // gate red-ed with `Stop must be its own control … Timeout: 5000ms`.
+  //
+  // The window is now the same load-derived budget as the assertions: on an idle host
+  // this is the same 1500ms it always was, and on a starved one the answer is held
+  // open for the page's real share of the CPU.
+  const inFlightMs = budget(1_500);
+  await stubAPI(page, { delayMs: inFlightMs });
   await freshState(page);
   const box = await open(page, baseURL);
 
@@ -172,12 +183,20 @@ test("Send keeps its name while an answer is in flight, and the status is its ow
   // way to know the page was working was to watch the button's LABEL change — and
   // the same words appeared a second time inside the transcript.
   const send = page.getByRole("button", { name: EN.send });
-  await expect(send, "the Send button must keep its name while the answer is in flight").toBeVisible();
-  await expect(page.getByRole("button", { name: EN.stop }), "Stop must be its own control").toBeVisible();
+  // Sampled HERE (card t_acf579fa): a suite-level constant was measured before the
+  // concurrent gate suites had ramped, which is exactly the window this arm reds in.
+  const expectMs = expectTimeoutMs();
+  await expect(send, "the Send button must keep its name while the answer is in flight").toBeVisible({
+    timeout: expectMs,
+  });
+  await expect(
+    page.getByRole("button", { name: EN.stop }),
+    `Stop must be its own control (in-flight window ${inFlightMs}ms, assertion budget ${expectMs}ms)`,
+  ).toBeVisible({ timeout: expectMs });
   await expect(
     page.getByRole("status"),
     "the state must live in a status line of its own (announced politely to a screen reader)",
-  ).toHaveText(EN.thinking);
+  ).toHaveText(EN.thinking, { timeout: expectMs });
 
   // It settles back to send-mode with the answer in the transcript.
   await expect(page.locator(LIVE).last()).toContainText(ANSWER, { timeout: 15_000 });

@@ -40,6 +40,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 import { signIn } from "./auth";
+import { expectTimeoutMs } from "./budget";
 
 // The dashboard paths are gated on the SERVER (web/src/middleware.ts): a request
 // without the `jf_session` cookie is redirected to /login BEFORE the page
@@ -168,6 +169,57 @@ async function stubScopedAPI(page: Page) {
   return seen;
 }
 
+/**
+ * Wait until this run has actually REPRODUCED the defect: a scoped request carried
+ * the stale slug.
+ *
+ * A CONDITION WITH A BUDGET, never a sleep (card t_7d74e128). This replaces
+ * `await page.waitForTimeout(2000)`, which was a bet that hydration plus the first
+ * scoped fetch finish inside two seconds — and on a loaded host it lost, so the arm
+ * failed with the most confusing red in the inventory:
+ * `Error: / never sent workspace=ws-gone, so this run reproduced nothing: []`
+ * (the `e2e-core` run on that tree, 2026-11-20 14:17Z; the same gate passed on the
+ * same bytes when the host was quiet).
+ *
+ * It still FAILS when the request never comes — the polling budget is the message's
+ * own number, so a page that stopped sending the slug cannot pass by waiting.
+ */
+async function waitForStaleRequest(seen: string[], path: string): Promise<void> {
+  // Sampled HERE, not at import (card t_acf579fa): this helper runs minutes into a
+  // suite that three concurrent gate suites are already loading, and its budget must
+  // be the load at that moment.
+  const waitMs = expectTimeoutMs();
+  await expect
+    .poll(() => seen.filter((u) => u.includes(`workspace=${STALE}`)).length, {
+      timeout: waitMs,
+      message:
+        `${path} never sent workspace=${STALE} within ${waitMs}ms, so this run ` +
+        `reproduced nothing (requests seen: ${JSON.stringify([...new Set(seen)].slice(-8))})`,
+    })
+    .toBeGreaterThan(0);
+}
+
+/**
+ * Wait until the page has RECONCILED the stale slug onto a workspace the session
+ * really has — the state the fix exists to produce, and the one a pre-fix build can
+ * never reach (it navigates to /login holding the stale slug).
+ *
+ * Polled for the same reason as above: the write happens after a 403, a scope drop and
+ * a bundle read, all of which take longer on a loaded host than on the one this
+ * assertion was tuned on.
+ */
+async function waitForReconciledScope(page: Page, path: string): Promise<void> {
+  const waitMs = expectTimeoutMs();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("jf_workspace")), {
+      timeout: waitMs,
+      message:
+        `${path} still holds workspace=${STALE} after ${waitMs}ms — the page never ` +
+        `re-resolved a workspace the session has, and a pre-fix build signs the user out here`,
+    })
+    .toBe(REAL);
+}
+
 test.describe("a stale jf_workspace slug does not sign the user out", () => {
   test("the guard reads the real server contract (it cannot pass vacuously)", () => {
     expect(
@@ -185,9 +237,17 @@ test.describe("a stale jf_workspace slug does not sign the user out", () => {
     const seen = await stubScopedAPI(page);
     await page.goto(`${baseURL}/chat`, { waitUntil: "domcontentloaded" });
 
+    // WAIT ON THE EVENTS, NOT ON A CLOCK (card t_7d74e128). This arm used to do
+    // `waitForTimeout(2500)` and then read the URL, which made the "not on /login"
+    // assertion a race it could win by being early as well as by being correct.
+    // The two conditions below are the ones the defect is ABOUT: the request that
+    // carried the stale slug was really sent, and the page really re-resolved a
+    // workspace the session has. A build that navigates to /login satisfies neither.
+    await waitForStaleRequest(seen, "/chat");
+    await waitForReconciledScope(page, "/chat");
+
     // The page must NOT have been replaced by the login screen. The defect is a
     // NAVIGATION, so the assertion is the final URL, not the presence of a node.
-    await page.waitForTimeout(2500);
     const url = page.url();
     expect(
       url,
@@ -196,16 +256,7 @@ test.describe("a stale jf_workspace slug does not sign the user out", () => {
     expect(url).toContain("/chat");
 
     // The scope-using behaviour is exercised, not merely tolerated: the stale slug
-    // is replaced by the workspace the session actually has.
-    await expect
-      .poll(async () => page.evaluate(() => localStorage.getItem("jf_workspace")), { timeout: 10_000 })
-      .toBe(REAL);
-    // The request shape really was the defect's: a scoped request carried the
-    // STALE slug at least once (if it never did, this test reproduced nothing).
-    expect(
-      seen.some((u) => u.includes(`workspace=${STALE}`)),
-      `no request ever carried workspace=${STALE}, so this run did not reproduce the defect: ${JSON.stringify(seen)}`,
-    ).toBe(true);
+    // is replaced by the workspace the session actually has (waited for above).
     // ...and once reconciled, the page asks for the REAL workspace.
     expect(
       seen.some((u) => u.includes(`workspace=${REAL}`)),
@@ -241,16 +292,18 @@ test.describe("a stale jf_workspace slug does not sign the user out", () => {
     test(`${path} survives a stale slug and stays signed in`, async ({ page, baseURL }) => {
       const seen = await stubScopedAPI(page);
       await page.goto(`${baseURL}${path}`, { waitUntil: "domcontentloaded" });
-      await page.waitForTimeout(2000);
+      // THE FIXED `waitForTimeout(2000)` THAT USED TO BE HERE IS GONE (card
+      // t_7d74e128). It was a bet on hydration latency, and the gate's own log shows
+      // it losing on a loaded host: `/ never sent workspace=ws-gone, so this run
+      // reproduced nothing: []`. Both waits below poll for the CONDITION the arm is
+      // about, under a budget derived from this host's measured load, and both still
+      // fail when the condition never arrives.
+      await waitForStaleRequest(seen, path);
+      await waitForReconciledScope(page, path);
       expect(
         page.url(),
         `a stale jf_workspace (${STALE}) redirected ${path} — this is the reported sign-out (t_da4b2031)`,
       ).not.toContain("/login");
-      // The run really did exercise the defect's request shape.
-      expect(
-        seen.some((u) => u.includes(`workspace=${STALE}`)),
-        `${path} never sent workspace=${STALE}, so this run reproduced nothing: ${JSON.stringify(seen)}`,
-      ).toBe(true);
       console.log(`OBSERVED path=${path} finalUrl=${page.url()} staleRequests=${seen.filter((u) => u.includes(STALE)).length}`);
     });
   }

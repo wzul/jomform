@@ -179,6 +179,105 @@ body for the bite proof in both directions (a regression in an area the diff cla
 reds the scoped run; the same regression in an area it does not claim is caught by
 the full run and by nothing else).
 
+## Budgets: derived from the host's measured load (cards `t_7d74e128`, `t_acf579fa`)
+
+**The defect this closes.** `e2e-core` red-ed twice on ONE tree —
+`f6251cb688305721e86039184b53e7ac65a17c9d`, which is `main d17121c6d` plus a single
+Markdown file (`deploy/HOST-SETUP.md`) — while the base tree carried a whole-inventory
+green from earlier the same day. A DIFFERENT arm failed each time, and the third run on
+the same bytes passed in 558s:
+
+- run 1 — `affiliate-row.spec.ts:342` (`Test timeout of 60000ms exceeded`),
+  `chat-stream.spec.ts:531` (the 24-fragment answer ran out before the reader scrolled
+  up), `chat-ux.spec.ts:176` (`getByRole('button', { name: 'Stop' }) … Timeout: 5000ms`)
+  and `feedback-notify-marker.spec.ts:531` (the CONTROL arm's thread row, also 5000ms);
+- run 2 — `stale-workspace-slug.spec.ts:241`, `/`: `page.waitForTimeout(2000)` followed
+  by `Error: / never sent workspace=ws-gone, so this run reproduced nothing: []`.
+
+None of those numbers was a property of the product. They were the stopwatch of a quiet
+host: the two 5s reds were Playwright's DEFAULT `expect` timeout, the 60s red was the
+global per-test timeout against an arm that already costs 40-51s of honest work, the
+2s red was a sleep betting on hydration latency, and the stream arm's ~8.3s answer
+window shrank in real terms on a starved CPU.
+
+**What this gate does now.** `web/e2e/budget.ts` measures `load1 / ncpu` AT THE POINT
+OF USE and scales by the worse of that and the browser group's own concurrency —
+floored at 1.0 (an idle host keeps exactly the budgets it had, so nothing got weaker)
+and ceilinged at 8.0 (a wedged host cannot manufacture an hour-long budget).
+`web/playwright.config.ts` wires it into:
+
+| budget | before | now |
+|---|---|---|
+| `expect.timeout` (every `toBeVisible`/`toHaveText`) | 5000ms | `expectTimeoutMs()` |
+| `timeout` (per test, `feature-*` projects) | 60s | `testTimeoutMs()` |
+| `reportSlowTests` | off | any arm over `budget(10_000)` is printed |
+
+and the arm-local WINDOWS — the numbers a project-wide timeout cannot reach — come from
+the same module, called INSIDE the test body so they are measured when the arm runs: the
+stale-workspace arms `expect.poll` the request and the reconciliation instead of
+sleeping; `chat-ux` holds its stub in flight for `budget(1_500)` instead of a flat
+1500ms; `chat-stream` spaces its fragments `budget(350)` apart so the answer window
+stretches with the host.
+
+**Why the SAMPLING POINT is the fix (card `t_acf579fa`).** The first version read
+`os.loadavg()[0]` ONCE, at module import, and froze the scale. `scripts/preflight.sh`
+runs `a11y` + `e2e-builder` + `e2e-core` CONCURRENTLY, and at import their servers and
+browsers are still booting: PR #1784 was gated twice and BOTH runs printed `scale=1` —
+budgets byte-identical to the pre-change stopwatches — then red-ed on different arms:
+
+| tree | printed | failing arm |
+|---|---|---|
+| `1df2822` | `load1=2.95 scale=1` | `settings-save-reflects-status.spec.ts` — `toHaveText("Connected")`, 12 polls, `Timeout: 5000ms` |
+| `0e38bea` | `load1=1.8 scale=1` | `chat-stream.spec.ts` — `no further fragment reached the transcript`, `Timeout 20000ms` |
+
+A one-minute average cannot see load that started ten seconds ago, and the group's own
+nine playwright workers ARE that load. So the module now:
+
+1. re-samples `load1 / ncpu` on EVERY `budget()` call (cached 1s — the kernel updates
+   load1 every 5s), so an arm that runs eight minutes into a starved suite is judged by
+   the load it actually ran under; and
+2. takes `max(load1/ncpu, E2E_GROUP_WORKERS/ncpu)`: `run_browser_group` exports the sum
+   of the SELECTED suites' worker caps (3 + 2 + 4 = 9 on this host) before it fans out,
+   so the seed names the load the run is about to create rather than the quiet host that
+   preceded it.
+
+The values playwright reads once per run (`expect.timeout`, `timeout`,
+`reportSlowTests`) are sampled at config load and therefore carry the group seed; every
+arm-local window is sampled at the assertion.
+
+The run PRINTS the seed once, naming which input decided it:
+`[e2e-budget] cpu=6 load1=1.8 scale=1.5 (group-workers) expect=7500ms test=180000ms group=9`.
+`loadavg` or `E2E_LOAD_SCALE` appear in the parenthesis instead when those decide it, and
+`group=0` means no group declared a worker count (a standalone run).
+No retries were added: a retried-and-passed test turns a red into a green nobody can
+attribute, and `reportSlowTests` is the visibility that a retry would have bought.
+
+**The bite, both ways, on this 6-core host.** No `stress-ng` is installed here, so the
+"CPU hog" is six (or twenty-four) `python3 -c 'while True: pass'` processes — one busy
+loop per core, i.e. exactly what `stress-ng --cpu N` does.
+
+- **full suite, pre-fix bytes, 6 busy loops** (`load1` 23-49 during the run):
+  `332 passed, 1 failed`, `rc=1`, 15.6m. The failure was
+  `settings-save-reflects-status.spec.ts:223` — a 5s default `toHaveText`, twelve polls
+  all reading `Not connected`. (A DIFFERENT arm again: the same class, on a fourth
+  file, which is why the fix is the project-wide default and not four local edits.)
+- **full suite, fixed bytes, SAME command and same 6 busy loops**: `333 passed`, 14.8m,
+  `rc=0`, at `[e2e-budget] … scale=3.46 expect=17292ms test=415000ms` — and that same
+  arm passed in 6.2s.
+- **`stale-workspace-slug.spec.ts`, PRE-FIX bytes, 24 busy loops** (`load1` 31 -> 57):
+  `2 failed, 8 passed`, `rc=1`, and both failures are the card's own error —
+  `/ never sent workspace=ws-gone, so this run reproduced nothing: []` and the same for
+  `/forms`.
+- **the SAME spec, FIXED bytes, same 24 busy loops**: `10 passed`, 53.4s, `rc=0`, at
+  `[e2e-budget] … load1=42.09 scale=7.02 expect=35075ms`.
+- **NOT proven this way:** `chat-ux.spec.ts` and `feedback-notify-marker.spec.ts` did
+  NOT reproduce on their own at 24 busy loops (15 passed pre-fix). Their budgets are
+  fixed by the same project-wide default the two proven arms use, but no run here shows
+  those two arms red on their own; their train reds are quoted from the gate log only.
+
+The budgets are not a licence to pass: an arm whose condition never arrives still
+fails, on `budget(n)` instead of on 5s, and the failure message names the number.
+
 ## History
 
 **320 tests in 62 files** on the tree that merges card `t_b5ea9103` onto `origin/main`

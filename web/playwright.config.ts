@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { E2E_ORIGIN, E2E_PORT } from "./e2e/auth";
+import { budget, budgetLine, expectTimeoutMs, testTimeoutMs } from "./e2e/budget";
 
 // Accessibility scan config (issue #104). Runs axe-core against the key
 // public pages of the Next.js app. The web server is started automatically
@@ -56,11 +57,50 @@ const BASE = E2E_ORIGIN;
 // `test.setTimeout(...)` where they raise it deliberately.
 const A11Y_TEST_TIMEOUT = 240_000;
 
+// THE FEATURE FAMILY'S DEFAULT BUDGETS COME FROM THE HOST, NOT FROM A QUIET MACHINE
+// (cards t_7d74e128, t_acf579fa). `web/e2e/budget.ts` measures `load1 / ncpu` AT THE
+// POINT OF USE and scales by the worse of that and the browser group's own worker
+// count (floor 1.0, ceiling 8.0). Reading it ONCE at import was the first version's
+// bug: at import the three concurrent gate suites are still booting, load1 reads ~2
+// on 6 CPUs, and every budget lands on the pre-change numbers exactly during the
+// contention the run itself creates. The three values below are the run-wide
+// DEFAULTS — playwright reads them once, so they cannot change mid-run; the arm-local
+// windows in `web/e2e/*.spec.ts` call `budget(n)` / `expectTimeoutMs()` inside the
+// test body, so those are measured when the arm actually runs.
+//
+//   * `expect.timeout` — Playwright's default is 5000ms, and THAT is what red-ed two
+//     arms on a tree that differed from a whole-inventory-GREEN base by one Markdown
+//     file: `chat-ux.spec.ts`'s "Stop is its own control" and
+//     `feedback-notify-marker.spec.ts`'s CONTROL arm both failed at `Timeout: 5000ms`
+//     with the element simply not yet in the DOM. The same class red-ed a THIRD,
+//     different arm (`settings-save-reflects-status.spec.ts` — the badge still read
+//     "Not connected" 5s after the save that connected it) when the load was
+//     reproduced deliberately. A default tuned on an idle host judges the host.
+//   * `timeout` — the per-test budget. The slowest feature arm measures 40-51s of
+//     honest work (`affiliate-row.spec.ts` zh @ 1024px), so the old 60s global was
+//     18% headroom and `Test timeout of 60000ms exceeded` red-ed the gate under load.
+//     120s scaled by the same measurement is the shape the `a11y` project above
+//     already uses (240s for a 17s loaded scan).
+//   * `reportSlowTests` — so an arm that came CLOSE to its budget is printed in the
+//     gate output instead of being discovered by the next red. A retry nobody can see
+//     is a green nobody can attribute; a slow test nobody can see is the same trade
+//     one run earlier.
+//
+// THE LINE IS PRINTED ONCE so every red says which budget judged it. Nothing here is
+// raised by hand to silence a flake: the base numbers are the measured costs above,
+// and the multiplier is the host's own load average.
+if (!process.env.E2E_BUDGET_PRINTED) {
+  process.env.E2E_BUDGET_PRINTED = "1";
+  console.log(budgetLine());
+}
+
 export default defineConfig({
   testDir: "./e2e",
-  timeout: 60_000,
+  timeout: testTimeoutMs(),
+  expect: { timeout: expectTimeoutMs() },
   fullyParallel: true,
   reporter: [["list"]],
+  reportSlowTests: { max: 20, threshold: budget(10_000) },
   use: {
     baseURL: BASE,
     trace: "retain-on-failure",

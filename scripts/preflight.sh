@@ -4344,6 +4344,28 @@ run_browser_group() {
   done
   [ "${#todo[@]}" -gt 0 ] || return 0
 
+  # SEED THE SUITES WITH THE CONCURRENCY THIS GROUP IS ABOUT TO CREATE (card
+  # t_acf579fa). `loadavg` is a ONE-MINUTE average: when a suite starts it still
+  # reports the quiet host that existed before the group, and it cannot report the
+  # group's own browsers for another minute — which is exactly the window in which
+  # `e2e-core` red-ed twice on PR #1784, both at `scale=1`, i.e. at budgets
+  # byte-identical to pre-change. The three suites run together with a KNOWN worker
+  # count, so that count is a floor on the load they will impose:
+  # `web/e2e/budget.ts` takes `max(load1/ncpu, E2E_GROUP_WORKERS/ncpu)` and keeps
+  # re-sampling load1 per assertion, so the arm that runs eight minutes in is judged
+  # by the load it actually ran under. Exported before the fan-out, so every gate
+  # body (each runs in its own subshell) inherits it.
+  local group_workers=0
+  for gate in "${todo[@]}"; do
+    case "$gate" in
+      a11y)        group_workers=$((group_workers + BROWSER_GATE_WORKERS_A11Y)) ;;
+      e2e-builder) group_workers=$((group_workers + BROWSER_GATE_WORKERS_BUILDER)) ;;
+      e2e-core)    group_workers=$((group_workers + BROWSER_GATE_WORKERS_CORE)) ;;
+    esac
+  done
+  export E2E_GROUP_WORKERS="$group_workers"
+  info "browser group: ${#todo[@]} suite(s), $group_workers playwright worker(s) exported as E2E_GROUP_WORKERS — the e2e budget seed is max(load1/ncpu, $group_workers/ncpu), re-sampled per assertion"
+
   if ! browser_group_lock; then
     echo "PREFLIGHT FAIL: the browser gates could not take the host-wide suite lock (see above). Two suites at once on this host is the contention that reds an unrelated spec (card t_d0c0981d), so this is a refusal, not a degradation." >&2
     summary; exit 1

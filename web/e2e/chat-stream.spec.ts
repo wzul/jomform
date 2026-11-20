@@ -27,6 +27,7 @@ import type { AddressInfo } from "node:net";
 import { DICT } from "../src/components/i18nDict";
 import { sendChatPrompt } from "./chatComposer";
 import { signIn } from "./auth";
+import { budget, expectTimeoutMs } from "./budget";
 
 test.beforeEach(async ({ page, baseURL }) => {
   await signIn(page, baseURL!);
@@ -540,28 +541,33 @@ test("a reader who scrolled up is not pulled down, and Jump to latest brings the
   // height, where `isAtBottom` is true by definition and this arm would pass for
   // the wrong reason.
   //
-  // The fragments are 350ms apart (last one at ~8.3s) so the answer is still
-  // arriving well after the transcript has overflowed and the reader has
-  // scrolled up: the "did not move" assertion below needs fragments arriving
-  // WHILE the reader is up, and a tail that ends as soon as the box fills would
-  // make that claim true by vacuum on a loaded host.
+  // THE CADENCE IS DERIVED FROM THIS HOST (card t_7d74e128). It used to be a flat
+  // 350ms between fragments — a ~8.3s answer window — while the arm's own preamble
+  // (hydrate, send, wait for the box to overflow, scroll up) runs on the same starved
+  // CPU. On a loaded host the answer was OVER before the reader got to scroll up, and
+  // the gate red-ed on the honest sentence "no further fragment reached the transcript
+  // while the reader was scrolled up … the answer stopped arriving before the
+  // scroll-up". The window now stretches with the same measured load as the budgets,
+  // so it is the same ~8.3s of answer per unit of host speed.
+  const FRAME_MS = budget(350);
   const sentence =
     "This answer is deliberately long so that the transcript has somewhere to scroll, which is the " +
     "only condition under which staying scrolled up can be observed at all. ";
   const frames: Frame[] = [];
   for (let i = 0; i < 24; i++) {
-    frames.push({ at: 250 + i * 350, data: { type: "delta", text: sentence } });
+    frames.push({ at: 250 + i * FRAME_MS, data: { type: "delta", text: sentence } });
   }
   frames.push({
-    at: 250 + 24 * 350,
+    at: 250 + 24 * FRAME_MS,
     data: { type: "done", result: { reply: sentence.repeat(24).trim(), steps: [] } },
   });
-  plan = { frames, endAt: 250 + 25 * 350 };
+  plan = { frames, endAt: 250 + 25 * FRAME_MS };
+  console.log(`[chat-stream] scroll arm frame=${FRAME_MS}ms answerWindow=${plan.endAt}ms`);
 
   await sendChatPrompt(page, baseURL, "tell me something long");
 
   const log = page.getByRole("group", { name: EN.title });
-  await expect(log).toBeVisible({ timeout: 15_000 });
+  await expect(log).toBeVisible({ timeout: expectTimeoutMs() });
 
   // Wait until the answer has filled the box — otherwise "the view did not move"
   // is trivially true.
@@ -569,7 +575,7 @@ test("a reader who scrolled up is not pulled down, and Jump to latest brings the
     .poll(
       () =>
         log.evaluate((el) => el.scrollHeight - el.clientHeight),
-      { timeout: 15_000, message: "the transcript never overflowed, so this arm has nothing to scroll" },
+      { timeout: budget(15_000), message: "the transcript never overflowed, so this arm has nothing to scroll" },
     )
     .toBeGreaterThan(100);
 
@@ -593,8 +599,8 @@ test("a reader who scrolled up is not pulled down, and Jump to latest brings the
     await expect(
       jump,
       "after the reader scrolled up, the way back must be offered — staying put must not be a dead end",
-    ).toBeVisible({ timeout: 1_500 });
-  }).toPass({ timeout: 20_000 });
+    ).toBeVisible({ timeout: budget(1_500) });
+  }).toPass({ timeout: budget(20_000) });
 
   const before = await log.evaluate((el) => ({
     top: el.scrollTop,
@@ -623,10 +629,11 @@ test("a reader who scrolled up is not pulled down, and Jump to latest brings the
         return now.len > before.len ? 1 : 0;
       },
       {
-        timeout: 20_000,
+        timeout: budget(20_000),
         message:
           "no further fragment reached the transcript while the reader was scrolled up, so this arm " +
-          "has nothing to measure — the answer stopped arriving before the scroll-up",
+          `has nothing to measure — the answer stopped arriving before the scroll-up (frame cadence ` +
+          `${FRAME_MS}ms, answer window ${plan.endAt}ms)`,
       },
     )
     .toBe(1);
@@ -647,7 +654,7 @@ test("a reader who scrolled up is not pulled down, and Jump to latest brings the
   // And the way back really works: pinned again, and at the end of the answer.
   await jump.click();
   await expect
-    .poll(() => log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight), { timeout: 5_000 })
+    .poll(() => log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight), { timeout: budget(5_000) })
     .toBeLessThanOrEqual(48);
   await expect(jump, "once back at the bottom the control has nothing left to offer").toHaveCount(0);
 });

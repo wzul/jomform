@@ -149,14 +149,29 @@ Order matters:
 # 0. a fresh backup, and check it is green — the media archive is the fallback
 /usr/local/bin/jomform-backup.sh && tail -1 /var/lib/jomform-backup/last-run.json
 
-# 1. add the credentials to the env file:
+# 1. add the credentials to the env file — ADD three lines, rename nothing:
 #      S3_ACCESS_KEY=jomform            # the identity the new store is initialised with
-#      S3_SECRET_KEY=<the secret the new store will use>
-#      OLD_S3_SECRET_KEY=<the CURRENT store's secret>
-#    S3_ACCESS_KEY/S3_SECRET_KEY are REQUIRED by the compose, which fails closed
-#    without them. OLD_S3_SECRET_KEY is what lets the copy READ the current store
-#    (this host's env may still call it MINIO_ROOT_PASSWORD: rename it, keeping the
-#    value, so the store keeps authenticating with what its data was written under).
+#      S3_SECRET_KEY=<the value that is in MINIO_ROOT_PASSWORD today>
+#      OLD_S3_SECRET_KEY=<that same value>
+#    S3_ACCESS_KEY/S3_SECRET_KEY are REQUIRED by the new compose, which fails closed
+#    without them. Both secret lines hold the value already in MINIO_ROOT_PASSWORD, so
+#    the store keeps the credentials its data was written under; OLD_S3_SECRET_KEY is
+#    what lets the copy READ the current store.
+#
+#    KEEP the MINIO_ROOT_PASSWORD line. Do NOT rename it and do NOT delete it here:
+#    the compose still installed at /opt/jomform/compose.yml interpolates that key in
+#    two places, neither fail-closed —
+#      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD}   # the store's own credential
+#      S3_SECRET_KEY:     ${MINIO_ROOT_PASSWORD}   # the api's credential
+#    — and compose substitutes an EMPTY string for a variable that is not set rather
+#    than stopping. So any `docker compose ... up -d` on that installed file between
+#    here and step 3 recreates BOTH containers with no secret: the store stops
+#    authenticating and uploads answer 503. The window is real and it spans step 2, so
+#    one unrelated `up -d` on that file in it is all it takes.
+#
+#    Remove MINIO_ROOT_PASSWORD only AFTER step 3 (or 4) has installed the repo compose.
+#    That compose reads ${S3_ACCESS_KEY:?…} / ${S3_SECRET_KEY:?…} and refuses to
+#    interpolate without them, so from then on nothing reads the old key (step 5).
 
 # 2. copy the media INTO the live stack, and let it prove the copy
 #    (PLAN first, then --apply). --from is the CURRENT store's endpoint and has no
@@ -173,6 +188,13 @@ deploy/host/bootstrap-host.sh --env-file /opt/jomform/.env --force --apply
 # 4. and stop the old store (this is the step that removes its container)
 docker compose -p jomform -f /opt/jomform/compose.yml --env-file /opt/jomform/.env \
   up -d --remove-orphans
+
+# 5. only now, with the repo compose installed and nothing reading it any more, drop
+#    the old key: delete the MINIO_ROOT_PASSWORD line from /opt/jomform/.env and keep
+#    S3_ACCESS_KEY/S3_SECRET_KEY. Never do this before step 3 — the compose that is
+#    installed until then still takes both containers' credentials from it (step 1).
+#    OLD_S3_SECRET_KEY is read only by the copy, so once step 2 has printed VERIFIED
+#    it can go the same way.
 ```
 
 Do **not** install the new compose before step 2. `bootstrap-host.sh --apply` ends
@@ -283,8 +305,15 @@ deploy/vps/drift-check.sh --host root@203.0.113.10     # production
   keys in `/opt/jomform/.env` (identity `jomform`; secret = the value already in
   `MINIO_ROOT_PASSWORD`, so the store keeps the credentials its data was written
   under). A host whose env holds only `MINIO_ROOT_PASSWORD` will fail closed at
-  `compose up` — by design, and exactly what the drift run is for. The install is
-  a deploy step (this runbook's procedure), never a repo edit.
+  `compose up` — by design, and exactly what the drift run is for. That is an
+  **ADD, not a rename** — § "Moving an existing host onto RustFS" step 1 writes the
+  same three lines — and `MINIO_ROOT_PASSWORD` stays in the file until the repo
+  compose is installed: the file on the host right now takes BOTH containers'
+  credentials from it, with no fail-closed guard, so deleting it before the install
+  leaves the next `compose up` with an empty secret on both sides (compose
+  substitutes an empty string for an unset variable; it does not stop). Once the
+  repo compose is in place nothing reads it any more, and step 5 there removes it.
+  The install is a deploy step (this runbook's procedure), never a repo edit.
   Editing the host file is how the drift happened in the first place; a host-only
   edit means the next person to read the repo is reading fiction.
 - The three pairs it checks are `/opt/jomform/compose.yml`,

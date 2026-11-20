@@ -150,22 +150,39 @@ EOF
   chmod +x "$STUB_BIN/docker" "$STUB_BIN/rclone"
 }
 
-# run [VAR=VAL ...] -- [script args...]
+# run_with <script> <from-flag> [VAR=VAL ...] -- [script args...]
+# <from-flag> is the `--from URL` pair (the happy path) or the EMPTY string, which
+# omits the source store entirely. Both shapes have to be runnable: the script must
+# REFUSE to invent a source, so the omission is a case of its own and not something
+# only a hand-run ever produces.
+#
 # The VAR=VAL pairs go into the CHILD environment only (the stubs read them), so
 # one case cannot leak a knob into the next.
-run() {
-  local -a vars=()
+run_with() {
+  local script="$1" from="$2"; shift 2
+  local -a vars=() from_args=()
   while [ $# -gt 0 ] && [ "$1" != "--" ]; do vars+=("$1"); shift; done
   [ $# -gt 0 ] && shift
+  # shellcheck disable=SC2206 # a fixed two-word literal, never caller input
+  [ -n "$from" ] && from_args=($from)
   set +e
   OUT="$(PATH="$STUB_BIN:$PATH" TMPDIR="$CASE_DIR/tmp" \
     env ${vars[@]+"${vars[@]}"} \
-    bash "$SCRIPT" --env-file "$CASE_DIR/env" --compose "$COMPOSE" \
-      --from http://previous-store:9000 \
+    bash "$script" --env-file "$CASE_DIR/env" --compose "$COMPOSE" \
+      ${from_args[@]+"${from_args[@]}"} \
       --rclone-image rclone/rclone:latest "$@" 2>&1)"
   RC=$?
   set +e
 }
+
+# run [VAR=VAL ...] -- [script args...] — the shipped invocation: an explicit
+# source store, which is the only shape the operator can legitimately produce.
+run()        { run_with "$SCRIPT" "--from http://previous-store:9000" "$@"; }
+
+# run_nofrom [VAR=VAL ...] -- [script args...] — the same invocation with NO
+# source store. Every other argument is identical, so the only difference from
+# the happy path is the missing --from.
+run_nofrom() { run_with "$SCRIPT" "" "$@"; }
 
 # ── case 1: PLAN is the default and touches nothing ──────────────────────────
 echo "case: PLAN (the default) starts nothing and copies nothing"
@@ -178,6 +195,46 @@ has "$OUT" "docker compose -p jomform -f" "names the pinned project in the plan"
 has "$OUT" "http://rustfs:9000" "the default destination is the rustfs service on 9000"
 check "nothing at all ran (no docker, no rclone)" "" "$(cat "$CALL_LOG")"
 check "the temp config dir was cleaned up" "" "$(ls -A "$CASE_DIR/tmp")"
+
+# ── case 1b: BITE — there is NO default source store ─────────────────────────
+# The previous store is one this compose does not run, so no default endpoint can
+# be right: a default would aim the copy at whatever a stale image or a renamed
+# service happens to answer, and a copy that "verified" against the wrong store is
+# indistinguishable from a real migration. The refusal must land BEFORE anything
+# runs — a refusal after `docker compose up` or after rclone has already touched
+# the source is not fail-closed.
+echo "case: BITE — without --from the run is REFUSED and nothing at all is run"
+setup_case
+run_nofrom -- --apply
+[ "$RC" -ne 0 ] && ok "exit code non-zero (exit=$RC)" || bad "invented a source store instead of refusing"
+has "$OUT" "--from is required" "names the flag that is required"
+hasnt "$OUT" "VERIFIED" "did not claim VERIFIED"
+check "neither docker nor rclone ran (nothing may be copied from an unknown source)" "" "$(cat "$CALL_LOG")"
+
+# The case above is only a guard if a re-introduced default would make it fail.
+# A copy of the script with FROM_URL defaulted to the previous store no longer
+# refuses, so the assertions above go red — that is the mutation this pair is for.
+echo "case: BITE — restoring a default source store makes that refusal disappear"
+setup_case
+cp "$SCRIPT" "$CASE_DIR/migrate-default-from.sh"
+python3 - "$CASE_DIR/migrate-default-from.sh" "$CASE_DIR/bite-applied.txt" <<'PY'
+import sys
+path, marker = sys.argv[1], sys.argv[2]
+src = open(path).read()
+fixed = 'FROM_URL=""\n'
+broken = 'FROM_URL="http://previous-store:9000"  # SABOTAGE: a default source store\n'
+if src.count(fixed) != 1:
+    open(marker, 'w').write('NOTFOUND count=%d' % src.count(fixed))
+    sys.exit(3)
+open(path, 'w').write(src.replace(fixed, broken, 1))
+open(marker, 'w').write('APPLIED')
+PY
+sab_status="$(cat "$CASE_DIR/bite-applied.txt" 2>/dev/null)"
+check "sabotage applied to the copy (NOTFOUND means this case proves nothing)" APPLIED "$sab_status"
+run_with "$CASE_DIR/migrate-default-from.sh" "" -- --apply
+check "RED as required: with a default source the no---from run no longer refuses (exit=$RC)" 0 "$RC"
+hasnt "$OUT" "--from is required" "RED as required: and --from is not reported as required any more"
+has "$(cat "$CALL_LOG")" "rclone copy" "RED as required: it copied from a store the operator never named"
 
 # ── case 2: the happy path, and the hygiene assertions ───────────────────────
 echo "case: --apply copies, verifies, and cleans up after itself"

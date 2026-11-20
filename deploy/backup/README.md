@@ -401,7 +401,7 @@ sent; a failing run does not retry in a tight loop because the lock file
 
 ## Tested failure paths
 
-Every one of these is exercised by `jomform-backup_test.sh` (293 assertions,
+Every one of these is exercised by `jomform-backup_test.sh` (over 300 assertions,
 stubbed `rclone`/`docker`, no network and no database required) and every one of
 them is additionally proven to *bite* by sabotaging the script and requiring the
 suite to go red:
@@ -534,6 +534,18 @@ job a `PATH` that resolves nothing).
 - **`pg_dump` produced an empty archive** — the dump is inspected with
   `pg_restore --list` and a run that yields no `TABLE DATA` entries fails rather
   than uploading a plausible-looking file.
+- **The running store does not carry the label this compose declares** — the
+  object store is resolved by compose label
+  (`com.docker.compose.service=rustfs`, the service the shipped compose defines),
+  so a host whose store still runs under another service name resolves to no
+  container and the run FAILS with `no running container with label …` before
+  anything is uploaded — no dump-only set is dressed up as a complete backup. The
+  harness's `docker ps` stub honours the `--filter label=…` it is given and
+  answers from a fixture table of containers, so no case can pass for a label that
+  matches nothing, and a case that relabels the store container (`minio`, which is
+  what prod still ran when the nightly media archive went missing) requires the
+  loud failure. An in-suite bite case restores the old label on a copy of the
+  script and requires the run to go red.
 - **`rclone` is not installed at all** — the local dump still happens and the run
   still fails loudly. The premise is expressed by removing `rclone` from the
   path the script pins itself: a `JFBACKUP_PATH_PREFIX` cannot do it, because it

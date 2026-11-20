@@ -71,9 +71,18 @@ assert_json_valid() { # label path
 setup_case() {
   CASE_DIR="$(mktemp -d)"
   STUB_BIN="$CASE_DIR/bin"
-  mkdir -p "$STUB_BIN" "$CASE_DIR/stage" "$CASE_DIR/state" "$CASE_DIR/minio-data"
-  printf 'fake-image-bytes' >"$CASE_DIR/minio-data/object.jpg"
+  mkdir -p "$STUB_BIN" "$CASE_DIR/stage" "$CASE_DIR/state" "$CASE_DIR/media-data"
+  printf 'fake-image-bytes' >"$CASE_DIR/media-data/object.jpg"
   : >"$CASE_DIR/alerts.log"
+
+  # The containers the script resolves BY COMPOSE LABEL (container_for), one line
+  # per container as "<name> <label>". The object store is the `rustfs` service
+  # this repo's compose runs; `minio` is the name prod still ran when the nightly
+  # media archive broke, and relabel_object_store() is how a case models that host.
+  cat >"$CASE_DIR/containers.tsv" <<'EOF'
+jomform-postgres-1 com.docker.compose.service=postgres
+jomform-rustfs-1 com.docker.compose.service=rustfs
+EOF
 
   cat >"$CASE_DIR/env" <<'EOF'
 SES_SMTP_USER=AKIAEXAMPLE
@@ -87,13 +96,44 @@ EOF
 printf 'logger %s\n' "\$*" >>"$CASE_DIR/alerts.log"
 EOF
 
-  # docker stub: serves the dump, the minio volume path and a restore container.
+  # docker stub: serves the dump, the object store's /data volume path and a
+  # restore container. `ps` is answered from the FIXTURE TABLE above and the
+  # `--filter label=…` it is given is honoured: the script resolves containers by
+  # COMPOSE LABEL, so a stub that answers a hard-coded name unconditionally
+  # cannot tell `com.docker.compose.service=rustfs` from `…=minio`, and the
+  # suite then reports green for a label that finds nothing on the host. That is
+  # exactly the shape that broke the nightly media archive on prod while every
+  # assertion here stayed green.
   cat >"$STUB_BIN/docker" <<EOF
 #!/usr/bin/env bash
 set -u
 case "\$1" in
-  ps)     echo "jomform-postgres-1" ;;
-  inspect) echo "$CASE_DIR/minio-data" ;;
+  ps)
+    # Shape: docker ps --filter "label=<label>" --format '{{.Names}}'.
+    # Real docker prints NOTHING and still exits 0 when no container carries the
+    # label, which is what makes the script's "no running container with label"
+    # refusal fire instead of the run silently archiving nothing.
+    want=""
+    while [ "\$#" -gt 0 ]; do
+      case "\$1" in
+        --filter) shift; case "\${1:-}" in label=*) want="\${1#label=}" ;; esac ;;
+        --filter=label=*) want="\${1#--filter=label=}" ;;
+      esac
+      shift
+    done
+    [ -n "\$want" ] || exit 0
+    while read -r name label; do
+      [ -n "\$name" ] || continue
+      [ "\$label" = "\$want" ] && echo "\$name"
+    done <"$CASE_DIR/containers.tsv"
+    exit 0 ;;
+  inspect)
+    # Only the object store carries the /data volume; answering for every
+    # container would let a run that resolved the WRONG one pass this case.
+    case "\${2:-}" in
+      jomform-rustfs-1) echo "$CASE_DIR/media-data" ;;
+      *) echo "" ;;
+    esac ;;
   exec)
     shift
     # drop -i / -T
@@ -372,6 +412,17 @@ run_backup_script() {
 teardown_case() { rm -rf "$CASE_DIR"; }
 
 touch_rclone_conf() { echo '[r2jomform]' >"$CASE_DIR/rclone.conf"; }
+
+# relabel_object_store <label>
+# Rewrite the object-store fixture container's compose label. A case uses it to
+# model a host whose store runs under a DIFFERENT service name — prod still ran
+# the store as `minio` when the nightly media archive broke, so with the label
+# this repo's compose uses the run finds no container and must fail loudly.
+relabel_object_store() {
+  local tmp="$CASE_DIR/containers.tsv.new"
+  awk -v name="jomform-rustfs-1" -v label="$1" '$1 == name { $2 = label } { print }' \
+    "$CASE_DIR/containers.tsv" >"$tmp" && mv "$tmp" "$CASE_DIR/containers.tsv"
+}
 
 # install_system_path_without_rclone <mirror-dir>
 # <mirror-dir> becomes a PATH DIRECTORY carrying the six directories the script
@@ -1165,6 +1216,52 @@ if cmp -s "$CASE_DIR/remote/$mm" "$CASE_DIR/remote/jomform-daily-$(daily_name)-m
 else
   bad "the promoted monthly media archive differs from the daily archive"
 fi
+teardown_case
+
+echo "case: a host whose store runs under ANOTHER service name FAILS instead of archiving nothing"
+# The fixture's object-store container is labelled the way this repo's compose
+# declares it (`rustfs`). Prod still ran the store as `minio` when the nightly
+# media archive broke: with the label the script looks for, `container_for`
+# returns NOTHING, and the run must fail loudly there — not upload a dump-only
+# set and report OK, which is a backup that silently carries no customer media.
+setup_case; touch_rclone_conf
+relabel_object_store com.docker.compose.service=minio
+rc="$(run_backup STUB_RCLONE_MODE=ok --)"
+assert_eq "exit code" "exit=1" "$rc"
+assert_contains "the refusal names the label it looked for" \
+  "no running container with label com.docker.compose.service=rustfs" "$RUN_LOG"
+assert_contains "the run reports FAILED" "jomform-backup FAILED" "$RUN_LOG"
+assert_no_file "no media archive was taken" \
+  "$CASE_DIR/stage/jomform-daily-$(date -u +%Y-%m-%d)-media.tar.gz"
+assert_no_file "nothing reached the remote (the failure is before the upload)" \
+  "$CASE_DIR/remote/jomform-daily-$(date -u +%Y-%m-%d).dump.gz"
+teardown_case
+
+echo "case: the object-store label BITES — put the old minio label back and the run goes RED"
+# The label this repo's compose declares is `rustfs`. A copy of the script with
+# the PREVIOUS store's label restored must fail here, or this suite is green for
+# any value — which is what made its green count evidence for nothing.
+setup_case; touch_rclone_conf
+cp "$SCRIPT" "$CASE_DIR/label-minio.sh"
+python3 - "$CASE_DIR/label-minio.sh" "$CASE_DIR/bite-applied.txt" <<'PY'
+import sys
+path, marker = sys.argv[1], sys.argv[2]
+src = open(path).read()
+fixed = 'S3_SERVICE_LABELS=("com.docker.compose.service=rustfs")'
+broken = 'S3_SERVICE_LABELS=("com.docker.compose.service=minio")'
+if src.count(fixed) != 1:
+    open(marker, 'w').write('NOTFOUND count=%d' % src.count(fixed))
+    sys.exit(3)
+open(path, 'w').write(src.replace(fixed, broken))
+open(marker, 'w').write('APPLIED')
+PY
+sab_status="$(cat "$CASE_DIR/bite-applied.txt" 2>/dev/null)"
+assert_eq "sabotage applied to the copy (NOTFOUND means this case proves nothing)" "APPLIED" "$sab_status"
+if bash -n "$CASE_DIR/label-minio.sh"; then ok "the sabotaged copy still parses"; else bad "the sabotaged copy does not parse"; fi
+sab_rc="$(run_backup_script "$CASE_DIR/label-minio.sh" STUB_RCLONE_MODE=ok --)"
+assert_eq "RED as required: with the old label the run FAILS" "exit=1" "$sab_rc"
+assert_contains "RED as required: and names the label that found nothing" \
+  "no running container with label com.docker.compose.service=minio" "$RUN_LOG"
 teardown_case
 
 echo "case: every rclone WRITE carries --s3-no-check-bucket (the bucket-scoped token cannot CreateBucket)"

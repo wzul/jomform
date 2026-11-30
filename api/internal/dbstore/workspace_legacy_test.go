@@ -543,8 +543,11 @@ func TestSlugFromEmailLocalPartRule(t *testing.T) {
 		{"owner00@example.com", "owner", "collision pair, half 1"},
 		{"owner00+test@example.com", "owner", "collision pair, half 2"},
 		// Shorter than 5: take what exists rather than emitting a 2-char slug.
-		{"user58@example.com", "wan", "local part shorter than 5 keeps its own length"},
-		{"user13@example.com", "ababcdef12", "shorter than the 3-char minimum is padded from the user id"},
+		// The fixture address was itself a personal one; the publication rewrite replaced it.
+		// The CASE (a local part shorter than 5 chars) is preserved, not the old name.
+		{"usr@example.com", "usr", "local part shorter than 5 keeps its own length"},
+		// 2-char local + uid[:8] ("abcdef12"): the padding rule is what this pins, not the letters.
+		{"us@example.com", "usabcdef12", "shorter than the 3-char minimum is padded from the user id"},
 		// Non-alphanumerics: 5 RAW characters first, then sanitise. A dot/plus
 		// becomes a dash/strip, so the window is over the RAW local part.
 		{"a.b.c.d.e@x.test", "a-b-c", "5 raw chars then sanitise (not sanitise-then-window)"},

@@ -2,12 +2,12 @@
 
 **Order-form builder for Malaysian social sellers — free and open source (MIT).**
 
-Bina borang tempahan yang cantik dan pantas, terima bayaran melalui [CHIP](https://chip-in.asia) (FPX, kad, e-wallet, DuitNow QR), urus jualan — semua tanpa website. Control everything from your own AI agent via the built-in MCP server, or use the web dashboard.
+Bina borang tempahan yang cantik dan pantas, terima bayaran Malaysia — FPX, kad, e-wallet, DuitNow QR — melalui [CHIP Collect](https://chip-in.asia), penyedia pembayaran pertama yang disokong. Urus jualan, semua tanpa website. Control everything from your own AI agent via the built-in MCP server, or use the web dashboard.
 
 **Run it yourself:** [docs/SELF-HOST.md](docs/SELF-HOST.md) is the step-by-step
 self-hosting guide — clean install to a published form, one screenshot per screen.
 
-- 💳 Payments: **CHIP Collect** — one-time **and** subscription/recurring via CHIP card tokenization
+- 💳 Payments: Malaysian rails — FPX · card · e-wallet · DuitNow QR — one-time **and** subscription/recurring. **CHIP Collect** is the first supported payment provider; the integration lives in `api/internal/chip` behind this app's own payment service.
 - 🤖 **MCP server built-in** — merchants connect their own AI agent (Claude, dsb.) and run the whole store through tools
 - ⚡ Modern stack: Go 1.26 · PostgreSQL 18 · Valkey 9 · Next.js 16 (LTS) · S3-compatible storage
 - 🇲🇾 BM-first UI, e-Invoice-ready data model

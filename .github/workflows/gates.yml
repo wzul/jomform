@@ -1,0 +1,144 @@
+name: gates
+
+# One source of truth for the gate list: this workflow calls scripts/preflight.sh
+# with an explicit --only subset rather than re-listing the gates here. Adding a
+# gate to preflight does not silently skip CI, and CI cannot drift from the host.
+#
+# Split (see docs/PREFLIGHT-REUSE.md):
+#   runner  — build vet gofmt test govuln web lint design webimage speccounts
+#             npmaudit gitleaks a11y e2e-builder e2e-core menufixture
+#   host    — monitor tmpkey mediaprobe backup host selfhost prunewt prunesync
+#             prunehost refguard selftest
+# The host gates need prod reachability, the release worktree, or the host gate
+# lock, so they stay where they are. A green run here is NOT a release verdict.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: gates-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: api (build vet gofmt test govuln)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        # Same major as prod: a gate that passes on 18 and fails on 19 is a gate
+        # that lies about what ships.
+        image: postgres:19-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: jomform_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      JOMFORM_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jomform_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      # The suite must FAIL, not skip, when the database is absent: preflight
+      # refuses to run the test gate without JOMFORM_TEST_DATABASE_URL, which is
+      # exactly how a green-but-empty suite is kept out.
+      - name: gates
+        run: ./scripts/preflight.sh --only build,vet,gofmt,test,govuln
+      - name: upload gate log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-log-api
+          path: |
+            /tmp/preflight*.log
+            ${{ runner.temp }}/preflight*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  web:
+    name: web (web lint design webimage speccounts)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - name: gates
+        run: ./scripts/preflight.sh --only web,lint,design,webimage,speccounts
+      - name: upload gate log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-log-web
+          path: |
+            /tmp/preflight*.log
+            ${{ runner.temp }}/preflight*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  security:
+    name: security (gitleaks npmaudit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks scans history, not just the working tree
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.28.0
+        run: |
+          curl -sSfL -o gl.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          tar -xzf gl.tgz gitleaks
+          install -m 0755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+      - run: npm ci
+        working-directory: web
+      - name: gates
+        run: ./scripts/preflight.sh --only gitleaks,npmaudit
+      - name: upload gate log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-log-security
+          path: |
+            /tmp/preflight*.log
+            ${{ runner.temp }}/preflight*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Browser gates start the real stack (api + web + postgres). They are listed
+  # here so the split is visible, but they stay commented until the two code
+  # jobs above are green twice in a row — a red browser job on a broken runner
+  # teaches nobody anything.
+  #
+  # browser:
+  #   name: browser (a11y e2e-builder e2e-core menufixture)
+  #   runs-on: ubuntu-24.04
+  #   timeout-minutes: 60
+  #   ...  requires: postgres service, playwright install --with-deps,
+  #        api+web started on fixed ports, JOMFORM_TEST_DATABASE_URL set

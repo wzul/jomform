@@ -76,7 +76,10 @@ jobs:
       - name: provision the test role with a per-run password
         run: |
           set -euo pipefail
-          PW=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)
+          # openssl, not `tr </dev/urandom | head`: head closes the pipe once it has
+          # enough, tr takes SIGPIPE, and `set -o pipefail` then fails the whole
+          # step even though the value was produced correctly.
+          PW=$(openssl rand -hex 16)
           psql "postgresql://postgres@localhost:5432/jomform_test" -v ON_ERROR_STOP=1 \
             -c "CREATE ROLE jfci LOGIN SUPERUSER PASSWORD '$PW'"
           # valkey://, not redis://: testdb's valkeyAddr() strips only that prefix and

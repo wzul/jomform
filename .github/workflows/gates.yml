@@ -25,13 +25,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  # The gate store lives at /var/lib/jomform/gate on the host. On a runner that
-  # path does not exist, and an unwritable store makes preflight warn twice and
-  # then discard the red gate's log — the one artefact worth keeping when a run
-  # fails. Point it at the runner's temp dir instead.
-  PREFLIGHT_RESULT_DIR: ${{ runner.temp }}/gate
-
 jobs:
   api:
     name: api (build vet gofmt test govuln)
@@ -79,6 +72,11 @@ jobs:
           go-version-file: api/go.mod
           cache-dependency-path: api/go.sum
       - name: gates
+        env:
+          # The gate store lives at /var/lib/jomform/gate on the host; on a runner
+          # that path does not exist, and an unwritable store makes preflight
+          # discard the red gate's log — the one artefact worth keeping.
+          PREFLIGHT_RESULT_DIR: ${{ runner.temp }}/gate
         run: ./scripts/preflight.sh --only build,vet,gofmt,test,govuln
       - name: upload gate log
         if: always()
@@ -105,6 +103,8 @@ jobs:
       - run: npm ci
         working-directory: web
       - name: gates
+        env:
+          PREFLIGHT_RESULT_DIR: ${{ runner.temp }}/gate
         run: ./scripts/preflight.sh --only web,lint,design,webimage,speccounts
       - name: upload gate log
         if: always()
@@ -139,6 +139,8 @@ jobs:
       - run: npm ci
         working-directory: web
       - name: gates
+        env:
+          PREFLIGHT_RESULT_DIR: ${{ runner.temp }}/gate
         run: ./scripts/preflight.sh --only gitleaks,npmaudit
       - name: upload gate log
         if: always()

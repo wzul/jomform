@@ -271,7 +271,36 @@ func reclaimableScratchDatabase(c scratchDBCandidate, protect []string) (bool, s
 // dropped right now still has its pg_database row and no longer has a
 // directory. candidates() drops such a database from the candidate list rather
 // than reading its unreadable size as zero; see the scan there.
-const scratchDBCandidatesQuery = `SELECT datname, pg_database_size(oid)
+// ONE statement, because the read must never abort the caller's transaction: a
+// prune driven inside a held snapshot (scratchdb_prune_test.go) loses every
+// later read the moment an earlier statement errors. So the drop window is
+// absorbed IN SQL by pg_temp.jomform_safe_db_size below, not by error handling
+// in Go.
+//
+// Why that wrapper exists at all: PostgreSQL 18 answers NULL from
+// pg_database_size(oid) for a database whose directory is gone, and PostgreSQL
+// 19 raises `database with OID <n> does not exist (SQLSTATE 42704)` instead —
+// measured, and fatal here, because one raising row errors the whole SELECT, so
+// the NULL arm never runs and ONE concurrent drop turned the entire candidate
+// list into an error. The wrapper turns that exception back into the NULL both
+// majors agree on.
+//
+// Two shapes were tried and rejected on evidence first: filtering with
+// pg_stat_file('base/'||oid||'/PG_VERSION', true) (answers NULL for EVERY
+// database on this host — measured 1 listed, 0 readable — so it emptied the
+// candidate list), and reading each size in its own statement (aborts the
+// caller's transaction on the first ghost).
+const scratchDBSafeSizeFunc = `CREATE OR REPLACE FUNCTION pg_temp.jomform_safe_db_size(db_oid oid)
+RETURNS bigint LANGUAGE plpgsql AS $f$
+BEGIN
+  RETURN pg_database_size(db_oid);
+EXCEPTION
+  WHEN undefined_object OR invalid_catalog_name THEN
+    RETURN NULL;
+END
+$f$`
+
+const scratchDBCandidatesQuery = `SELECT datname, pg_temp.jomform_safe_db_size(oid)
   FROM pg_database
  WHERE NOT datistemplate AND datname <> current_database()
  ORDER BY datname`
@@ -371,19 +400,13 @@ func (q pgDatabases) currentDatabase(ctx context.Context) (string, error) {
 	return name, err
 }
 
-func (q pgDatabases) candidates(ctx context.Context) ([]scratchDBCandidate, error) {
-	rows, err := q.admin.Query(ctx, scratchDBCandidatesQuery)
-	if err != nil {
-		return nil, fmt.Errorf("list databases: %w", err)
-	}
+// scanCandidates reads (datname, size) rows, dropping any database whose size is
+// unreadable — that is a database being dropped right now, not this prune's to
+// reclaim, and its size is not a number to report.
+func scanCandidates(rows pgx.Rows) ([]scratchDBCandidate, error) {
 	var cands []scratchDBCandidate
 	for rows.Next() {
 		var c scratchDBCandidate
-		// A NULL size is a database whose directory is already gone — it is
-		// being dropped right now (see scratchDBCandidatesQuery), so it is not
-		// this prune's to reclaim and its size is not a number to report. It is
-		// dropped from the list, and the reads below are not affected: this is
-		// one database's unreadable input, not a failure of the query.
 		var size *int64
 		if err := rows.Scan(&c.name, &size); err != nil {
 			rows.Close()
@@ -398,6 +421,42 @@ func (q pgDatabases) candidates(ctx context.Context) ([]scratchDBCandidate, erro
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate databases: %w", err)
+	}
+	return cands, nil
+}
+
+// scratchDBCandidatesQueryNoWrapper is the fallback when pg_temp cannot hold the
+// wrapper function. It keeps the pre-existing behaviour: PostgreSQL 18 answers
+// NULL for a ghost, and 19 may error the whole read.
+const scratchDBCandidatesQueryNoWrapper = `SELECT datname, pg_database_size(oid)
+  FROM pg_database
+ WHERE NOT datistemplate AND datname <> current_database()
+ ORDER BY datname`
+
+func (q pgDatabases) candidates(ctx context.Context) ([]scratchDBCandidate, error) {
+	// The wrapper lives in pg_temp: session-local, so it pollutes no catalogue and
+	// needs no schema of its own. CREATE OR REPLACE makes the call idempotent per
+	// session. If the role cannot create it, the plain query still runs and a
+	// ghost row on PostgreSQL 19 will error loudly — degraded, never silent.
+	var cands []scratchDBCandidate
+	if _, ferr := q.admin.Exec(ctx, scratchDBSafeSizeFunc); ferr != nil {
+		rows, qerr := q.admin.Query(ctx, scratchDBCandidatesQueryNoWrapper)
+		if qerr != nil {
+			return nil, fmt.Errorf("list databases: %w", qerr)
+		}
+		cands, qerr = scanCandidates(rows)
+		if qerr != nil {
+			return nil, qerr
+		}
+	} else {
+		rows, qerr := q.admin.Query(ctx, scratchDBCandidatesQuery)
+		if qerr != nil {
+			return nil, fmt.Errorf("list databases: %w", qerr)
+		}
+		cands, qerr = scanCandidates(rows)
+		if qerr != nil {
+			return nil, qerr
+		}
 	}
 
 	// Creation times, best effort — see scratchDBAgesQuery. A nil error with a

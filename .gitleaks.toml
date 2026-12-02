@@ -123,3 +123,18 @@
   regexes = [
     '''^land\.pay[a-z0-9]+(desc)?$''',
   ]
+
+# ---------------------------------------------------------------------------
+# 4. The one throwaway value that reached HISTORY, scoped to the SECRET.
+#
+# `.github/workflows/gates.yml` briefly carried `POSTGRES_PASSWORD: <value>` for the
+# CI service container. It was never a credential for anything: the container is
+# created and destroyed inside a single job. It is allowlisted by VALUE, not by
+# path, because the path no longer contains it — the workflow now mints a random
+# password per run and keeps no literal at all. Rewriting published history to
+# erase eight characters of a throwaway token would be the larger lie.
+[[allowlists]]
+  description = "throwaway CI service-container password, present only in history"
+  regexes = [
+    '''jf_ci_db_7Qz2xR''',
+  ]

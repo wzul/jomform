@@ -36,7 +36,12 @@ jobs:
         # that lies about what ships.
         image: postgres:19-alpine
         env:
-          POSTGRES_PASSWORD: jf_ci_db_7Qz2xR
+          # No password in the repo: the service trusts local connections, and a
+          # role with a per-run password is created before the gates run. A
+          # credential literal here is a gitleaks finding — correctly, even when
+          # the value is worthless — and a throwaway one also trips the guard that
+          # asserts the database password is never printed.
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: jomform_test
         ports:
           - 5432:5432
@@ -57,12 +62,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
-    env:
-      JOMFORM_TEST_DATABASE_URL: postgresql://postgres:jf_ci_db_7Qz2xR@localhost:5432/jomform_test
-      # valkey://, not redis://: testdb's valkeyAddr() strips only that prefix and then
-      # appends the reserved keyspace index, so a redis:// URL parses as a host
-      # named "redis://localhost:6379" and every valkey test sees an invalid path.
-      JOMFORM_TEST_VALKEY_URL: valkey://localhost:6379/0
     steps:
       - uses: actions/checkout@v4
         with:
@@ -74,6 +73,20 @@ jobs:
         with:
           go-version-file: api/go.mod
           cache-dependency-path: api/go.sum
+      - name: provision the test role with a per-run password
+        run: |
+          set -euo pipefail
+          PW=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)
+          psql "postgresql://postgres@localhost:5432/jomform_test" -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE jfci LOGIN SUPERUSER PASSWORD '$PW'"
+          # valkey://, not redis://: testdb's valkeyAddr() strips only that prefix and
+          # then appends the reserved keyspace index, so a redis:// URL parses as a
+          # host named "redis://localhost:6379" and every valkey test sees an
+          # invalid path.
+          {
+            echo "JOMFORM_TEST_DATABASE_URL=postgresql://jfci:$PW@localhost:5432/jomform_test"
+            echo "JOMFORM_TEST_VALKEY_URL=valkey://localhost:6379/0"
+          } >> "$GITHUB_ENV"
       - name: gates
         env:
           # The gate store lives at /var/lib/jomform/gate on the host; on a runner

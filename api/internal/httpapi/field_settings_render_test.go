@@ -52,7 +52,7 @@ func perFieldBlocks() []any {
 		},
 		map[string]any{
 			"id": "p1", "type": "phone", "value": "Phone",
-			"placeholder": "012-000 0000", "pattern": "[0-9]{9,11}",
+			"placeholder": "0123456789", "pattern": "[0-9]{9,11}",
 		},
 		map[string]any{
 			"id": "w1", "type": "website", "value": "Website",
@@ -133,7 +133,7 @@ func TestPaymentPageRendersPerFieldSettings(t *testing.T) {
 		{"textarea description", `<div class="desc">Long answer</div>`},
 		{"email placeholder", `placeholder="you@example.com"`},
 		{"email pattern", `pattern="[^@]&#43;@[^@]&#43;"`}, // html/template escapes `+` as `&#43;`
-		{"phone placeholder", `placeholder="012-000 0000"`},
+		{"phone placeholder", `placeholder="0123456789"`},
 		{"phone pattern", `pattern="[0-9]{9,11}"`},
 		{"website placeholder", `placeholder="https://example.com"`},
 		{"website pattern", `pattern="https://.*"`},

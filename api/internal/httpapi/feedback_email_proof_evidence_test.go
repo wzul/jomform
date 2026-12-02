@@ -60,7 +60,7 @@ const (
 	// proofFiler is the address the notification goes to. Asserted against the
 	// captured request, so a test cannot pass against a message addressed
 	// somewhere else.
-	proofFiler = "user26@example.com"
+	proofFiler = "filer@jomform.test"
 )
 
 // sentMessage is one message the shipped path handed to SES: everything a reader

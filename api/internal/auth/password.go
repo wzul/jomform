@@ -76,7 +76,7 @@ func ValidEmail(email string) bool {
 	return err == nil && addr.Address == email && strings.Contains(email, "@")
 }
 
-// EmailDomain extracts the domain from an email ("user10@example.com" → "b.com").
+// EmailDomain extracts the domain from an email ("a@b.com" → "b.com").
 // Returns "" for malformed/empty input.
 func EmailDomain(email string) string {
 	at := strings.LastIndex(email, "@")

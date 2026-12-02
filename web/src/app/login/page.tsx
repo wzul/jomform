@@ -25,7 +25,7 @@ type Step = 1 | 2;
 // left holding a half-finished form state while the 2FA step is shown.
 type Cred = { email: string; password: string; remember: boolean };
 
-// maskEmail("user59@example.com") -> "wa••@kedai.my" — shows just enough for the user
+// maskEmail("wan@kedai.my") -> "wa••@kedai.my" — shows just enough for the user
 // to confirm which account they're authenticating into without leaking it.
 function maskEmail(email: string): string {
   const at = email.indexOf("@");

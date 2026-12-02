@@ -198,7 +198,7 @@ func (d *menuDOM) submitBlockForm() string {
 	}
 	fill("text", "Ali")
 	fill("email", "ali@example.test")
-	fill("tel", "6012-000 0000")
+	fill("tel", "60123456789")
 
 	d.dispatch("submit", form)
 	d.flushTimers()

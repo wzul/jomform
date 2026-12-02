@@ -331,7 +331,7 @@ func assertExtensionsInPublicForTest(t *testing.T, ctx context.Context, pool *pg
 		t.Fatalf("schema %s cannot use CITEXT/gen_random_uuid() through public — "+
 			"the extensions are not reachable by search_path: %v", schema, err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO ext_use_probe (email) VALUES ('user5@example.com')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO ext_use_probe (email) VALUES ('A@B.com')`); err != nil {
 		t.Fatalf("insert through CITEXT in %s: %v", schema, err)
 	}
 }

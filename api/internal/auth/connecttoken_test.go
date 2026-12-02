@@ -30,7 +30,7 @@ func TestConnectTokenRoundTrip(t *testing.T) {
 func TestConnectTokenWrongKey(t *testing.T) {
 	key := make([]byte, 32)
 	key[0] = 1
-	tok, _ := SignConnectToken(key, "google", "uid", "user10@example.com")
+	tok, _ := SignConnectToken(key, "google", "uid", "a@b.com")
 	bad := make([]byte, 32)
 	bad[0] = 2
 	if _, _, _, err := VerifyConnectToken(bad, tok); err == nil {
@@ -40,7 +40,7 @@ func TestConnectTokenWrongKey(t *testing.T) {
 
 // TestConnectTokenShortKey rejects a 16-byte key (mirrors verifytoken).
 func TestConnectTokenShortKey(t *testing.T) {
-	if _, err := SignConnectToken(make([]byte, 16), "google", "uid", "user10@example.com"); err == nil {
+	if _, err := SignConnectToken(make([]byte, 16), "google", "uid", "a@b.com"); err == nil {
 		t.Fatal("SignConnectToken accepted a 16-byte key")
 	}
 }
@@ -48,7 +48,7 @@ func TestConnectTokenShortKey(t *testing.T) {
 // TestConnectTokenExpired confirms an expired token is rejected.
 func TestConnectTokenExpired(t *testing.T) {
 	key := make([]byte, 32)
-	tok, err := SignConnectToken(key, "google", "uid", "user10@example.com")
+	tok, err := SignConnectToken(key, "google", "uid", "a@b.com")
 	if err != nil {
 		t.Fatalf("SignConnectToken: %v", err)
 	}

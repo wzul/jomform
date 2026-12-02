@@ -338,7 +338,7 @@ func TestOAuth511LoopbackEndToEndDifferentTokenPort(t *testing.T) {
 
 	// 2. Authorize with a DIFFERENT ephemeral port than registered (#505) and a
 	//    logged-in session cookie.
-	verifier := "e2e-511-code-verifier-012-000 0000"
+	verifier := "e2e-511-code-verifier-0123456789"
 	authorizedPort := "http://127.0.0.1:61234/callback"
 	authURL := srv.URL + "/oauth/authorize?client_id=" + url.QueryEscape(reg.ClientID) +
 		"&redirect_uri=" + url.QueryEscape(authorizedPort) +

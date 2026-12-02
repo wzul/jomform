@@ -137,7 +137,7 @@ func TestSalesFormFilterShowsResponseSubmission(t *testing.T) {
 	}
 
 	subID := postSubmission(t, pool, workspaceSlug, formSlug,
-		`{"client":{"full_name":"Ahmad pintu","email":"buyer00@example.com","phone":"012-000 0000"},
+		`{"client":{"full_name":"Ahmad pintu","email":"buyer00@example.com","phone":"0123456789"},
 		  "fields":{"b1":"Ahmad pintu","b2":"buyer00@example.com","b3":"xda","website":"","jf_ts":"1"}}`)
 
 	// The sales page's exact request: paginated + the form filter.

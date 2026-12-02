@@ -194,7 +194,7 @@ func Test2FASetupIsPendingAndLoginNotLocked(t *testing.T) {
 		t.Fatal("setup enabled 2FA prematurely")
 	}
 
-	// Login with password only must SUCCEED (mirrors user58@example.com — secret
+	// Login with password only must SUCCEED (mirrors wan@jomform.com — secret
 	// present but enabled=false must NOT lock the user out).
 	rec = totpServe(t, a, "POST", base+"/v1/auth/login", map[string]string{
 		"email": meByID(t, a, userID).Email, "password": "correct-horse-battery-staple",
@@ -295,7 +295,7 @@ func Test2FAEnableRequiresPendingSetup(t *testing.T) {
 
 // Test2FALoginIgnoresSecretWithoutEnabled reproduces the prod lockout state:
 // a user with a stale totp_secret but totp_enabled=false (abandoned setup)
-// must log in with password alone. This is the user58@example.com scenario from
+// must log in with password alone. This is the wan@jomform.com scenario from
 // issue #39 where the old secret-presence gate armed an unproducible TOTP
 // challenge.
 func Test2FALoginIgnoresSecretWithoutEnabled(t *testing.T) {

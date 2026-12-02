@@ -38,7 +38,7 @@ import (
 // No client is needed — every key builder is pure.
 func TestDerivedStoreKeyLayoutIsUnchangedInProduction(t *testing.T) {
 	s := &Sessions{} // no namespace, no client: the production store
-	token := "012-000 0000abcdef012-000 0000abcdef012-000 0000abcdef012-000 0000abcdef"
+	token := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	hash := hashOf(token)
 
 	cases := []struct {

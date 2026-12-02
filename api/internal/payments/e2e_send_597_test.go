@@ -5,7 +5,7 @@ package payments
 // Skipped unless JOMFORM_E2E_SEND_TO is set, so `go test ./...` never mails
 // anyone. Run it explicitly:
 //
-//	JOMFORM_E2E_SEND_TO=user40@example.com \
+//	JOMFORM_E2E_SEND_TO=someone@example.com \
 //	JOMFORM_E2E_SES_USER=... JOMFORM_E2E_SES_PASS=... \
 //	JOMFORM_E2E_SES_FROM=noreply@jomform.com \
 //	go test ./internal/payments/ -run TestE2EResponseNotificationSendsRealEmail -v -count=1

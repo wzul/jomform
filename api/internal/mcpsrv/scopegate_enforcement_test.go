@@ -165,7 +165,7 @@ func TestReadonlyKeyIsRefusedEveryWriteAndStillReads(t *testing.T) {
 		{"revoke_api_key", map[string]any{"id": "00000000-0000-0000-0000-000000000000"}, "revoke_api_key"},
 		{"set_workspace_settings", map[string]any{"workspace_id": "00000000-0000-0000-0000-000000000000"}, "set_workspace_settings"},
 		{"set_system_setting", map[string]any{"key": "site_name", "value": "pwned"}, "set_system_setting"},
-		{"update_profile_phone", map[string]any{"phone": "012-000 0000"}, "update_profile_phone"},
+		{"update_profile_phone", map[string]any{"phone": "0123456789"}, "update_profile_phone"},
 	} {
 		res := mcpCall(t, httpSrv.URL, readonlyKey, tc.tool, tc.args)
 		ok, msg := refused(res)

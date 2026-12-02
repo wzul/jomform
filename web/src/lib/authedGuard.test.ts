@@ -274,7 +274,7 @@ test("a host the proxy could not have meant is refused, never concatenated", () 
   // host/path/userinfo into somewhere else entirely.
   const refused: Record<string, string> = {
     "evil.example/path": "a path smuggled into the host",
-    "user56@example.com": "userinfo",
+    "user@evil.example": "userinfo",
     "evil.example?x=1": "a query",
     "evil.example#f": "a fragment",
     "evil.example:99999": "an impossible port",

@@ -1232,7 +1232,7 @@ func (h *RESTHandlers) requireFormMint(w http.ResponseWriter, r *http.Request, a
 // template is NOT an orphan. Its public address is the GALLERY —
 // GET /v1/templates serves `is_template AND status='published'` with no
 // account or workspace filter — and the account that owns the gallery
-// (user54@example.com) must never have a workspace
+// (templates@system.jomform) must never have a workspace
 // (dbstore.LegacyProvisionedEmails, migration 000059: giving it one would
 // re-expose every template as a public storefront and empty the picker). So a
 // template entering `published` skips this check via hasGalleryAddress; every
@@ -1271,7 +1271,7 @@ func (h *RESTHandlers) refuseWithoutLiveWorkspace(w http.ResponseWriter, r *http
 // WITHOUT a workspace. Exactly one class does: an `is_template` row entering
 // `published`, because the gallery is a template's address (GET /v1/templates
 // lists `is_template AND status='published'` with no account or workspace
-// filter). The account that owns the gallery — user54@example.com — must
+// filter). The account that owns the gallery — templates@system.jomform — must
 // NEVER have a workspace (dbstore.LegacyProvisionedEmails, migration 000059),
 // so without this exemption the workspace gate locks out the one account whose
 // rows are addressable without one (card t_8b185f34).

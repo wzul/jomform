@@ -52,9 +52,9 @@ const (
 	customCompanyAnswer   = "ACME-t754ed4b4"
 	customNameAnswer      = "QANAME-t754ed4b4"
 	customEmailAnswer     = "qaname-t754ed4b4@example.test"
-	customPhoneAnswer     = "6012-000 0000"
+	customPhoneAnswer     = "60123456789"
 	customWorkEmailAnswer = "work-t754ed4b4@example.test"
-	customMobileAnswer    = "012-000 0000"
+	customMobileAnswer    = "0123456789"
 )
 
 // customIdentityConfig is the shape the card names — a text control the body

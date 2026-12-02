@@ -305,7 +305,7 @@ func TestShippedSendPathsCarryTheReadersLanguageToTheShell(t *testing.T) {
 			From: "noreply@jomform.com", Region: "ap-southeast-1",
 			Username: "AKIAEXAMPLE", Password: "secretexample",
 		})
-		if _, err := s.SendReceipt("user32@example.com", subject, body, "ms"); err != nil {
+		if _, err := s.SendReceipt("ms@jomform.test", subject, body, "ms"); err != nil {
 			t.Fatalf("SendReceipt: %v", err)
 		}
 		var sent struct {
@@ -325,7 +325,7 @@ func TestShippedSendPathsCarryTheReadersLanguageToTheShell(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.body()), &sent); err != nil {
 			t.Fatalf("decode the SESv2 request SES received: %v\nbody: %s", err, c.body())
 		}
-		if len(sent.Destination.ToAddresses) != 1 || sent.Destination.ToAddresses[0] != "user32@example.com" {
+		if len(sent.Destination.ToAddresses) != 1 || sent.Destination.ToAddresses[0] != "ms@jomform.test" {
 			t.Fatalf("the captured request was not addressed to the Malay filer: %#v", sent.Destination.ToAddresses)
 		}
 		assertMalayShell(t, "simple", sent.Content.Simple.Body.Html.Data)
@@ -337,7 +337,7 @@ func TestShippedSendPathsCarryTheReadersLanguageToTheShell(t *testing.T) {
 			From: "noreply@jomform.com", Region: "ap-southeast-1",
 			Username: "AKIAEXAMPLE", Password: "secretexample",
 		})
-		if _, err := s.SendReceiptWithAttachment("user32@example.com", subject, body, "ms",
+		if _, err := s.SendReceiptWithAttachment("ms@jomform.test", subject, body, "ms",
 			"resit.pdf", []byte("PDFDATA")); err != nil {
 			t.Fatalf("SendReceiptWithAttachment: %v", err)
 		}

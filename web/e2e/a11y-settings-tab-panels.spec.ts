@@ -320,7 +320,7 @@ const BUNDLE = {
 const WORKSPACE_SETTINGS = {
   business_name: "Demo Shop",
   company_reg: "202601234567",
-  contact_phone: "012-000 0000",
+  contact_phone: "0123456789",
   contact_address: "1 Jalan Demo, Kuala Lumpur",
   privacy_url: "https://demo.example.com/privacy",
   terms_url: "https://demo.example.com/terms",

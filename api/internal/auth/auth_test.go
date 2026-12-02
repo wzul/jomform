@@ -7,7 +7,7 @@ import (
 )
 
 func TestTOTPGenerateAndValidate(t *testing.T) {
-	secret, url, err := GenerateTOTPSecret("user58@example.com")
+	secret, url, err := GenerateTOTPSecret("wan@jomform.com")
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}
@@ -39,7 +39,7 @@ func TestTOTPGenerateAndValidate(t *testing.T) {
 }
 
 func TestTOTPStaleCodeRejected(t *testing.T) {
-	secret, _, _ := GenerateTOTPSecret("user58@example.com")
+	secret, _, _ := GenerateTOTPSecret("wan@jomform.com")
 	// Freeze validation 10 minutes in the past so the current code won't match.
 	old := time.Now().Add(-10 * time.Minute)
 	timeNow = func() time.Time { return old }

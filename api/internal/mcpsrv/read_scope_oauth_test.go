@@ -118,7 +118,7 @@ func TestReadScopeOAuthTokenIsRefusedEveryWrite(t *testing.T) {
 		{"create_api_key", "requireWriteScope via requireWriteRole", map[string]any{"name": "escalated-by-read-token"}},
 		{"create_webhook", "requireWriteScope via requireWriteRole", map[string]any{"url": "https://example.com/hook", "secret": "shhh-secret-8", "events": []string{"sale.paid"}}},
 		{"set_system_setting", "requireWriteScope via requireAdminRole", map[string]any{"key": "site_name", "value": "pwned-by-read-token"}},
-		{"update_profile_phone", "requireWriteScope via requireWriteRole", map[string]any{"phone": "012-000 0000"}},
+		{"update_profile_phone", "requireWriteScope via requireWriteRole", map[string]any{"phone": "0123456789"}},
 		// The boolean form: upload_media resolves its account through
 		// accountAndScope(ctx, true) — the shape 5dafe3a got wrong.
 		{"upload_media", "accountAndScope(ctx, true) — boolean form", map[string]any{"kind": "image", "data": "aGVsbG8="}},

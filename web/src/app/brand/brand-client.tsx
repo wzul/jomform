@@ -113,7 +113,7 @@ export default function BrandPage() {
       </ul>
 
       <p className="mt-8 text-xs text-slate-600">
-        Questions or custom sizes? Email user23@example.com.
+        Questions or custom sizes? Email contact@jomform.com.
       </p>
     </main>
   );

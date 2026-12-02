@@ -93,7 +93,7 @@ type feeTestFixture struct {
 	chip     *fakeChip
 }
 
-const feeTestEncKey = "012-000 0000abcdef012-000 0000abcdef"
+const feeTestEncKey = "0123456789abcdef0123456789abcdef"
 
 // newFeeTestFixture builds a workspace whose CHIP credentials really decrypt, so
 // the CHIP purchase is attempted against the fake server instead of failing

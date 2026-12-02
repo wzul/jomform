@@ -54,7 +54,7 @@ func NewMXCheckerWithPrefix(rdb *goredis.Client, prefix string) *MXChecker {
 	return &MXChecker{rdb: rdb, keyPrefix: prefix}
 }
 
-// DomainOf extracts the domain from an email address ("user10@example.com" → "b.com").
+// DomainOf extracts the domain from an email address ("a@b.com" → "b.com").
 func DomainOf(email string) string {
 	at := strings.LastIndex(email, "@")
 	if at < 0 || at == len(email)-1 {

@@ -45,5 +45,5 @@ UPDATE forms
    AND account_id <> (SELECT id FROM accounts WHERE slug = 'jomform-templates')
    AND EXISTS (SELECT 1 FROM accounts WHERE slug = 'jomform-templates')
    AND EXISTS (
-         SELECT 1 FROM users WHERE email = 'user54@example.com'
+         SELECT 1 FROM users WHERE email = 'templates@system.jomform'
        );

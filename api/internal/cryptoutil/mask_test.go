@@ -43,7 +43,7 @@ const (
 // shape is what `deploy/sync-oss.sh` scans the released tree for before it
 // pushes.
 func stripeKey(prefix, tail string) string {
-	body := strings.Repeat("012-000 0000abcdef", 3) // 48 characters
+	body := strings.Repeat("0123456789abcdef", 3) // 48 characters
 	return prefix + body[:len(body)-len(tail)] + tail
 }
 

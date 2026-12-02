@@ -105,7 +105,7 @@ func TestOrderFieldRefusalCarriesCodeAndLocalizes(t *testing.T) {
 		},
 	}
 	req := httptest.NewRequest(http.MethodPost, "/shop-form/order",
-		strings.NewReader(`{"items":[{"product_id":"p1","quantity":1}],"client":{"email":"user12@example.com"}}`))
+		strings.NewReader(`{"items":[{"product_id":"p1","quantity":1}],"client":{"email":"a@b.test"}}`))
 	rec := httptest.NewRecorder()
 
 	h.submitOrder(rec, req, orderTarget{AccountID: "acc", Form: f, FieldsForm: f})

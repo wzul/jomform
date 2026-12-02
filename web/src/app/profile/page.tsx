@@ -912,7 +912,7 @@ export default function ProfilePage() {
                 )}
               </p>
               <label className="mt-3 block text-sm" htmlFor="prof-new-email">{t("prof.newEmail")}</label>
-              <input id="prof-new-email" value={email} onChange={(e) => setEmail(e.target.value)} className="jf-input mt-1 max-w-xl" placeholder="user33@example.com" />
+              <input id="prof-new-email" value={email} onChange={(e) => setEmail(e.target.value)} className="jf-input mt-1 max-w-xl" placeholder="new@email.com" />
               <label className="mt-3 block text-sm" htmlFor="prof-email-pw">{t("prof.currentPwConfirm")}</label>
               <input id="prof-email-pw" type="password" value={pwCurrent} onChange={(e) => setPwCurrent(e.target.value)} className="jf-input mt-1 max-w-xl" />
               <button

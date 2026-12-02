@@ -6,7 +6,7 @@ import "strings"
 // marker they carry (card t_6ae7f586).
 //
 // WHY THIS EXISTS. The designated production test login — the ONE account the
-// lanes reuse instead of registering new ones — is `user58@example.com`, and it is
+// lanes reuse instead of registering new ones — is `wan@jomform.com`, and it is
 // verified=false on production. That makes it a candidate of the hourly
 // unverified sweep TODAY: the sweep's only predicate is `verified = false AND
 // created_at < cutoff`, so the account that must survive every purge is exactly
@@ -18,7 +18,7 @@ import "strings"
 // `TestUnverifiedPurgeNeverRemovesAProtectedAccount` and
 // `TestTestPurgeNeverRemovesAProtectedAccount` each prove the refusal AND prove
 // it bites, by running the same sweep with this list neutralised.
-var ProtectedAccountEmails = []string{"user58@example.com"}
+var ProtectedAccountEmails = []string{"wan@jomform.com"}
 
 // IsProtectedAccountEmail reports whether email is one of the designated
 // protected accounts, using the package default list. Callers outside this

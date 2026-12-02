@@ -106,7 +106,7 @@ export const TERMS_SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "14. Contact",
     body: [
-      "JomForm — user23@example.com",
+      "JomForm — contact@jomform.com",
       "Effective date: 1 September 2026",
     ],
   },

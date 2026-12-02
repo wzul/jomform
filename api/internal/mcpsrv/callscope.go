@@ -585,7 +585,7 @@ func (s *Server) requireLiveWorkspace(ctx context.Context, accountID string) err
 // `published`, because the gallery is a template's address (REST
 // GET /v1/templates serves `is_template AND status='published'` with no account
 // or workspace filter). The account that owns the gallery —
-// user54@example.com — must NEVER have a workspace
+// templates@system.jomform — must NEVER have a workspace
 // (dbstore.LegacyProvisionedEmails, migration 000059), so without this
 // exemption the workspace gate locks out the one account whose rows are
 // addressable without one (card t_8b185f34). The REST twin of this helper is

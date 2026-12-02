@@ -24,15 +24,15 @@ func TestUnroutableDomainRefusesNamesThatCannotReceiveMail(t *testing.T) {
 		{"someone@mail.example.com", UnroutableReserved, "nothing under a reserved name can be routed"},
 		{"someone@example.net", UnroutableReserved, "RFC 2606 reserved"},
 		{"someone@example.org", UnroutableReserved, "RFC 2606 reserved"},
-		{"user42@example.com", UnroutableReserved, "RFC 6761 reserved TLD"},
+		{"someone@foo.test", UnroutableReserved, "RFC 6761 reserved TLD"},
 		{"someone@test", UnroutableReserved, "the reserved TLD itself"},
 		{"someone@foo.invalid", UnroutableReserved, "RFC 6761 reserved TLD"},
 		{"someone@foo.localhost", UnroutableReserved, "RFC 6761 reserved TLD"},
-		{"user41@example.com", UnroutableReserved, "RFC 6761 reserved TLD"},
-		{"user49@example.com", UnroutableDisposable, "temp-mail provider on the suppression list"},
-		{"user44@example.com", UnroutableDisposable, "a subdomain of a disposable provider"},
-		{"user39@example.com", UnroutableDisposable, "disposable provider on the suppression list"},
-		{"user47@example.com", UnroutableDisposable, "SES's own bounce simulator"},
+		{"someone@foo.example", UnroutableReserved, "RFC 6761 reserved TLD"},
+		{"someone@uberip.com", UnroutableDisposable, "temp-mail provider on the suppression list"},
+		{"someone@in.uberip.com", UnroutableDisposable, "a subdomain of a disposable provider"},
+		{"someone@1secmail.net", UnroutableDisposable, "disposable provider on the suppression list"},
+		{"someone@simulator.amazonses.com", UnroutableDisposable, "SES's own bounce simulator"},
 	}
 	for _, c := range cases {
 		reason, refused := UnroutableDomain(c.addr)
@@ -51,15 +51,15 @@ func TestUnroutableDomainAllowsOrdinaryRecipients(t *testing.T) {
 	// matter most: a bare suffix match would refuse mytest.com / localhost.com
 	// and silently drop a real user's login link.
 	for _, addr := range []string{
-		"user58@example.com",
-		"user7@example.com",
+		"wan@jomform.com",
+		"Buyer@JomForm.COM",
 		"someone@mytest.com",
-		"user48@example.com",
-		"user46@example.com",
+		"someone@testmail.com",
+		"someone@localhost.com",
 		"someone@notexample.com",
-		"user40@example.com",
+		"someone@example.co",
 		"someone@tests",
-		"user45@example.com.",
+		"someone@jomform.com.",
 	} {
 		if reason, refused := UnroutableDomain(addr); refused {
 			t.Errorf("UnroutableDomain(%q) = refused (%s); an ordinary recipient must be allowed", addr, reason)

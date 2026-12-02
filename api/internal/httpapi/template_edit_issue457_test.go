@@ -94,7 +94,7 @@ func TestEditOwnTemplateSavesConfigAndStaysOutOfTheGallery(t *testing.T) {
 	pool := bundleTestPool(t)
 	acc, _ := bundleFixture(t, ctx, pool)
 	// No workspace is linked, deliberately: that is the state the gallery
-	// account is REQUIRED to be in (user54@example.com must never have
+	// account is REQUIRED to be in (templates@system.jomform must never have
 	// one — dbstore.LegacyProvisionedEmails), and since t_8b185f34 a template
 	// may be saved without one. The template route never publishes, so the
 	// workspace gate (t_fadfe9f7) does not apply to this flow anyway.

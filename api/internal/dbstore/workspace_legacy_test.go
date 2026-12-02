@@ -324,7 +324,7 @@ func TestProvisionLegacyWorkspaceLeavesAFreshUserAlone(t *testing.T) {
 // TestProvisionLegacyWorkspaceExcludesTheTemplateGallery is TRAP 1 as an
 // assertion rather than prose.
 //
-// user54@example.com owns jomform-templates, which owns the 14 published
+// templates@system.jomform owns jomform-templates, which owns the 14 published
 // is_template rows and no workspace ON PURPOSE: migration 000059 moved those rows
 // there specifically so they STOP matching the workspace-scoped published queries.
 // They back FormStore.ListTemplates (no account filter) → the template picker, the
@@ -347,7 +347,7 @@ func TestProvisionLegacyWorkspaceExcludesTheTemplateGallery(t *testing.T) {
 	var user, account string
 	if err := p.QueryRow(ctx,
 		`SELECT u.id, a.id FROM users u JOIN accounts a ON a.owner_user_id = u.id
-		  WHERE u.email = 'user54@example.com'`).Scan(&user, &account); err != nil {
+		  WHERE u.email = 'templates@system.jomform'`).Scan(&user, &account); err != nil {
 		t.Fatalf("resolve the seeded system templates account: %v", err)
 	}
 

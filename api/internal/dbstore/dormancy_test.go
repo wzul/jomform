@@ -38,7 +38,7 @@ import (
 // rows and nothing else.
 //
 // WHY NOT testdb.Reset(users, …): TRUNCATE users CASCADE also removes the
-// migration-seeded system identities (user54@example.com and its template
+// migration-seeded system identities (templates@system.jomform and its template
 // gallery), and the tests that assert on them then fail with "system templates
 // account missing". Those rows are DATABASE SEED DATA, not this test's fixtures —
 // the report cannot disturb them, so the fixture is marked and deleted instead.
@@ -115,7 +115,7 @@ func TestDormancyReportCountsEventsWithNullUserID(t *testing.T) {
 
 	// The account was created 200 days ago and every USER-bound action is 200 days
 	// old — but an API-key/system event with user_id NULL arrived 2 days ago.
-	acc, _ := seedDormancyAccount(t, ctx, p, "user35@example.com", "it-null-uid", now.Add(-200*24*time.Hour).Format(time.RFC3339), nil)
+	acc, _ := seedDormancyAccount(t, ctx, p, "null-uid@dormancy.test", "it-null-uid", now.Add(-200*24*time.Hour).Format(time.RFC3339), nil)
 	if _, err := p.Exec(ctx, `
 		INSERT INTO events (account_id, user_id, event_name, created_at)
 		VALUES ($1::uuid, NULL, 'api.request', $2::timestamptz)`,
@@ -145,9 +145,9 @@ func TestDormancyNudgeEventsDoNotCountAsActivity(t *testing.T) {
 	p := testPoolWithDormancyCleanup(t)
 	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 
-	acc, user := seedDormancyAccount(t, ctx, p, "user34@example.com", "it-nudged", now.Add(-200*24*time.Hour).Format(time.RFC3339), nil)
+	acc, user := seedDormancyAccount(t, ctx, p, "nudged@dormancy.test", "it-nudged", now.Add(-200*24*time.Hour).Format(time.RFC3339), nil)
 	// The nudge was sent yesterday: its audit row is an EVENT on this account.
-	if err := NewDormancyStore(p).RecordDormancyNudge(ctx, acc, user, "90", "user34@example.com"); err != nil {
+	if err := NewDormancyStore(p).RecordDormancyNudge(ctx, acc, user, "90", "nudged@dormancy.test"); err != nil {
 		t.Fatalf("record nudge: %v", err)
 	}
 
@@ -175,7 +175,7 @@ func TestDormancyReportSeparatesRecentFromOldSubmissions(t *testing.T) {
 	p := testPoolWithDormancyCleanup(t)
 	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 
-	acc, _ := seedDormancyAccount(t, ctx, p, "user22@example.com", "it-buyers", now.Add(-300*24*time.Hour).Format(time.RFC3339), nil)
+	acc, _ := seedDormancyAccount(t, ctx, p, "buyers@dormancy.test", "it-buyers", now.Add(-300*24*time.Hour).Format(time.RFC3339), nil)
 	var formID string
 	if err := p.QueryRow(ctx, `
 		INSERT INTO forms (account_id, slug, title, status)
@@ -278,7 +278,7 @@ func TestDormancyReportScansSalesOnceAndIsFastAt10kAccounts(t *testing.T) {
 	mustExec(`
 		INSERT INTO accounts (owner_user_id, name, slug, created_at)
 		SELECT u.id,'seed','seed-acc-'||u.id, u.created_at
-		FROM users u WHERE u.email LIKE 'user37@example.com'`)
+		FROM users u WHERE u.email LIKE 'seed-%@dormancy.test'`)
 	mustExec(`
 		INSERT INTO events (account_id, user_id, event_name, created_at)
 		SELECT a.id, u.id, 'form.viewed', a.created_at + (k||' hours')::interval

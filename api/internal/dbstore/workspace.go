@@ -383,7 +383,7 @@ var errAccountNotLinkable = errors.New("this account cannot be linked to a works
 // LegacyProvisionedEmails are the system identities that must NEVER be
 // auto-provisioned, however much content their account carries.
 //
-// user54@example.com owns the jomform-templates account, which owns 14
+// templates@system.jomform owns the jomform-templates account, which owns 14
 // published is_template rows and no workspace ON PURPOSE: migration 000059
 // moved those rows there specifically so they STOP matching the workspace-scoped
 // published queries (ListPublishedByWorkspace / ListPublishedByAccountSlug).
@@ -391,7 +391,7 @@ var errAccountNotLinkable = errors.New("this account cannot be linked to a works
 // the landing gallery and GET /api/templates. Giving that account a workspace
 // would re-expose all 14 templates as a public storefront and empty the picker's
 // gallery — the exact opposite of 000059's intent.
-var LegacyProvisionedEmails = []string{"user54@example.com"}
+var LegacyProvisionedEmails = []string{"templates@system.jomform"}
 
 // legacyUnscopedAccountSQL resolves the account a legacy provision would act on:
 // the caller's own, still workspace-less, carrying at least one form, whose owner

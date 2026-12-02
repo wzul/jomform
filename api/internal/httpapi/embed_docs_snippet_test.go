@@ -1353,7 +1353,7 @@ func embedPrivateFixture(t *testing.T) (*PublicHandlers, string, string) {
 	}
 	// The signed unlock cookie needs a 32-byte key; without it the unlock is
 	// refused (403 "akses tidak tersedia") and this guard would prove nothing.
-	h.AccessKey = []byte("012-000 0000abcdef012-000 0000abcdef")
+	h.AccessKey = []byte("0123456789abcdef0123456789abcdef")
 	return h, ws, slug
 }
 

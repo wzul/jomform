@@ -11,7 +11,7 @@ func TestVerifyTokenRoundTrip(t *testing.T) {
 	for i := range key {
 		key[i] = byte(i + 1)
 	}
-	email := "user58@example.com"
+	email := "wan@jomform.com"
 
 	tok, err := SignVerifyToken(key, email)
 	if err != nil {
@@ -31,7 +31,7 @@ func TestVerifyTokenRoundTrip(t *testing.T) {
 }
 
 func TestVerifyTokenBadKeyLength(t *testing.T) {
-	if _, err := SignVerifyToken(make([]byte, 16), "user10@example.com"); err == nil {
+	if _, err := SignVerifyToken(make([]byte, 16), "a@b.com"); err == nil {
 		t.Error("SignVerifyToken accepted a 16-byte key")
 	}
 	if _, err := VerifyToken(make([]byte, 16), "x"); err == nil {
@@ -44,7 +44,7 @@ func TestVerifyTokenTamperRejected(t *testing.T) {
 	for i := range key {
 		key[i] = byte(0x40 + i)
 	}
-	tok, _ := SignVerifyToken(key, "user10@example.com")
+	tok, _ := SignVerifyToken(key, "a@b.com")
 
 	// Flip one character in the payload portion (before the final '|').
 	for i := 2; i < len(tok)-1; i++ {
@@ -68,7 +68,7 @@ func TestVerifyTokenWrongKeyRejected(t *testing.T) {
 	for i := range keyB {
 		keyB[i] = 0xFF
 	}
-	tok, _ := SignVerifyToken(keyA, "user10@example.com")
+	tok, _ := SignVerifyToken(keyA, "a@b.com")
 	if _, err := VerifyToken(keyB, tok); err == nil {
 		t.Error("token signed with another key accepted")
 	}
@@ -76,7 +76,7 @@ func TestVerifyTokenWrongKeyRejected(t *testing.T) {
 
 func TestVerifyTokenExpired(t *testing.T) {
 	key := make([]byte, 32)
-	tok, _ := SignVerifyToken(key, "user10@example.com")
+	tok, _ := SignVerifyToken(key, "a@b.com")
 
 	// Freeze the clock 25h into the future so the 24h token is expired.
 	old := timeNow

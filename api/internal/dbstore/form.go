@@ -1705,7 +1705,7 @@ func (s *FormStore) BlockedGalleryTemplates(ctx context.Context, accountID strin
 // gallery templates HAS a public address, and it is not a workspace: the
 // gallery (ListTemplates: `is_template AND status='published'`, no account
 // filter) is where a published template is served. The account that owns that
-// gallery — user54@example.com — must never have a workspace
+// gallery — templates@system.jomform — must never have a workspace
 // (workspace.go LegacyProvisionedEmails, migration 000059), so a bulk publish
 // of its own templates must not be refused for the one state it is required to
 // be in. A batch containing ANY ordinary form is not exempt: that row would go

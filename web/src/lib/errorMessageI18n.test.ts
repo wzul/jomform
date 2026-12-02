@@ -666,7 +666,7 @@ test("the Malay detector does not fire on English, and does on the shipped arm",
     "Claude / Claude Desktop",
     "Troubleshooting",
     "Card 2.00% + RM1.00",
-    "user65@example.com",
+    "you@yourshop.my",
   ]) {
     assert.equal(looksMalay(english), false, `the detector fires on English: ${JSON.stringify(english)}`);
   }

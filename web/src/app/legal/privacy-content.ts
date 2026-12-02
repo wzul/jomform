@@ -1,7 +1,7 @@
 export const PRIVACY_POLICY = {
   lastUpdated: "2026-09-01",
   company: "JomForm",
-  email: "user23@example.com",
+  email: "contact@jomform.com",
 };
 
 // Standard privacy policy for JomForm (SaaS order-form builder, MY-based users).
@@ -12,7 +12,7 @@ export const PRIVACY_SECTIONS: { title: string; body: string[] }[] = [
     body: [
       "JomForm (\"we\", \"us\") operates the website jomform.com and related services.",
       "We are a Malaysia-based online platform that lets merchants build order forms, accept payments through CHIP, and manage sales.",
-      "For any privacy questions, contact user23@example.com.",
+      "For any privacy questions, contact contact@jomform.com.",
     ],
   },
   {
@@ -102,7 +102,7 @@ export const PRIVACY_SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "11. Contact",
     body: [
-      "JomForm — user23@example.com",
+      "JomForm — contact@jomform.com",
       "Effective date: 1 September 2026",
     ],
   },

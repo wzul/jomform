@@ -8,7 +8,7 @@ package httpapi
 // the row. That also locked out `is_template` rows, whose public address is not
 // a workspace at all: GET /v1/templates serves `is_template AND
 // status='published'` with NO account or workspace filter. And the account that
-// owns the gallery — user54@example.com — must NEVER have a workspace
+// owns the gallery — templates@system.jomform — must NEVER have a workspace
 // (dbstore.LegacyProvisionedEmails, migration 000059), so the refusal's own
 // remedy ("buat workspace dahulu") is the one action that account may not take.
 // Publishing a template through REST/MCP was therefore closed by accident on

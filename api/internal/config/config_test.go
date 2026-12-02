@@ -39,7 +39,7 @@ func TestLoadEncryptionKeyValidation(t *testing.T) {
 		t.Fatal("expected error for short ENCRYPTION_KEY")
 	}
 
-	t.Setenv("ENCRYPTION_KEY", "012-000 0000abcdef012-000 0000abcdef012-000 0000abcdef012-000 0000abcdef")
+	t.Setenv("ENCRYPTION_KEY", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
 	if _, err := Load(); err != nil {
 		t.Fatalf("unexpected error for valid key: %v", err)
 	}
@@ -244,7 +244,7 @@ func TestLoadSuperAdminEmails(t *testing.T) {
 	if !cfg.IsSuperAdmin("OPS@EXAMPLE.COM") {
 		t.Error("IsSuperAdmin should match allowlisted email regardless of case")
 	}
-	if cfg.IsSuperAdmin("user40@example.com") {
+	if cfg.IsSuperAdmin("someone@example.com") {
 		t.Error("IsSuperAdmin should be false for a non-allowlisted email")
 	}
 	if cfg.IsSuperAdmin("") {

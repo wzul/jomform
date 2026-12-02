@@ -46,8 +46,8 @@ func TestVerifyMalformedHash(t *testing.T) {
 
 func TestValidEmail(t *testing.T) {
 	cases := map[string]bool{
-		"user58@example.com":        true,
-		"user55@example.com": true,
+		"wan@jomform.com":        true,
+		"user+tag@sub.domain.my": true,
 		"nope":                   false,
 		"no-at-sign":             false,
 		"@missing-local.com":     false,

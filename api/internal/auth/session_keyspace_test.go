@@ -146,7 +146,7 @@ func TestSessionKeyIsHashNotToken(t *testing.T) {
 			continue
 		}
 		for _, token := range []string{
-			"012-000 0000abcdef012-000 0000abcdef012-000 0000abcdef012-000 0000abcdef",
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 			"*",
 			"a\r\nDEL jf:session:x",
 			"jf:session:other",

@@ -160,7 +160,7 @@ func TestEventsStreamDeliversARealFormSubmission(t *testing.T) {
 	// handler resolves the form by subdomain, stores the submission, and
 	// publishes response.submitted to the hub — that publish is the only
 	// thing that can put a frame on the stream below.
-	body := `{"client":{"full_name":"Siti","email":"siti@example.test","phone":"012-000 0000"},
+	body := `{"client":{"full_name":"Siti","email":"siti@example.test","phone":"0123456789"},
 	          "fields":{"b1":"Siti","b2":"siti@example.test","b3":"Nasi lemak please"}}`
 	subReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		ts.URL+"/f/"+form.Slug+"/order", bytes.NewBufferString(body))

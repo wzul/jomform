@@ -48,7 +48,7 @@ import (
 
 // receiptBuyer is the address the receipt is sent to. Asserted against the
 // captured message, so no case can pass against a receipt that went elsewhere.
-const receiptBuyer = "user20@example.com"
+const receiptBuyer = "buyer@jomform.test"
 
 // receiptShellCase is one resolution outcome: the buyer-axis inputs, the
 // language they resolve to, and the copy that language produces. The four

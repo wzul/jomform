@@ -40,7 +40,7 @@ func TestIssue526ExportNeutralisesBuyerFormula(t *testing.T) {
 	// Attacker-shaped buyer input, all three vectors. Sent through the PUBLIC
 	// order route exactly as a buyer would.
 	evilName := `=HYPERLINK("http://evil.example/x","Klik untuk resit")`
-	evilEmail := "user2@example.com"
+	evilEmail := "+1+1@evil.example"
 	evilTable := "-2+3"
 
 	body := `{"client":{"full_name":` + jsonString(evilName) +

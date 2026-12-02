@@ -2,7 +2,7 @@
 // (card t_c2bba586).
 //
 // THE DEFECT, measured on prod v1.21.307 (web) as a signed-in merchant
-// (user58@example.com, workspace `wan`, fresh browser state). `/templates` kept ONE
+// (wan@jomform.com, workspace `wan`, fresh browser state). `/templates` kept ONE
 // error state for both a failed LIST LOAD and a failed ROW ACTION, and rendered it
 // as
 //

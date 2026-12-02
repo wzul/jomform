@@ -47,7 +47,7 @@ func menu485Fixture(t *testing.T) workspaceMenuData {
 	}
 	return workspaceMenuData{
 		Slug: "menu", Menu: menu, Th: th, Ls: ls, Table: "8",
-		ContactAddress: "Nadayu 801", ContactPhone: "012-000 0000",
+		ContactAddress: "Nadayu 801", ContactPhone: "0123456789",
 		BestSellers: []menuProductView{view(p1, true)},
 		Categories: []menuCategoryView{{Name: "Nasi Lemak", Products: []menuProductView{
 			view(p2, false),

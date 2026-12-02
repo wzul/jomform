@@ -128,7 +128,7 @@ func TestShouldSuppress(t *testing.T) {
 		{sup: true, want: true},
 		{sup: false, want: false},
 	} {
-		got, err := ShouldSuppress(context.Background(), fakeSuppressor{tc.sup}, " user5@example.com ")
+		got, err := ShouldSuppress(context.Background(), fakeSuppressor{tc.sup}, " A@B.com ")
 		if err != nil {
 			t.Fatalf("err: %v", err)
 		}

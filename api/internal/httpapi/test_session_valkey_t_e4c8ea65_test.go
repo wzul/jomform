@@ -382,7 +382,7 @@ func TestTestSessionsLiveInTheProcessNamespaceAndTheSweepIsScoped(t *testing.T) 
 	// which is the raw 64-hex token under the same root.
 	productionKeys := []string{
 		"jf:session:" + strings.Repeat("a", 64),
-		"jf:session:" + strings.Repeat("012-000 0000abcdef", 4),
+		"jf:session:" + strings.Repeat("0123456789abcdef", 4),
 	}
 	for _, pk := range productionKeys {
 		for pattern := range seen {

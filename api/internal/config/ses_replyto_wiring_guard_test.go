@@ -56,13 +56,13 @@ func TestLoadSESReplyTo(t *testing.T) {
 		// Whitespace, mixed case, a doubled comma and an empty token: the value
 		// arrives however the deploy environment holds it, and the header must
 		// carry clean lowercased addresses on the other side.
-		t.Setenv("SES_REPLY_TO", " Support@JomForm.COM , user36@example.com ,, ")
+		t.Setenv("SES_REPLY_TO", " Support@JomForm.COM , ops@jomform.com ,, ")
 
 		cfg, err := Load()
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		want := []string{"support@jomform.com", "user36@example.com"}
+		want := []string{"support@jomform.com", "ops@jomform.com"}
 		if !reflect.DeepEqual(cfg.SESReplyTo, want) {
 			t.Errorf("SESReplyTo = %#v, want %#v — SES_REPLY_TO no longer reaches the "+
 				"sender, so every reply goes to the noreply@ address nobody reads", cfg.SESReplyTo, want)

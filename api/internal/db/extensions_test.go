@@ -238,7 +238,7 @@ func TestEnsureSharedExtensionsRelocatesAStrandedExtension(t *testing.T) {
 		t.Fatalf("a schema created after relocation cannot use CITEXT/gen_random_uuid() "+
 			"through public — the extensions did not really move: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO t (email) VALUES ('user5@example.com')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO t (email) VALUES ('A@B.com')`); err != nil {
 		t.Fatalf("insert through the relocated CITEXT type: %v", err)
 	}
 }

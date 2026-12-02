@@ -35,7 +35,7 @@ func TestCreatePurchaseSuccess(t *testing.T) {
 	c := New(srv.URL)
 	p, err := c.CreatePurchase(context.Background(), "sk_test_key", PurchaseRequest{
 		BrandID: "brand-1",
-		Client:  &ClientDetails{Email: "user21@example.com", FullName: "Ali"},
+		Client:  &ClientDetails{Email: "buyer@test.my", FullName: "Ali"},
 		Purchase: PurchaseDetails{
 			Products:  []Product{{Name: "Kuih", Price: 1000, Quantity: "2"}},
 			Currency:  "MYR",

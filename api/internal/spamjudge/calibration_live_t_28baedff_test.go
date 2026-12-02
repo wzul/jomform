@@ -78,9 +78,9 @@ func TestLiveSpamJudgeCalibration(t *testing.T) {
 		{"BM enquiry (the prod false positive)", genuineBMMessage},
 		{"BM enquiry (scheduling)", "Assalamualaikum, saya nak tanya pasal harga kelas mengaji untuk anak perempuan saya umur 10 tahun. Boleh tak bagi saya jadual kelas hujung minggu?"},
 		{"BM registration question", "Salam, saya berminat untuk mendaftar anak saya ke kelas Al-Quran. Berapa yuran sebulan dan di mana lokasi kelas ya?"},
-		{"BM with a phone number for a reply", "Saya ingin bertanya tentang kelas mengaji untuk anak saya yang berumur 8 tahun. Boleh hubungi saya di 012-000 0000 untuk maklumat lanjut."},
-		{"BM with a WhatsApp number", "Saya berminat untuk mendaftar anak saya ke kelas Al-Quran. Boleh WhatsApp saya di 012-000 0000 untuk maklumat lanjut."},
-		{"English with a phone number", "I would like to ask about the classes for my son who is 8 years old. You can reach me on 012-000 0000 for more information."},
+		{"BM with a phone number for a reply", "Saya ingin bertanya tentang kelas mengaji untuk anak saya yang berumur 8 tahun. Boleh hubungi saya di 0123456789 untuk maklumat lanjut."},
+		{"BM with a WhatsApp number", "Saya berminat untuk mendaftar anak saya ke kelas Al-Quran. Boleh WhatsApp saya di 0123456789 untuk maklumat lanjut."},
+		{"English with a phone number", "I would like to ask about the classes for my son who is 8 years old. You can reach me on 0123456789 for more information."},
 	}
 	for _, g := range genuine {
 		noul := score(g.name, g.text)

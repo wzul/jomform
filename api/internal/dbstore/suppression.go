@@ -251,7 +251,7 @@ func likeEscape(q string) string {
 // count for the pager. An empty q lists everything; otherwise q is matched
 // case-insensitively against the email and the note (so "bounce" finds both a
 // bounce-sourced row and a manual entry whose note says so). The address is
-// normalised first, so searching " user6@example.com " behaves like searching "user18@example.com".
+// normalised first, so searching " B@C.com " behaves like searching "b@c.com".
 func (s *SuppressionStore) Search(ctx context.Context, q string, page, limit int) ([]SuppressedEmail, int64, error) {
 	if page < 1 {
 		page = 1

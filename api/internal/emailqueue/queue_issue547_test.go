@@ -85,7 +85,7 @@ func TestIssue547AckClearsInflight(t *testing.T) {
 	q, _ := testQueue(t)
 	ctx := context.Background()
 
-	if err := q.Enqueue(ctx, Job{Type: "verify", To: "user12@example.com", Subject: "S", Body: "B"}); err != nil {
+	if err := q.Enqueue(ctx, Job{Type: "verify", To: "a@b.test", Subject: "S", Body: "B"}); err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}
 	_, raw, err := q.DequeueRaw(ctx)
@@ -109,7 +109,7 @@ func TestIssue547FreshClaimIsNotReaped(t *testing.T) {
 	q, _ := testQueue(t)
 	ctx := context.Background()
 
-	if err := q.Enqueue(ctx, Job{Type: "verify", To: "user12@example.com", Subject: "S", Body: "B"}); err != nil {
+	if err := q.Enqueue(ctx, Job{Type: "verify", To: "a@b.test", Subject: "S", Body: "B"}); err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}
 	if _, _, err := q.DequeueRaw(ctx); err != nil {
@@ -141,7 +141,7 @@ func TestIssue547DeadLetterOnExhaustion(t *testing.T) {
 	w := NewWorker(q, h, nil)
 	w.backoff = []time.Duration{5 * time.Millisecond, 5 * time.Millisecond, 5 * time.Millisecond, 5 * time.Millisecond}
 
-	if err := q.Enqueue(ctx, Job{Type: "verify", To: "user12@example.com", Subject: "S", Body: "B"}); err != nil {
+	if err := q.Enqueue(ctx, Job{Type: "verify", To: "a@b.test", Subject: "S", Body: "B"}); err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}
 	done := make(chan struct{})
@@ -193,7 +193,7 @@ func TestIssue547SuccessfulJobIsAckedByWorker(t *testing.T) {
 
 	h := &okHandler{}
 	w := NewWorker(q, h, nil)
-	if err := q.Enqueue(ctx, Job{Type: "verify", To: "user12@example.com", Subject: "S", Body: "B"}); err != nil {
+	if err := q.Enqueue(ctx, Job{Type: "verify", To: "a@b.test", Subject: "S", Body: "B"}); err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}
 	done := make(chan struct{})
@@ -229,7 +229,7 @@ func TestIssue547PromoteDueIsSingleClaim(t *testing.T) {
 	q, rdb := testQueue(t)
 	ctx := context.Background()
 
-	job := Job{Type: "receipt", To: "user64@example.com", Subject: "R", Body: "B", Attempts: 1}
+	job := Job{Type: "receipt", To: "x@y.test", Subject: "R", Body: "B", Attempts: 1}
 	if err := q.EnqueueDelayed(ctx, job, -1*time.Second); err != nil { // already due
 		t.Fatalf("enqueue delayed: %v", err)
 	}

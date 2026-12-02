@@ -185,7 +185,7 @@ func TestQRCodePNGIs404ForADraftForm(t *testing.T) {
 // browser, which sends the cookie) still gets it.
 func TestQRStandIs404ForAPrivateFormUntilUnlocked(t *testing.T) {
 	fx := newRenameFixture(t, "it-qrpriv-"+randHex(4))
-	fx.pub.AccessKey = []byte("012-000 0000abcdef012-000 0000abcdef")
+	fx.pub.AccessKey = []byte("0123456789abcdef0123456789abcdef")
 	fixtureSetStatus(t, fx, dbstore.FormStatusPrivate)
 
 	// The page is NOT a 404 for a private form: it shows the gate, and it does not

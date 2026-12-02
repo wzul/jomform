@@ -73,7 +73,7 @@ const (
 	identityTextAnswer  = "QATXT-6f21c8"
 	identityNameAnswer  = "QANAME-6f21c8"
 	identityEmailAnswer = "qaname@example.test"
-	identityPhoneAnswer = "6012-000 0000"
+	identityPhoneAnswer = "60123456789"
 )
 
 // responseSubmitScriptMarker identifies the response page's OWN submit script

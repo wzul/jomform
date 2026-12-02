@@ -28,13 +28,13 @@
 --
 -- 1. System account that owns the template gallery.
 INSERT INTO users (email, password_hash)
-VALUES ('user54@example.com', '!system-template-account!')
+VALUES ('templates@system.jomform', '!system-template-account!')
 ON CONFLICT (email) DO NOTHING;
 
 INSERT INTO accounts (owner_user_id, name, slug)
 SELECT u.id, 'JomForm Templates', 'jomform-templates'
 FROM users u
-WHERE u.email = 'user54@example.com'
+WHERE u.email = 'templates@system.jomform'
 ON CONFLICT (slug) DO NOTHING;
 
 -- 2. Seed the template library (idempotent per slug).

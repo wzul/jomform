@@ -19,7 +19,7 @@ func TestResolveFormEmailSettingsInheritsWorkspace(t *testing.T) {
 	ws := &EmailSettings{
 		ReceiptSubject: "WS subject", ReceiptBody: "WS body",
 		ReceiptEnabled: false, NotifyMerchant: true,
-		MerchantNotifyEmail: "user52@example.com", HTML: true,
+		MerchantNotifyEmail: "store@shop.my", HTML: true,
 	}
 	form := &FormEmailSettings{FormID: "f1"}
 	got := ResolveFormEmailSettings(form, ws, emailtext.En)
@@ -33,7 +33,7 @@ func TestResolveFormEmailSettingsInheritsWorkspace(t *testing.T) {
 	if got.NotifyMerchant != true {
 		t.Errorf("notify_merchant = %v, want workspace true", got.NotifyMerchant)
 	}
-	if got.MerchantNotifyEmail != "user52@example.com" {
+	if got.MerchantNotifyEmail != "store@shop.my" {
 		t.Errorf("merchant email = %q, want workspace value", got.MerchantNotifyEmail)
 	}
 	if got.HTML != true {

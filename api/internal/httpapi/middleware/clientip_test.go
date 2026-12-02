@@ -31,7 +31,7 @@ import (
 const (
 	// cfEdge is an address inside a published Cloudflare range, standing in for
 	// the edge without touching the network.
-	cfEdge = "203.0.113.8"
+	cfEdge = "173.245.48.9"
 	// front is the address the reverse proxy has on the container network.
 	front = "172.20.0.3"
 	// visitor is the address Cloudflare would put in CF-Connecting-IP.
@@ -40,10 +40,10 @@ const (
 
 // testProxy pins the edge ranges so resolution never fetches them (the server
 // loads the real list once at startup); the pinned range is Cloudflare's own
-// 203.0.113.7/20.
+// 173.245.48.0/20.
 func testProxy() *TrustedProxy {
 	return &TrustedProxy{
-		cidrs:   parseRanges([]string{"203.0.113.7/20", "203.0.113.4/13"}),
+		cidrs:   parseRanges([]string{"173.245.48.0/20", "104.16.0.0/13"}),
 		fetched: time.Now(),
 	}
 }

@@ -57,7 +57,7 @@ const (
 
 	hiddenNameAnswer  = "QANAME-5eb85e"
 	hiddenEmailAnswer = "qaname+5eb85e@example.test"
-	hiddenPhoneAnswer = "6012-000 0000"
+	hiddenPhoneAnswer = "60123456789"
 	// What a hand-crafted POST (or a page that still read the disabled control)
 	// would carry after the block was hidden.
 	identityStaleEmail = "stale-5eb85e@example.test"

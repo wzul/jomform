@@ -31,7 +31,7 @@ func TestValidWebsiteURLFollowsTheBrowser(t *testing.T) {
 		"wss://example.com/socket",
 		"a://b",              // a custom scheme with a host
 		"mailto:a@b",         // absolute URL, no host — the browser accepts it
-		"tel:012-000 0000",   // ditto
+		"tel:0123456789",     // ditto
 		"file:///etc/passwd", // ditto
 		"urn:isbn:0451450523",
 	}

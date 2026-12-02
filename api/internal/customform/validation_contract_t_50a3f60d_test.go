@@ -51,7 +51,7 @@ func TestValidationContractEnforcesRequiredAndTypes(t *testing.T) {
 		{ID: "site", Type: "url", Label: "Website"},
 	}})
 
-	if err := formfields.ValidateFields(regs, map[string]string{"email": "user12@example.com"}); err == nil {
+	if err := formfields.ValidateFields(regs, map[string]string{"email": "a@b.test"}); err == nil {
 		t.Fatal("missing required field passed validation")
 	} else if err.Error() != "Name is required" {
 		t.Errorf("error = %q, want it to name Name", err.Error())
@@ -59,10 +59,10 @@ func TestValidationContractEnforcesRequiredAndTypes(t *testing.T) {
 	if err := formfields.ValidateFields(regs, map[string]string{"name": "Ali", "email": "nope"}); err == nil {
 		t.Error("non-email passed a type=email field")
 	}
-	if err := formfields.ValidateFields(regs, map[string]string{"name": "Ali", "email": "user12@example.com", "qty": "x"}); err == nil {
+	if err := formfields.ValidateFields(regs, map[string]string{"name": "Ali", "email": "a@b.test", "qty": "x"}); err == nil {
 		t.Error("non-number passed a type=number field")
 	}
-	if err := formfields.ValidateFields(regs, map[string]string{"name": "Ali", "email": "user12@example.com", "site": "jomform.com"}); err == nil {
+	if err := formfields.ValidateFields(regs, map[string]string{"name": "Ali", "email": "a@b.test", "site": "jomform.com"}); err == nil {
 		t.Error("scheme-less value passed a type=url field")
 	}
 	// `type:"url"` is the buyer's <input type=url>, whose own constraint is
@@ -70,19 +70,19 @@ func TestValidationContractEnforcesRequiredAndTypes(t *testing.T) {
 	// not be refused with 400 `URL tidak sah`. The mapping (url → website) is
 	// what carries the rule.
 	if err := formfields.ValidateFields(regs, map[string]string{
-		"name": "Ali", "email": "user12@example.com", "site": "ftp://example.com/x",
+		"name": "Ali", "email": "a@b.test", "site": "ftp://example.com/x",
 	}); err != nil {
 		t.Errorf("browser-valid ftp:// answer rejected by a type=url field: %v", err)
 	}
 	// The one deliberate divergence: a script-bearing scheme is refused even
 	// though the browser accepts the string.
 	if err := formfields.ValidateFields(regs, map[string]string{
-		"name": "Ali", "email": "user12@example.com", "site": "javascript:alert(1)",
+		"name": "Ali", "email": "a@b.test", "site": "javascript:alert(1)",
 	}); err == nil {
 		t.Error("javascript: URL passed a type=url field")
 	}
 	if err := formfields.ValidateFields(regs, map[string]string{
-		"name": "Ali", "email": "user12@example.com", "qty": "2", "site": "https://jomform.com",
+		"name": "Ali", "email": "a@b.test", "qty": "2", "site": "https://jomform.com",
 	}); err != nil {
 		t.Errorf("valid answers rejected: %v", err)
 	}

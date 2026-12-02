@@ -217,7 +217,7 @@ func TestSendReceiptSuppressedSkipIsLogged(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	s := testSender(&staticSuppressor{suppressed: true})
-	_, _ = s.SendReceipt("user58@example.com", "Resit pembayaran", "Badan", "")
+	_, _ = s.SendReceipt("wan@jomform.com", "Resit pembayaran", "Badan", "")
 
 	logged := buf.String()
 	if !strings.Contains(logged, "email_suppressed_skip") {
@@ -230,7 +230,7 @@ func TestSendReceiptSuppressedSkipIsLogged(t *testing.T) {
 		t.Fatalf("skip log must carry the subject; log:\n%s", logged)
 	}
 	// The full local part must not be written to the log.
-	if strings.Contains(logged, "user58@example.com") {
+	if strings.Contains(logged, "wan@jomform.com") {
 		t.Fatalf("skip log leaked the full address; log:\n%s", logged)
 	}
 }
@@ -238,12 +238,12 @@ func TestSendReceiptSuppressedSkipIsLogged(t *testing.T) {
 // TestObfuscateMasksLocalPart pins the log-safety helper the skip line uses.
 func TestObfuscateMasksLocalPart(t *testing.T) {
 	cases := map[string]string{
-		"user58@example.com":        "w***@jomform.com",
+		"wan@jomform.com":        "w***@jomform.com",
 		"owner00@x.test":         "own***@x.test",
 		"ab@x.test":              "a***@x.test",
 		"a@x.test":               "***",
 		"no-at-sign":             "***",
-		"  user50@example.com  ": "spa***@jomform.com",
+		"  spaced@jomform.com  ": "spa***@jomform.com",
 	}
 	for in, want := range cases {
 		if got := obfuscate(in); got != want {

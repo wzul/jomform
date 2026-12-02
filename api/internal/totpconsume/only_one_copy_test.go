@@ -2310,7 +2310,7 @@ func applyFormat(format string, args []string) string {
 			continue
 		}
 		// Skip flags, width and precision to reach the verb.
-		for j < len(format) && strings.ContainsRune("+-# 012-000 0000.", rune(format[j])) {
+		for j < len(format) && strings.ContainsRune("+-# 0123456789.", rune(format[j])) {
 			j++
 		}
 		if j >= len(format) {

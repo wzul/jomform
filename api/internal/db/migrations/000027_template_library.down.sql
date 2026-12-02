@@ -10,4 +10,4 @@ DELETE FROM forms WHERE is_template AND slug IN (
 
 DELETE FROM accounts WHERE slug = 'jomform-templates';
 
-DELETE FROM users WHERE email = 'user54@example.com';
+DELETE FROM users WHERE email = 'templates@system.jomform';

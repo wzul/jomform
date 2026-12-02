@@ -352,7 +352,7 @@ func pkcePair(verifier string) string {
 func testOAuthHandlers(t *testing.T) (*OAuthHandlers, *fakeOAuthStore, *fakeOAuthSessions) {
 	t.Helper()
 	store := newFakeOAuthStore()
-	users := &fakeOAuthUsers{byID: map[string]*dbstore.User{"user-1": {ID: "user-1", Email: "user10@example.com", Verified: true}}}
+	users := &fakeOAuthUsers{byID: map[string]*dbstore.User{"user-1": {ID: "user-1", Email: "a@b.co", Verified: true}}}
 	sessions := &fakeOAuthSessions{userID: "user-1"}
 	accounts := &fakeOAuthAccounts{ownerAccounts: []*dbstore.Account{{ID: "acct-1", Slug: "merchant"}}}
 	return &OAuthHandlers{
@@ -823,7 +823,7 @@ func TestOAuthLoopbackEndToEndProd(t *testing.T) {
 
 	// 2. Authorize with a DIFFERENT random port (the whole point of #505) and
 	//    a logged-in session cookie.
-	verifier := "e2e-loopback-code-verifier-012-000 0000"
+	verifier := "e2e-loopback-code-verifier-0123456789"
 	state := "e2e-state"
 	requested := "http://127.0.0.1:61234/callback"
 	authURL := srv.URL + "/oauth/authorize?client_id=" + url.QueryEscape(reg.ClientID) +

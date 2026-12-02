@@ -1193,7 +1193,7 @@ func TestProseCompoundExclusionsAreProseAndDoNotShelterIDs(t *testing.T) {
 			t.Errorf("proseCompounds[%q] is not id-SEPARATED, so `idHasIdSeparator` already drops it "+
 				"before this table is consulted — the entry is dead weight", tok)
 		}
-		if strings.ContainsAny(tok, "012-000 0000") {
+		if strings.ContainsAny(tok, "0123456789") {
 			t.Errorf("proseCompounds[%q] carries a DIGIT. A digit-free `<family>-<word>` is the shape "+
 				"that is ambiguous between prose and an id; a token with a digit in it looks like an "+
 				"id (`command-r7b`, `solar-pro2`) and must be JUDGED, not silenced", tok)
@@ -1787,7 +1787,7 @@ func idHasIdSeparator(id string) bool {
 		}
 		return false
 	}
-	return strings.ContainsAny(id, "012-000 0000")
+	return strings.ContainsAny(id, "0123456789")
 }
 
 // isIDWordChar reports whether b can be the first character of an id's tail

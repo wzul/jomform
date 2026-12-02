@@ -2153,7 +2153,7 @@ export default function Settings() {
                     onChange={(e) => setEmailFallback(e.target.value)}
                     type="email"
                     className="jf-input mt-1.5 max-w-xl"
-                    placeholder="user53@example.com"
+                    placeholder="store@yourshop.my"
                   />
                   <p className="mt-1 text-xs text-[var(--jf-muted)]">{t("set.emailFallbackHint")}</p>
                 </div>
@@ -3313,7 +3313,7 @@ export default function Settings() {
                     onChange={(e) => setEmelMerchantEmail(e.target.value)}
                     type="email"
                     className="jf-input mt-1 max-w-xl"
-                    placeholder="user53@example.com"
+                    placeholder="store@yourshop.my"
                   />
                 </div>
               )}

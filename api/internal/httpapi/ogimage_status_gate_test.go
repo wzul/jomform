@@ -137,7 +137,7 @@ func TestOGImageIs404ForADraftForm(t *testing.T) {
 // own browser, which sends the cookie) still gets the card.
 func TestOGImageIs404ForAPrivateFormUntilUnlocked(t *testing.T) {
 	fx := newRenameFixture(t, "it-ogpriv-"+randHex(4))
-	fx.pub.AccessKey = []byte("012-000 0000abcdef012-000 0000abcdef")
+	fx.pub.AccessKey = []byte("0123456789abcdef0123456789abcdef")
 	fixtureSetStatus(t, fx, dbstore.FormStatusPrivate)
 
 	// The page is NOT a 404 for a private form: it shows the gate, and it does

@@ -71,10 +71,10 @@ func TestAdminSuppressionToolsFailClosed(t *testing.T) {
 	if _, _, err := srv.adminListSuppressions(ctx, req, adminListSuppressionsIn{}); err == nil {
 		t.Error("issue #601: admin_list_suppressions accepted a non-super-admin")
 	}
-	if _, _, err := srv.adminAddSuppression(ctx, req, adminAddSuppressionIn{Email: "user10@example.com"}); err == nil {
+	if _, _, err := srv.adminAddSuppression(ctx, req, adminAddSuppressionIn{Email: "a@b.com"}); err == nil {
 		t.Error("issue #601: admin_add_suppression accepted a non-super-admin")
 	}
-	if _, _, err := srv.adminRemoveSuppression(ctx, req, adminRemoveSuppressionIn{Email: "user10@example.com"}); err == nil {
+	if _, _, err := srv.adminRemoveSuppression(ctx, req, adminRemoveSuppressionIn{Email: "a@b.com"}); err == nil {
 		t.Error("issue #601: admin_remove_suppression accepted a non-super-admin")
 	}
 }
@@ -100,7 +100,7 @@ func TestAdminSuppressionAddValidatesInput(t *testing.T) {
 	}{
 		{"not an email", adminAddSuppressionIn{Email: "nope"}},
 		{"empty email", adminAddSuppressionIn{Email: "   "}},
-		{"unknown reason", adminAddSuppressionIn{Email: "user10@example.com", Reason: "because"}},
+		{"unknown reason", adminAddSuppressionIn{Email: "a@b.com", Reason: "because"}},
 	} {
 		// The store is nil, so an early validation failure returns a validation
 		// error; reaching the store would return the "not configured" error

@@ -189,7 +189,7 @@ func TestCustomDomainPrivateUnlock(t *testing.T) {
 		t.Fatalf("set private: %v", err)
 	}
 
-	h.AccessKey = []byte(`012-000 0000abcdef012-000 0000abcdef`)
+	h.AccessKey = []byte(`0123456789abcdef0123456789abcdef`)
 
 	// Without unlocking, the custom domain shows the password gate.
 	rec := publicServe(t, h, domain, "/"+formSlug)

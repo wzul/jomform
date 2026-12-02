@@ -16,7 +16,7 @@ func TestCellNeutralisesFormulaLeads(t *testing.T) {
 	}{
 		{"equals function", `=HYPERLINK("http://evil.example/x","Klik")`, `'=HYPERLINK("http://evil.example/x","Klik")`},
 		{"equals sum", "=1+1", "'=1+1"},
-		{"plus", "user2@example.com", "'user2@example.com"},
+		{"plus", "+1+1@evil.example", "'+1+1@evil.example"},
 		{"minus formula", "-2+3", "'-2+3"},
 		{"minus cmd", "-2+3|cmd", "'-2+3|cmd"},
 		{"at function", "@SUM(A1)", "'@SUM(A1)"},
@@ -63,12 +63,12 @@ func TestCellAllNeutralisesEveryColumn(t *testing.T) {
 // This mirrors the manual proof recorded on issue #526, where the raw
 // cw.Write call emitted:
 //
-//	"=HYPERLINK(""http://evil.example/x"",""Klik untuk resit"")",user2@example.com,-2+3
+//	"=HYPERLINK(""http://evil.example/x"",""Klik untuk resit"")",+1+1@evil.example,-2+3
 //
 // i.e. the formula survived RFC 4180 quoting intact.
 func TestExportedCSVCarriesNoLiveFormula(t *testing.T) {
 	buyerName := `=HYPERLINK("http://evil.example/x","Klik untuk resit")`
-	buyerEmail := "user2@example.com"
+	buyerEmail := "+1+1@evil.example"
 	tableNumber := "-2+3"
 
 	var sb strings.Builder

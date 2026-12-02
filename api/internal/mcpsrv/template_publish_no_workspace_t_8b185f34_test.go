@@ -8,7 +8,7 @@ package mcpsrv
 // row, so it also locked out `is_template` rows — whose public address is the
 // GALLERY (REST GET /v1/templates serves `is_template AND status='published'`
 // with no account or workspace filter), not a workspace. The account that owns
-// the gallery, user54@example.com, must NEVER have a workspace
+// the gallery, templates@system.jomform, must NEVER have a workspace
 // (dbstore.LegacyProvisionedEmails, migration 000059), so that door was closed
 // by accident on the one account it can never open. REST's half is
 // httpapi/template_publish_no_workspace_t_8b185f34_test.go; the two doors must

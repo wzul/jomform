@@ -195,7 +195,7 @@ func TestCFTokenRequestsCarryASecretOnlyWhenConfigured(t *testing.T) {
 	cfTokenURL = srv.URL
 	t.Cleanup(func() { cfTokenURL = prev })
 
-	const verifier = "012-000 0000abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN"
+	const verifier = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN"
 
 	// oneForm runs fn against the stub and returns the single form it posted.
 	oneForm := func(t *testing.T, fn func() (*cfTokenPair, error)) url.Values {

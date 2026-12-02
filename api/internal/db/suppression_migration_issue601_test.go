@@ -104,7 +104,7 @@ func TestSuppressionAdminMigrationBackfillsLegacyRows(t *testing.T) {
 
 	// Seed the row the pre-#601 ingestion path wrote: FREE-TEXT reason, no note,
 	// no created_by. This is the production row shape from 2026-09-11.
-	legacyAddr := "user30@example.com"
+	legacyAddr := "legacy-bounce@simulator.amazonses.com"
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO suppressed_emails (email, reason, source, created_at)
 		VALUES ($1, 'permanent bounce (Permanent)', 'bounce', now())`, legacyAddr); err != nil {
@@ -163,7 +163,7 @@ func TestSuppressionAdminMigrationBackfillsLegacyRows(t *testing.T) {
 	//    migration must leave as the PK ──
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO suppressed_emails (email, reason, source) VALUES ($1, 'manual', 'manual')`,
-		"user8@example.com"); err == nil {
+		"LEGACY-BOUNCE@SIMULATOR.AMAZONSES.COM"); err == nil {
 		t.Error("issue #601: an upper-case spelling of a stored address was inserted — the address is not unique case-insensitively")
 	}
 

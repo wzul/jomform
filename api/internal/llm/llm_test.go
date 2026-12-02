@@ -12,10 +12,10 @@ func TestBuildPromptFillsBusinessDetails(t *testing.T) {
 	p := buildPrompt("privacy", BusinessDetails{
 		BusinessName:   "Acme Sdn Bhd",
 		RegistrationNo: "202001012345",
-		Contact:        "user51@example.com",
+		Contact:        "store@acme.my",
 		DataCollected:  "name, email, phone",
 	})
-	for _, want := range []string{"Privacy Policy", "Acme Sdn Bhd", "202001012345", "user51@example.com", "name, email, phone"} {
+	for _, want := range []string{"Privacy Policy", "Acme Sdn Bhd", "202001012345", "store@acme.my", "name, email, phone"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt missing %q", want)
 		}

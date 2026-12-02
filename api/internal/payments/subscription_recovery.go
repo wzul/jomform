@@ -9,7 +9,7 @@ package payments
 //	   (and the customer, if the form has a rule for it) through the SAME
 //	   per-form notification rules the other sale events already use — no new
 //	   event vocabulary, so the dashboard builder keeps working.
-//	2. The subscription is dead after 3 failures. -> store.Reactivatecompetitor gatewayment
+//	2. The subscription is dead after 3 failures. -> store.ReactivateOnPayment
 //	   / Reactivate revive it (a settled payment, or a merchant/admin retry),
 //	   and the engine charges past_due again.
 //	3. The schedule drifts. -> the product's schedule_mode (nextChargeForPolicy)

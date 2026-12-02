@@ -686,7 +686,7 @@ func (s *Service) processSubscriptionEvent(ctx context.Context, p *chip.Purchase
 		// was one grace-window expiry away from being auto-cancelled even
 		// though the customer had just paid. Marking it active also clears
 		// card_update_pending (there is nothing left to update).*/
-		if err := s.Subs.Reactivatecompetitor gatewayment(ctx, p.ID); err != nil {
+		if err := s.Subs.ReactivateOnPayment(ctx, p.ID); err != nil {
 			return err
 		}
 		// Advance the next charge by the billing period and, for a fixed

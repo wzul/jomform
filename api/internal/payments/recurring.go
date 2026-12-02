@@ -167,7 +167,7 @@ func (s *Service) chargeSubscription(ctx context.Context, sub *dbstore.Subscript
 	// chip_purchase_id, a dropped connection) lost the link between the gateway's
 	// charge and our subscription while the log said the row existed. The money had
 	// already moved by then: the callback that arrives later is attributed by
-	// chip_purchase_id (SubByChargePurchase, Reactivatecompetitor gatewayment), so a missing row
+	// chip_purchase_id (SubByChargePurchase, ReactivateOnPayment), so a missing row
 	// means a payment that cannot be matched to its subscription. Measured on the
 	// test gate: the second charge of a reused scratch schema died on
 	// `subscription_charges_chip_purchase_id_key`, the row count stayed 0, and the

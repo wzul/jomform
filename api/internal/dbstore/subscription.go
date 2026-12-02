@@ -550,7 +550,7 @@ func (s *SubscriptionStore) LastPaidChargeAt(ctx context.Context, subID string) 
 	return t, nil
 }
 
-// Reactivatecompetitor gatewayment returns a past_due subscription to active once a charge
+// ReactivateOnPayment returns a past_due subscription to active once a charge
 // for it has PAID, and clears card_update_pending.
 //
 // Round 13c (Wan): a subscription that failed its 3 attempts became past_due and
@@ -562,7 +562,7 @@ func (s *SubscriptionStore) LastPaidChargeAt(ctx context.Context, subID string) 
 // Scoped by purchase id and guarded on status so it is a no-op for a
 // subscription that is already active, completed or cancelled — it must never
 // resurrect a cancelled subscription, and it must not undo a completion.
-func (s *SubscriptionStore) Reactivatecompetitor gatewayment(ctx context.Context, chipPurchaseID string) error {
+func (s *SubscriptionStore) ReactivateOnPayment(ctx context.Context, chipPurchaseID string) error {
 	if chipPurchaseID == "" {
 		return nil
 	}

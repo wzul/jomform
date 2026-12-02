@@ -36,7 +36,7 @@ jobs:
         # that lies about what ships.
         image: postgres:19-alpine
         env:
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: jf_ci_db_7Qz2xR
           POSTGRES_DB: jomform_test
         ports:
           - 5432:5432
@@ -58,7 +58,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     env:
-      JOMFORM_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jomform_test
+      JOMFORM_TEST_DATABASE_URL: postgresql://postgres:jf_ci_db_7Qz2xR@localhost:5432/jomform_test
       # valkey://, not redis://: testdb's valkeyAddr() strips only that prefix and then
       # appends the reserved keyspace index, so a redis:// URL parses as a host
       # named "redis://localhost:6379" and every valkey test sees an invalid path.

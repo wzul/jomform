@@ -62,7 +62,7 @@
 //   * A SINGLE-TOKEN value in a text attribute that is Latin script and not a
 //     Malay word — `placeholder="000000"`, `"0.00"`, `"slug-url"`, `"number"`.
 //     Those are format hints, not prose, and a phrase test cannot see them. A
-//     single-token MALAY value (`"user17@example.com"`) IS caught, by the language
+//     single-token MALAY value (`"anda@kedai.my"`) IS caught, by the language
 //     test rather than the phrase test — that was one of the strings t_541a31d5
 //     fixed.
 //   * It does not execute React: this repo has no JSX/DOM test runner — node
@@ -447,7 +447,7 @@ test("every key those call sites use is real and carries all five locales", () =
 //   * four `placeholder=` literals written straight into components
 //     ("Selamat datang ke kedai kami", "Barang-barang istimewa untuk anda",
 //     "Resit pembayaran — {{ref_code}}" twice, "Jualan baharu — {{ref_code}}")
-//     plus a Malay e-mail sample ("user17@example.com");
+//     plus a Malay e-mail sample ("anda@kedai.my");
 //   * a Malay chat fallback sentence in api/internal/chat/chat.go.
 //
 // WHY THE EXISTING GUARDS WERE ALL GREEN. src/lib/i18n.test.ts checks every key
@@ -464,7 +464,7 @@ test("every key those call sites use is real and carries all five locales", () =
 //        * a MULTI-WORD literal is prose someone wrote in one language — that is
 //          the `placeholder="Selamat datang…"` shape;
 //        * a literal that CONTAINS A MALAY WORD is a Malay leak whatever its
-//          shape — that is the `"user17@example.com"` shape, which has no whitespace
+//          shape — that is the `"anda@kedai.my"` shape, which has no whitespace
 //          at all and which a phrase test can never see.
 //   2. THE DICTIONARY'S LANGUAGE. No `en` arm may contain a Malay word. This is
 //      the half `i18n.test.ts` structurally cannot do, and it is what
@@ -607,8 +607,8 @@ test("the text-attribute scanner sees the shapes that shipped (self-test)", () =
     },
     {
       name: "the Malay e-mail sample — NO whitespace, caught by the language test",
-      src: '<input placeholder="user17@example.com" />',
-      want: ["user17@example.com"],
+      src: '<input placeholder="anda@kedai.my" />',
+      want: ["anda@kedai.my"],
     },
     {
       name: "a literal inside a fallback expression still reaches the field",
@@ -753,7 +753,7 @@ test("the five reported placeholders are fixed, not merely absent", () => {
       "Barang istimewa untuk anda",
       "Resit pembayaran — {{ref_code}}",
       "Jualan baharu — {{ref_code}}",
-      "user17@example.com",
+      "anda@kedai.my",
     ]) {
       assert.ok(
         !code.some((l) => l.includes(malay)),

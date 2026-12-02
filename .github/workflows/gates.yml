@@ -4,7 +4,7 @@ name: gates
 # with an explicit --only subset rather than re-listing the gates here. Adding a
 # gate to preflight does not silently skip CI, and CI cannot drift from the host.
 #
-# Split (see docs/PREFLIGHT-REUSE.md):
+# Split:
 #   runner  — build vet gofmt test govuln web lint design webimage speccounts
 #             npmaudit gitleaks a11y e2e-builder e2e-core menufixture
 #   host    — monitor tmpkey mediaprobe backup host selfhost prunewt prunesync
@@ -24,6 +24,13 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  # The gate store lives at /var/lib/jomform/gate on the host. On a runner that
+  # path does not exist, and an unwritable store makes preflight warn twice and
+  # then discard the red gate's log — the one artefact worth keeping when a run
+  # fails. Point it at the runner's temp dir instead.
+  PREFLIGHT_RESULT_DIR: ${{ runner.temp }}/gate
 
 jobs:
   api:
@@ -45,17 +52,32 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      valkey:
+        # preflight refuses to run the test gate without a cache URL rather than
+        # let the integration tests skip and report a green suite that proves
+        # nothing. Give it a real server instead of weakening the check.
+        image: valkey/valkey:9.1-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
       JOMFORM_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/jomform_test
+      JOMFORM_TEST_VALKEY_URL: redis://localhost:6379/0
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Several unit tests read the repository itself (docs walks, shipped
+          # history checks). A shallow clone turns those into failures about the
+          # clone, not about the code.
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: api/go.mod
           cache-dependency-path: api/go.sum
-      # The suite must FAIL, not skip, when the database is absent: preflight
-      # refuses to run the test gate without JOMFORM_TEST_DATABASE_URL, which is
-      # exactly how a green-but-empty suite is kept out.
       - name: gates
         run: ./scripts/preflight.sh --only build,vet,gofmt,test,govuln
       - name: upload gate log
@@ -63,9 +85,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gate-log-api
-          path: |
-            /tmp/preflight*.log
-            ${{ runner.temp }}/preflight*.log
+          path: ${{ runner.temp }}/gate/**
           if-no-files-found: ignore
           retention-days: 7
 
@@ -75,6 +95,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -89,9 +111,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gate-log-web
-          path: |
-            /tmp/preflight*.log
-            ${{ runner.temp }}/preflight*.log
+          path: ${{ runner.temp }}/gate/**
           if-no-files-found: ignore
           retention-days: 7
 
@@ -125,14 +145,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gate-log-security
-          path: |
-            /tmp/preflight*.log
-            ${{ runner.temp }}/preflight*.log
+          path: ${{ runner.temp }}/gate/**
           if-no-files-found: ignore
           retention-days: 7
 
-  # Browser gates start the real stack (api + web + postgres). They are listed
-  # here so the split is visible, but they stay commented until the two code
+  # Browser gates start the real stack (api + web + postgres) and drive
+  # Playwright against it. Listed so the split is visible; enabled once the three
   # jobs above are green twice in a row — a red browser job on a broken runner
   # teaches nobody anything.
   #
@@ -140,5 +158,5 @@ jobs:
   #   name: browser (a11y e2e-builder e2e-core menufixture)
   #   runs-on: ubuntu-24.04
   #   timeout-minutes: 60
-  #   ...  requires: postgres service, playwright install --with-deps,
-  #        api+web started on fixed ports, JOMFORM_TEST_DATABASE_URL set
+  #   ...  postgres + valkey services, `playwright install --with-deps`,
+  #        api and web started on fixed ports, JOMFORM_TEST_DATABASE_URL set

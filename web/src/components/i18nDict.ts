@@ -95,7 +95,7 @@ export const DICT = {
   // The field's PLACEHOLDER is a sample address, not a sentence — but it is
   // still text in the merchant's field, so it follows the dashboard language
   // rather than shipping a Malay sample on an English page (t_541a31d5).
-  "login.emailPh": { en: "user65@example.com", ms: "user17@example.com", zh: "user65@example.com", ta: "user65@example.com", ar: "user65@example.com" },
+  "login.emailPh": { en: "user65@example.com", ms: "anda@kedai.my", zh: "user65@example.com", ta: "user65@example.com", ar: "user65@example.com" },
   "login.password": { en: "Password", ms: "Kata laluan", zh: "密码", ta: "கடவுச்சொல்", ar: "كلمة المرور" },
   "login.pwRegister": { en: "Password (optional)", ms: "Kata laluan (pilihan)", zh: "密码（可选）", ta: "கடவுச்சொல் (விருப்பம்)", ar: "كلمة المرور (اختياري)" },
   "login.pwRegisterPh": { en: "Leave blank for now", ms: "Biarkan kosong buat masa ini", zh: "可暂时留空", ta: "இப்போதைக்கு காலியாக விடவும்", ar: "اتركه فارغاً الآن" },

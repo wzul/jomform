@@ -86,8 +86,8 @@ test("the hash rule is sha256 over the bytes, truncated to the documented width"
   assert.equal(ogImageHash(Buffer.from("abc")), "ba7816bf8f01");
   assert.equal(OG_IMAGE_HASH_CHARS, 12);
   assert.equal(
-    ogImageFileName("012-000 0000ab"),
-    "og-default-012-000 0000ab.png",
+    ogImageFileName("0123456789ab"),
+    "og-default-0123456789ab.png",
     "the versioned name must carry the hash and keep the extension a client sniffs",
   );
 });

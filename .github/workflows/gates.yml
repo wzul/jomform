@@ -224,6 +224,20 @@ jobs:
       - name: install browsers
         run: npx --yes playwright install --with-deps chromium
         working-directory: web
+      - name: install the font the header numbers were measured with
+        # The landing header's spec pins control widths to the pixel ("Log in" is
+        # 41px) because it was calibrated on a tree that renders Inter. This host
+        # has Inter in /usr/share/fonts/truetype/inter; a bare runner has none, so
+        # Chromium falls back to system-ui, "Log in" measures 42px, and the spec
+        # fails on the environment rather than on the page. Install it so the CI
+        # environment matches the one the numbers came from.
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-inter
+          sudo fc-cache -f >/dev/null
+          test "$(fc-list | grep -ci inter)" -gt 0
+          fc-list | grep -i inter | head -2
       - name: gates
         env:
           PREFLIGHT_RESULT_DIR: ${{ runner.temp }}/gate

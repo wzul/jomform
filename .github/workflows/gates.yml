@@ -170,14 +170,69 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Browser gates start the real stack (api + web + postgres) and drive
-  # Playwright against it. Listed so the split is visible; enabled once the three
-  # jobs above are green twice in a row — a red browser job on a broken runner
-  # teaches nobody anything.
-  #
-  # browser:
-  #   name: browser (a11y e2e-builder e2e-core menufixture)
-  #   runs-on: ubuntu-24.04
-  #   timeout-minutes: 60
-  #   ...  postgres + valkey services, `playwright install --with-deps`,
-  #        api and web started on fixed ports, JOMFORM_TEST_DATABASE_URL set
+  browser:
+    name: browser (a11y e2e-builder e2e-core menufixture)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: jomform_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      valkey:
+        image: valkey/valkey:9.1-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: provision the test role with a per-run password
+        run: |
+          set -euo pipefail
+          PW=$(openssl rand -hex 16)
+          psql "postgresql://postgres@localhost:5432/jomform_test" -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE jfci LOGIN SUPERUSER PASSWORD '$PW'"
+          {
+            echo "JOMFORM_TEST_DATABASE_URL=postgresql://jfci:$PW@localhost:5432/jomform_test"
+            echo "JOMFORM_TEST_VALKEY_URL=valkey://localhost:6379/0"
+          } >> "$GITHUB_ENV"
+      - run: npm ci
+        working-directory: web
+      - name: install browsers
+        run: npx --yes playwright install --with-deps chromium
+        working-directory: web
+      - name: gates
+        env:
+          PREFLIGHT_RESULT_DIR: ${{ runner.temp }}/gate
+        run: ./scripts/preflight.sh --only a11y,e2e-builder,e2e-core,menufixture
+      - name: upload gate log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-log-browser
+          path: ${{ runner.temp }}/gate/**
+          if-no-files-found: ignore
+          retention-days: 7

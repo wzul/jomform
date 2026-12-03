@@ -227,7 +227,14 @@ jobs:
       - name: gates
         env:
           PREFLIGHT_RESULT_DIR: ${{ runner.temp }}/gate
-        run: ./scripts/preflight.sh --only a11y,e2e-builder,e2e-core,menufixture
+        # `web` is in the list ON PURPOSE, and not because its assertions are
+        # wanted twice: it is the gate that PRODUCES web/.next. The browser
+        # projects start `next start`, so on a fresh runner without it they die in
+        # one second on "Could not find a production build in the '.next'
+        # directory" — preflight documents this producer rule (card t_7ad889f7)
+        # and a hand-written `npm run build` step here would be a second, silently
+        # drifting copy of what that gate already does.
+        run: ./scripts/preflight.sh --only web,a11y,e2e-builder,e2e-core,menufixture
       - name: upload gate log
         if: always()
         uses: actions/upload-artifact@v4

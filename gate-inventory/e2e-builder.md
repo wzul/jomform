@@ -11,7 +11,7 @@ file per gate" there).
 ## What it catches
 
 the `builder-*.spec.ts` half of the feature end-to-end family (playwright project
-`feature-builder`, **56 tests in 17 files**), run by `scripts/preflight.sh` as the
+`feature-builder`, **60 tests in 18 files**), run by `scripts/preflight.sh` as the
 `e2e-builder` gate. The other half — every feature spec whose name does not start
 with `builder-` and is not an `a11y*` spec — is the `e2e-core` gate, and the axe
 family is `a11y`.
@@ -45,7 +45,13 @@ a stored prose value warns where it is edited and publishes byte-identical
 
 ## History
 
-**56 tests in 17 files** on the split's tree (2026-11-10), read with
+**60 tests in 18 files** on `b5828d51` (2026-12-19), read with
+`cd web && ./node_modules/.bin/playwright test --project=feature-builder --list`.
+The four new tests are `builder-phone.spec.ts` — the builder at 390x844, the phone
+layout the builder has always had and no gate ever looked at (every Playwright
+project ran `devices["Desktop Chrome"]`).
+
+The figure before it was **56 tests in 17 files** on the split's tree (2026-11-10), read with
 `cd web && ./node_modules/.bin/playwright test --project=feature-builder --list`.
 
 The figure before the split was the whole family: **365 tests in 76 files** (the
